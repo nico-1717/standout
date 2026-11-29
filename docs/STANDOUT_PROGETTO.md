@@ -1360,6 +1360,17 @@ Se funziona, il mercato è quella cosa lì più un prezzo e un incasso.
 > condivisione dei mazzi **solo nell'app**. Questa sezione resta come progetto
 > pronto da riprendere, ma NON è nel lavoro in corso. Prima servono le basi
 > legali (§7.8), ora fatte.
+>
+> **STATO (29/11/2026): FATTO, sul sito e nell'app.** Il proprietario ha chiesto il Mercato completo di mazzi
+> **e appunti (PDF)**, gratuito e pronto per i prezzi. Codice: `lib/market/` (logica e API), `public/market/`
+> (pagine), schermate `market*` dell'app; migrazione `sql/migrations/2026-11-29_market.sql`. Differenze rispetto
+> al piano qui sotto: (1) niente `market_files`: i file non si spostano in `pub/`, le copie nominano gli stessi
+> file e `lib/fc/fc_files.php` li tiene vivi finché una riga di un utente qualsiasi li nomina, mazzo congelato
+> compreso (user_id 0, `is_locked = 1`), quindi sopravvivono anche all'account dell'autore; (2) gli appunti sono
+> un secondo tipo di annuncio (`kind = 'notes'`): il PDF sta in `media/market_notes/` (non pubblico) e le prime
+> pagine, disegnate dal browser con pdf.js, fanno da anteprima; (3) la pubblicazione è aperta a tutti perché
+> segnalazione, ritiro con motivo e blocco dell'autore esistono già (`public/market/mod.php`, livello ≥ 10);
+> (4) l'autore si mostra con il suo nome utente oppure come anonimo (§16 #10).
 
 *Aggiunta del 26/10/2026, su richiesta del proprietario. Non cancella nulla di
 §14.4.1-14.4.9: le regole di fondo restano tutte. Aggiunge una decisione e

@@ -151,8 +151,8 @@ function api_v1_esegui(array $rotte): void {
         /* {id}: numero. {uuid}, {tbl}, {campo}: solo per le rotte dei file (lib/media_api.php); la tabella e il campo si
            controllano poi su un elenco chiuso, qui basta che abbiano la forma giusta. */
         $re = '#^' . str_replace(
-            ['{id}', '{uuid}', '{tbl}', '{campo}'],
-            ['(?<id>[0-9]{1,10})', '(?<uuid>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})', '(?<tbl>[a-z_]{1,40})', '(?<campo>[a-z_]{1,24})'],
+            ['{id}', '{uuid}', '{tbl}', '{campo}', '{code}'],
+            ['(?<id>[0-9]{1,10})', '(?<uuid>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})', '(?<tbl>[a-z_]{1,40})', '(?<campo>[a-z_]{1,24})', '(?<code>[a-z0-9]{10})'],
             $schema
         ) . '$#';
         if (!preg_match($re, $percorso, $trovato)) continue;
@@ -160,7 +160,8 @@ function api_v1_esegui(array $rotte): void {
         if ($m !== $metodo) continue;
 
         $ctx = ['utente' => null, 'sessione_id' => 0, 'id' => isset($trovato['id']) ? (int)$trovato['id'] : null,
-                'uuid' => $trovato['uuid'] ?? null, 'tbl' => $trovato['tbl'] ?? null, 'campo' => $trovato['campo'] ?? null];
+                'uuid' => $trovato['uuid'] ?? null, 'tbl' => $trovato['tbl'] ?? null, 'campo' => $trovato['campo'] ?? null,
+                'code' => $trovato['code'] ?? null];   // {code}: il codice di un annuncio del Mercato (lib/market/)
         $accetta = $opz['accetta'] ?? [];
 
         if ($accetta) {

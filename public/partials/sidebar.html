@@ -313,6 +313,8 @@
                         <div class="sb-pick-msg" id="sbFcMsg" data-vuoto="<?php echo sec_h(t('sidebar.ins_nessuna')); ?>" hidden></div>
                     </div>
                 </li>
+                <?php /* Il Mercato (public/market/): mazzi e appunti condivisi. Un indirizzo suo, non dentro /fc/. */ ?>
+                <li><a href="<?php echo PWA_BASE; ?>market/index.php" id="link-market" style="--sb-c:#FF9F0A" data-sb-match="/market/"><span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5 5 4h14l2 5.5"/><path d="M3 9.5a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 12.5V20h14v-7.5"/><path d="M10 20v-4.5h4V20"/></svg></span><span><?php te('sidebar.mercato'); ?></span></a></li>
                 <li><a href="<?php echo PWA_BASE; ?>exams/voti.php" id="link-voti" style="--sb-c:<?php require_once __DIR__ . '/../../lib/colore_voti.php'; echo sec_h(standout_colore_voti() ?: '#E8A600'); ?>"><span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="5.6"/><path d="m8.6 13.6-1.4 7 4.8-2.4 4.8 2.4-1.4-7"/><path d="m10 9.1 1.4 1.4 2.8-2.9"/></svg></span><span><?php te('sidebar.voti'); ?></span></a></li>
             </ul>
 

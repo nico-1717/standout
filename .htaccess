@@ -118,5 +118,9 @@ RewriteRule ^svg/flags/(.*)$  _assets/svg/flags/$1       [R=301,L]
 #     niente nella console di Google.
 RewriteRule ^google_calendar\.php$ planner/google_calendar.php [R=302,L]
 
+# --- 2e. Il link pubblico di un annuncio del Mercato (lib/market/): /market/d/{codice} ------
+#     Apribile senza accesso (anteprima per WhatsApp e Telegram); per ottenere serve entrare.
+RewriteRule ^market/d/([a-z0-9]{10})/?$ public/market/listing.php?c=$1 [L,QSA]
+
 # --- 3. Tutto il resto si serve da public/ ------------------------------
 RewriteRule ^(.*)$ public/$1 [L]

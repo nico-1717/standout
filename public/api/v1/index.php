@@ -162,6 +162,7 @@ require_once __DIR__ . '/../../../lib/registrazione.php';
 require_once __DIR__ . '/../../../lib/password_reset.php';
 require_once __DIR__ . '/../../../lib/api_settings.php';
 require_once __DIR__ . '/../../../lib/api_nota.php';
+require_once __DIR__ . '/../../../lib/market/market_api.php';
 
 /* ---------------- Accesso ---------------- */
 
@@ -1015,6 +1016,8 @@ api_v1_esegui([
     ['POST',   'weather/preview',   'api_h_meteo_anteprima',              ['accetta' => ['token']]],
     ['POST',   'tracker/ai-table',  'api_h_tracker_ai_tabella',           ['accetta' => ['token']]],
     ['GET',    'weather/places',    'api_h_meteo_luoghi',                 ['accetta' => ['token']]],
+    /* Il Mercato (lib/market/market_api.php): mazzi e appunti condivisi, per il sito e per l'app */
+    ...mk_api_rotte($tokenECookie),
     /* Sincronizzazione con l'app (docs/ARCHITETTURA_APP.md §3.3): SOLO con il token, sono le rotte dell'app */
     ['POST',   'sync/push',         'api_h_sync_push',        ['accetta' => ['token']]],
     ['GET',    'sync/pull',         'api_h_sync_pull',        ['accetta' => ['token']]],

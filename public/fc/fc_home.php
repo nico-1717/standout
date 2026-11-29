@@ -121,6 +121,10 @@ $impLingue = (int)$R['vocab']['imparate'];   $unitaLingue = (int)$R['vocab']['pa
             <h1 class="hdr-title"><?php te('fchub.home_titolo'); ?></h1>
             <div class="hdr-sub"><?php echo sec_h($frase); ?></div>
         </div>
+        <?php /* il Mercato: mazzi e appunti condivisi da altri (public/market/) */ ?>
+        <a href="<?php echo PWA_BASE; ?>market/index.php" class="hdr-icon" aria-label="<?php te('fchub.mercato'); ?>" title="<?php te('fchub.mercato'); ?>">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 5 4h14l2 5.5"/><path d="M3 9.5a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 12.5V20h14v-7.5"/><path d="M10 20v-4.5h4V20"/></svg>
+        </a>
         <a href="fc_stats.php" class="hdr-icon" aria-label="<?php te('fchub.statistiche'); ?>" title="<?php te('fchub.statistiche'); ?>">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M6.5 20v-6M12 20V5M17.5 20v-9"/></svg>
         </a>
