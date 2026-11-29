@@ -6,7 +6,7 @@
 
 .mk-body{ background:var(--bg); color:var(--text); min-height:100vh; -webkit-font-smoothing:antialiased; }
 .mk-body *{ box-sizing:border-box; }
-.mk-body a{ color:inherit; text-decoration:none; }
+.mk-body :where(a){ color:inherit; text-decoration:none; }
 .mk-body button{ font-family:inherit; }
 .mk-body [hidden]{ display:none !important; }
 
