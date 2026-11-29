@@ -798,6 +798,35 @@
                 '</div><div class="mk-prezzo-nota" style="margin-top:16px">' + ic('info') + '<span>' + h(tr('regole_breve')) + '</span></div>';
         }
 
+        /* i mazzi ad albero: un mazzo con dentro altri mazzi si offre intero (tocco sulla riga) oppure si apre con la
+           freccia per sceglierne uno dentro */
+        var aperti = {};
+        function tuttiMazzi(lista) {
+            var o = [];
+            (lista || []).forEach(function (f) { o.push(f); o = o.concat(tuttiMazzi(f.children)); });
+            return o;
+        }
+        function rigaMazzi(lista, prof) {
+            return lista.map(function (f) {
+                var k = f.type + ':' + f.id;
+                var figli = f.children && f.children.length;
+                var vis = f.type === 'vocab' && prof === 0
+                    ? '<img class="mk-bandiera" src="' + h(bandiera(f.learn_lang)) + '" alt="">'
+                    : '<i style="background:' + h(f.color) + '">' + icMazzo(f.icon, 2.1) + '</i>';
+                var sotto = (f.type === 'vocab' && prof === 0 ? lingua(f.learn_lang) + ' · ' : '') + trn('carte_n', f.cards) +
+                    (f.decks > 1 ? ' · ' + tr('tutti_dentro_n', { n: f.decks }) : '');
+                var o = '<div class="mk-mazzo-riga" style="margin-left:' + (prof * 22) + 'px">' +
+                    '<button type="button" class="mk-mazzo' + (st.fonte && st.fonte.id === f.id && st.fonte.type === f.type ? ' is-on' : '') + '" data-fonte="' + k + '">' + vis +
+                    '<span><b>' + h(f.name) + '</b><small>' + h(sotto) + '</small></span>' +
+                    (f.listing && f.listing.status !== 'removed' ? '<em>' + h(tr('gia_offerto')) + '</em>' : '') + '</button>' +
+                    (figli ? '<button type="button" class="mk-apri-mazzo' + (aperti[k] ? ' is-aperto' : '') + '" data-apri-mazzo="' + k + '" aria-expanded="' + (aperti[k] ? 'true' : 'false') + '" aria-label="' + h(tr('apri_sotto', { nome: f.name })) + '">' +
+                        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>' : '') +
+                    '</div>';
+                if (figli && aperti[k]) o += rigaMazzi(f.children, prof + 1);
+                return o;
+            }).join('');
+        }
+
         /* ---------- passo 1: quale mazzo / quale PDF ---------- */
         function passo1() {
             var o = passi(1);
@@ -806,14 +835,7 @@
                 if (!D.fonti.length) {
                     o += vuoto('carte', tr('nessun_mazzo_tit'), tr('nessun_mazzo_testo'), '<a class="mk-btn" href="' + h(BASE + 'fc/fc_home.php') + '">' + h(tr('vai_flashcard')) + '</a>');
                 } else {
-                    o += '<div class="mk-mazzi">' + D.fonti.map(function (f) {
-                        var vis = f.type === 'vocab'
-                            ? '<img class="mk-bandiera" src="' + h(bandiera(f.learn_lang)) + '" alt="">'
-                            : '<i style="background:' + h(f.color) + '">' + icMazzo(f.icon, 2.1) + '</i>';
-                        return '<button type="button" class="mk-mazzo' + (st.fonte && st.fonte.id === f.id && st.fonte.type === f.type ? ' is-on' : '') + '" data-fonte="' + f.type + ':' + f.id + '">' + vis +
-                            '<span><b>' + h(f.name) + '</b><small>' + h(f.type === 'vocab' ? lingua(f.learn_lang) + ' · ' : '') + h(trn('carte_n', (f.cards))) + (f.decks > 1 ? ' · ' + h(trn('mazzi_n', f.decks)) : '') + '</small></span>' +
-                            (f.listing && f.listing.status !== 'removed' ? '<em>' + h(tr('gia_offerto')) + '</em>' : '') + '</button>';
-                    }).join('') + '</div>';
+                    o += '<div class="mk-mazzi">' + rigaMazzi(D.fonti, 0) + '</div>';
                 }
                 o += avanti(null, 'mkAvanti', !st.fonte);
             } else {
@@ -1029,10 +1051,18 @@
             if (b.hasAttribute('data-kind')) {
                 st.kind = b.getAttribute('data-kind'); st.passo = 1; mostra(); return;
             }
+            if (b.hasAttribute('data-apri-mazzo')) {
+                var ka = b.getAttribute('data-apri-mazzo');
+                aperti[ka] = !aperti[ka];
+                var y = window.scrollY;
+                passo1();
+                window.scrollTo(0, y);
+                return;
+            }
             if (b.hasAttribute('data-fonte')) {
                 var p = b.getAttribute('data-fonte').split(':');
                 var scelta = null;
-                D.fonti.forEach(function (f) { if (f.type === p[0] && String(f.id) === p[1]) scelta = f; });
+                tuttiMazzi(D.fonti).forEach(function (f) { if (f.type === p[0] && String(f.id) === p[1]) scelta = f; });
                 /* un mazzo gia' nel Mercato non si offre due volte: si apre il suo annuncio per pubblicarne una versione nuova */
                 if (scelta && scelta.listing && scelta.listing.status !== 'removed') {
                     location.href = 'sell.php?edit=' + encodeURIComponent(scelta.listing.code) + '#versione';
@@ -1137,7 +1167,7 @@
             if (M.kind === 'deck') {
                 /* le immagini per scegliere la copertina: dal mazzo sorgente di adesso */
                 var fonte = null;
-                (D.fonti || []).forEach(function (f) { if (f.listing && f.listing.code === M.code) fonte = f; });
+                tuttiMazzi(D.fonti).forEach(function (f) { if (f.listing && f.listing.code === M.code) fonte = f; });
                 if (fonte) api('sources/' + fonte.type + '/' + fonte.id).then(function (r) {
                     st.dett = r.deck; st.fonte = fonte;
                     if (M.cover.url) r.deck.images.forEach(function (im) { if (M.cover.url.indexOf(encodeURIComponent(im.file)) !== -1) st.cover_image = im.file; });
@@ -1219,7 +1249,7 @@
 
         /* si arriva da un mazzo («Offri nel Mercato»): si salta la scelta */
         if (D.mazzo) {
-            D.fonti.forEach(function (f) { if (f.id === D.mazzo.id && f.type === D.mazzo.type) st.fonte = f; });
+            tuttiMazzi(D.fonti).forEach(function (f) { if (f.id === D.mazzo.id && f.type === D.mazzo.type) st.fonte = f; });
             if (st.fonte) { st.kind = 'deck'; st.passo = 1; }
         }
         mostra();

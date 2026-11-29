@@ -325,52 +325,85 @@ function mk_transazione(callable $fn) {
 /* ================= Le fonti: cosa posso offrire ================= */
 
 /**
- * I mazzi dell'utente che si possono offrire: i mazzi di studio in cima e i mazzi di vocabolario in cima di ogni corso,
- * non archiviati, con i numeri. Le immagini per la copertina si chiedono a parte (mk_fonte).
+ * I mazzi dell'utente che si possono offrire, ad albero: i mazzi di studio e, per ogni corso, quelli di vocabolario,
+ * non archiviati. Ogni mazzo porta i suoi sotto-mazzi (`children`): si puo' offrire un mazzo intero (con tutto quello
+ * che ha dentro) oppure aprirlo e sceglierne uno solo. `cards` conta il mazzo con i suoi sotto-mazzi.
+ * Le immagini per la copertina si chiedono a parte (mk_fonte).
  */
 function mk_fonti(int $uid): array {
     $out = [];
-    foreach (sec_all("SELECT id, name, color, icon FROM fc_study_decks WHERE user_id = ? AND parent_id = 0 AND archived = 0 AND is_locked = 0 ORDER BY name", [$uid], 'i') as $d) {
-        $out[] = mk_fonte_riga('study', $uid, $d, null);
-    }
-    foreach (sec_all("SELECT d.id, d.name, d.color, d.icon, c.known_lang, c.learn_lang FROM fc_vocab_decks d
-                        JOIN fc_vocab_courses c ON c.id = d.course_id AND c.user_id = d.user_id
-                       WHERE d.user_id = ? AND d.parent_id = 0 AND d.archived = 0 AND d.is_locked = 0 ORDER BY c.custom_order, d.name", [$uid], 'i') as $d) {
-        $out[] = mk_fonte_riga('vocab', $uid, $d, $d);
-    }
-    return array_values(array_filter($out, fn($r) => $r['cards'] > 0));
-}
-
-function mk_fonte_riga(string $tipo, int $uid, array $d, ?array $corso): array {
-    $albero = mk_albero($tipo, $uid, (int)$d['id']);
-    $T = mk_t($tipo);
-    $ids = array_map('intval', array_keys($albero));
-    $carte = 0;
-    if ($ids) {
-        $ph = implode(',', array_fill(0, count($ids), '?'));
+    foreach (['study', 'vocab'] as $tipo) {
+        $T = mk_t($tipo);
+        $extra = $tipo === 'vocab' ? ', d.course_id, c.known_lang, c.learn_lang, c.custom_order AS corso_ord' : '';
+        $join = $tipo === 'vocab' ? ' JOIN fc_vocab_courses c ON c.id = d.course_id AND c.user_id = d.user_id' : '';
+        $mazzi = [];
+        foreach (sec_all("SELECT d.id, d.parent_id, d.name, d.color, d.icon$extra FROM {$T['decks']} d$join
+                           WHERE d.user_id = ? AND d.archived = 0 AND d.is_locked = 0 ORDER BY d.name", [$uid], 'i') as $r) {
+            $mazzi[(int)$r['id']] = $r;
+        }
+        if (!$mazzi) continue;
+        /* le carte di ogni mazzo (solo il suo livello): due conti in tutto, non uno per mazzo */
+        $proprie = [];
         $cond = $tipo === 'study' ? ' AND c.is_father = 0' : '';
-        $carte = (int)(sec_one("SELECT COUNT(*) AS n FROM {$T['cards']} c WHERE c.category_id IN ($ph)$cond", $ids)['n'] ?? 0)
-               + (int)(sec_one("SELECT COUNT(*) AS n FROM {$T['subs']} s JOIN {$T['cards']} c ON c.id = s.parent_id WHERE c.category_id IN ($ph)", $ids)['n'] ?? 0);
+        foreach (sec_all("SELECT c.category_id AS d, COUNT(*) AS n FROM {$T['cards']} c JOIN {$T['decks']} k ON k.id = c.category_id
+                           WHERE k.user_id = ?$cond GROUP BY c.category_id", [$uid], 'i') as $r) $proprie[(int)$r['d']] = (int)$r['n'];
+        foreach (sec_all("SELECT c.category_id AS d, COUNT(*) AS n FROM {$T['subs']} s JOIN {$T['cards']} c ON c.id = s.parent_id
+                           JOIN {$T['decks']} k ON k.id = c.category_id WHERE k.user_id = ? GROUP BY c.category_id", [$uid], 'i') as $r) {
+            $proprie[(int)$r['d']] = ($proprie[(int)$r['d']] ?? 0) + (int)$r['n'];
+        }
+        $annunci = [];
+        foreach (sec_all("SELECT source_deck_id, code, status FROM market_listings WHERE user_id = ? AND kind = 'deck' AND deck_type = ?
+                           AND status IN ('published','withdrawn','draft') ORDER BY id", [$uid, $tipo], 'is') as $r) {
+            $annunci[(int)$r['source_deck_id']] = ['code' => (string)$r['code'], 'status' => (string)$r['status']];
+        }
+        $figli = [];
+        foreach ($mazzi as $id => $m) $figli[(int)$m['parent_id']][] = $id;
+        $nodo = function (int $id, int $prof) use (&$nodo, $mazzi, $figli, $proprie, $annunci, $tipo): array {
+            $m = $mazzi[$id];
+            $sotto = [];
+            foreach ($figli[$id] ?? [] as $f) {
+                if ($prof < 30) $sotto[] = $nodo($f, $prof + 1);   // 30 livelli: protegge da un ciclo nei dati
+            }
+            $carte = ($proprie[$id] ?? 0) + array_sum(array_map(fn($x) => $x['cards'], $sotto));
+            $mazziN = 1 + array_sum(array_map(fn($x) => $x['decks'], $sotto));
+            return [
+                'id' => $id, 'type' => $tipo, 'name' => (string)$m['name'], 'color' => (string)$m['color'],
+                'icon' => fc_icona_mazzo_di($m), 'decks' => $mazziN, 'cards' => $carte,
+                'known_lang' => $m['known_lang'] ?? null, 'learn_lang' => $m['learn_lang'] ?? null,
+                'listing' => $annunci[$id] ?? null,
+                /* i sotto-mazzi vuoti non si offrono: restano fuori anche dall'elenco */
+                'children' => array_values(array_filter($sotto, fn($x) => $x['cards'] > 0)),
+            ];
+        };
+        /* le radici: i mazzi in cima, e quelli il cui genitore e' archiviato o non c'e' (non si raggiungerebbero) */
+        $radici = array_filter(array_keys($mazzi), fn($id) => !isset($mazzi[(int)$mazzi[$id]['parent_id']]));
+        if ($tipo === 'vocab') usort($radici, fn($a, $b) => [(int)$mazzi[$a]['corso_ord'], $mazzi[$a]['name']] <=> [(int)$mazzi[$b]['corso_ord'], $mazzi[$b]['name']]);
+        foreach ($radici as $id) {
+            $n = $nodo($id, 0);
+            if ($n['cards'] > 0) $out[] = $n;
+        }
     }
-    $gia = sec_one("SELECT code, status FROM market_listings WHERE user_id = ? AND kind = 'deck' AND deck_type = ? AND source_deck_id = ? AND status IN ('published','withdrawn','draft') ORDER BY id DESC LIMIT 1",
-                   [$uid, $tipo, (int)$d['id']], 'isi');
-    return [
-        'id' => (int)$d['id'], 'type' => $tipo, 'name' => (string)$d['name'], 'color' => (string)$d['color'],
-        'icon' => fc_icona_mazzo_di($d), 'decks' => count($albero), 'cards' => $carte,
-        'known_lang' => $corso['known_lang'] ?? null, 'learn_lang' => $corso['learn_lang'] ?? null,
-        'listing' => $gia ? ['code' => $gia['code'], 'status' => $gia['status']] : null,
-    ];
+    return $out;
 }
 
 /** Un mazzo da offrire, con i numeri completi e le immagini fra cui scegliere la copertina. */
 function mk_fonte(int $uid, string $tipo, int $id): ?array {
+    /* anche un sotto-mazzo: si offre lui con quello che ha sotto (mai un mazzo archiviato) */
     $albero = mk_albero($tipo, $uid, $id);
-    if (!$albero || (int)$albero[$id]['parent_id'] !== 0) return null;
+    if (!$albero || (int)$albero[$id]['archived'] === 1) return null;
     $n = mk_numeri($tipo, mk_contenuto($tipo, $albero));
     $d = $albero[$id];
     $corso = null;
     if ($tipo === 'vocab') {
-        $corso = sec_one("SELECT known_lang, learn_lang FROM fc_vocab_courses WHERE id = ? AND user_id = ?", [(int)$d['course_id'], $uid], 'ii');
+        $corsoId = (int)($d['course_id'] ?? 0);
+        $su = (int)$d['parent_id'];
+        for ($i = 0; !$corsoId && $su && $i < 30; $i++) {     // il corso, se manca, dal mazzo piu' in alto che ce l'ha
+            $p = sec_one("SELECT parent_id, course_id FROM fc_vocab_decks WHERE id = ? AND user_id = ?", [$su, $uid], 'ii');
+            if (!$p) break;
+            $corsoId = (int)($p['course_id'] ?? 0);
+            $su = (int)$p['parent_id'];
+        }
+        $corso = sec_one("SELECT known_lang, learn_lang FROM fc_vocab_courses WHERE id = ? AND user_id = ?", [$corsoId, $uid], 'ii');
         if (!$corso) return null;
     }
     return [
