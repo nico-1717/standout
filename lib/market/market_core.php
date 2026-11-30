@@ -151,10 +151,12 @@ function mk_albero(string $tipo, int $uid, int $radice): array {
     foreach ($tutti as $id => $r) $figli[(int)$r['parent_id']][] = $id;
     $out = [$radice => $tutti[$radice]];
     $coda = [$radice];
+    /* un mazzo normale porta con se' i sotto-mazzi non archiviati; un mazzo archiviato (offerto dalla sezione "Archiviati") tutto il suo ramo */
+    $ramoArchiviato = (int)$tutti[$radice]['archived'] === 1;
     while ($coda) {
         $p = array_shift($coda);
         foreach ($figli[$p] ?? [] as $f) {
-            if ((int)$tutti[$f]['archived'] === 1 || isset($out[$f])) continue;
+            if (((int)$tutti[$f]['archived'] === 1 && !$ramoArchiviato) || isset($out[$f])) continue;
             $out[$f] = $tutti[$f];
             $coda[] = $f;
         }
@@ -352,9 +354,11 @@ function mk_fonti(int $uid): array {
             }
             return false;
         };
+        $arch = [];   // id => true se il mazzo sta in un ramo archiviato
         foreach ($tutti as $r) {
-            if ((int)$r['is_locked'] === 1 || $inArchivio((int)$r['id'])) continue;
+            if ((int)$r['is_locked'] === 1) continue;
             $mazzi[(int)$r['id']] = $r;
+            $arch[(int)$r['id']] = $inArchivio((int)$r['id']);
         }
         if (!$mazzi) continue;
         /* le carte di ogni mazzo (solo il suo livello): due conti in tutto, non uno per mazzo */
@@ -371,9 +375,14 @@ function mk_fonti(int $uid): array {
                            AND status IN ('published','withdrawn','draft') ORDER BY id", [$uid, $tipo], 'is') as $r) {
             $annunci[(int)$r['source_deck_id']] = ['code' => (string)$r['code'], 'status' => (string)$r['status']];
         }
+        /* i mazzi normali e quelli archiviati stanno in due alberi separati: un sotto-mazzo archiviato di un mazzo normale
+           non entra nel padre, ma e' la radice di un ramo nella sezione "Archiviati" */
         $figli = [];
-        foreach ($mazzi as $id => $m) $figli[(int)$m['parent_id']][] = $id;
-        $nodo = function (int $id, int $prof) use (&$nodo, $mazzi, $figli, $proprie, $annunci, $tipo): array {
+        foreach ($mazzi as $id => $m) {
+            $pa = (int)$m['parent_id'];
+            if (isset($mazzi[$pa]) && $arch[$pa] === $arch[$id]) $figli[$pa][] = $id;
+        }
+        $nodo = function (int $id, int $prof) use (&$nodo, $mazzi, $figli, $proprie, $annunci, $tipo, $arch): array {
             $m = $mazzi[$id];
             $sotto = [];
             foreach ($figli[$id] ?? [] as $f) {
@@ -386,33 +395,34 @@ function mk_fonti(int $uid): array {
                 'icon' => fc_icona_mazzo_di($m), 'decks' => $mazziN, 'cards' => $carte,
                 'known_lang' => $m['known_lang'] ?? null, 'learn_lang' => $m['learn_lang'] ?? null,
                 'listing' => $annunci[$id] ?? null,
+                'archived' => $arch[$id],
                 /* i sotto-mazzi vuoti non si offrono: restano fuori anche dall'elenco */
                 'children' => array_values(array_filter($sotto, fn($x) => $x['cards'] > 0)),
             ];
         };
         /* le radici: i mazzi in cima, e quelli il cui genitore e' archiviato o non c'e' (non si raggiungerebbero) */
-        $radici = array_filter(array_keys($mazzi), fn($id) => !isset($mazzi[(int)$mazzi[$id]['parent_id']]));
-        if ($tipo === 'vocab') usort($radici, fn($a, $b) => [(int)$mazzi[$a]['corso_ord'], $mazzi[$a]['name']] <=> [(int)$mazzi[$b]['corso_ord'], $mazzi[$b]['name']]);
+        $radici = array_filter(array_keys($mazzi), function ($id) use ($mazzi, $arch) {
+            $pa = (int)$mazzi[$id]['parent_id'];
+            return !isset($mazzi[$pa]) || $arch[$pa] !== $arch[$id];
+        });
+        usort($radici, fn($a, $b) => [(int)$arch[$a], $tipo === 'vocab' ? (int)$mazzi[$a]['corso_ord'] : 0, $mazzi[$a]['name']]
+                                    <=> [(int)$arch[$b], $tipo === 'vocab' ? (int)$mazzi[$b]['corso_ord'] : 0, $mazzi[$b]['name']]);
         foreach ($radici as $id) {
             $n = $nodo($id, 0);
             if ($n['cards'] > 0) $out[] = $n;
         }
     }
-    return $out;
+    /* gli archiviati in fondo, nell'ordine di prima (usort non e' stabile: ordino per chiave composta) */
+    $ordine = array_keys($out);
+    usort($ordine, fn($a, $b) => [(int)$out[$a]['archived'], $a] <=> [(int)$out[$b]['archived'], $b]);
+    return array_map(fn($i) => $out[$i], $ordine);
 }
 
 /** Un mazzo da offrire, con i numeri completi e le immagini fra cui scegliere la copertina. */
 function mk_fonte(int $uid, string $tipo, int $id): ?array {
     /* anche un sotto-mazzo: si offre lui con quello che ha sotto (mai un mazzo archiviato) */
     $albero = mk_albero($tipo, $uid, $id);
-    if (!$albero || (int)$albero[$id]['archived'] === 1) return null;
-    $su = (int)$albero[$id]['parent_id'];
-    for ($i = 0; $su && $i < 50; $i++) {      // un mazzo dentro un ramo archiviato e' archiviato anche lui
-        $p = sec_one("SELECT parent_id, archived FROM " . mk_t($tipo)['decks'] . " WHERE id = ? AND user_id = ?", [$su, $uid], 'ii');
-        if (!$p) break;
-        if ((int)$p['archived'] === 1) return null;
-        $su = (int)$p['parent_id'];
-    }
+    if (!$albero) return null;
     $n = mk_numeri($tipo, mk_contenuto($tipo, $albero));
     $d = $albero[$id];
     $corso = null;

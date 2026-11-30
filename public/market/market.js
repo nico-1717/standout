@@ -806,19 +806,42 @@
             (lista || []).forEach(function (f) { o.push(f); o = o.concat(tuttiMazzi(f.children)); });
             return o;
         }
-        function rigaMazzi(lista, prof) {
+        function senzaAccenti(t) { return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+        /* la ricerca: i mazzi (a qualsiasi livello) il cui nome contiene le parole, con il percorso per riconoscerli */
+        function trovaMazzi(lista, parole, percorso, out) {
+            (lista || []).forEach(function (f) {
+                var nome = senzaAccenti(f.name);
+                if (parole.every(function (w) { return nome.indexOf(w) !== -1; })) out.push({ f: f, percorso: percorso });
+                trovaMazzi(f.children, parole, percorso.concat(f.name), out);
+            });
+            return out;
+        }
+        function listaMazzi() {
+            var q = senzaAccenti(st.q || '').trim();
+            if (q) {
+                var trovati = trovaMazzi(D.fonti, q.split(/\s+/), [], []);
+                if (!trovati.length) return '<p class="mk-nessun-mazzo">' + h(tr('nessun_mazzo_trovato')) + '</p>';
+                trovati.sort(function (a, b) { return (a.f.archived ? 1 : 0) - (b.f.archived ? 1 : 0); });
+                return trovati.map(function (t) { return rigaMazzi([t.f], 0, t.percorso); }).join('');
+            }
+            var norm = D.fonti.filter(function (f) { return !f.archived; });
+            var arch = D.fonti.filter(function (f) { return f.archived; });
+            return rigaMazzi(norm, 0) + (arch.length ? '<h3 class="mk-mazzi-arch">' + h(tr('archiviati')) + '</h3>' + rigaMazzi(arch, 0) : '');
+        }
+        function rigaMazzi(lista, prof, percorso) {
+            var piatta = !!percorso;
             return lista.map(function (f) {
                 var k = f.type + ':' + f.id;
-                var figli = f.children && f.children.length;
+                var figli = !piatta && f.children && f.children.length;
                 var vis = f.type === 'vocab' && prof === 0
                     ? '<img class="mk-bandiera" src="' + h(bandiera(f.learn_lang)) + '" alt="">'
                     : '<i style="background:' + h(f.color) + '">' + icMazzo(f.icon, 2.1) + '</i>';
-                var sotto = (f.type === 'vocab' && prof === 0 ? lingua(f.learn_lang) + ' · ' : '') + trn('carte_n', f.cards) +
+                var sotto = (piatta && percorso.length ? percorso.join(' › ') + ' · ' : '') + (f.type === 'vocab' && prof === 0 ? lingua(f.learn_lang) + ' · ' : '') + trn('carte_n', f.cards) +
                     (f.decks > 1 ? ' · ' + tr('tutti_dentro_n', { n: f.decks }) : '');
                 var o = '<div class="mk-mazzo-riga" style="margin-left:' + (prof * 22) + 'px">' +
                     '<button type="button" class="mk-mazzo' + (st.fonte && st.fonte.id === f.id && st.fonte.type === f.type ? ' is-on' : '') + '" data-fonte="' + k + '">' + vis +
                     '<span><b>' + h(f.name) + '</b><small>' + h(sotto) + '</small></span>' +
-                    (f.listing && f.listing.status !== 'removed' ? '<em>' + h(tr('gia_offerto')) + '</em>' : '') + '</button>' +
+                    (f.listing && f.listing.status !== 'removed' ? '<em>' + h(tr('gia_offerto')) + '</em>' : (piatta && f.archived ? '<em class="is-grigio">' + h(tr('archiviato')) + '</em>' : '')) + '</button>' +
                     (figli ? '<button type="button" class="mk-apri-mazzo' + (aperti[k] ? ' is-aperto' : '') + '" data-apri-mazzo="' + k + '" aria-expanded="' + (aperti[k] ? 'true' : 'false') + '" aria-label="' + h(tr('apri_sotto', { nome: f.name })) + '">' +
                         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>' : '') +
                     '</div>';
@@ -835,7 +858,10 @@
                 if (!D.fonti.length) {
                     o += vuoto('carte', tr('nessun_mazzo_tit'), tr('nessun_mazzo_testo'), '<a class="mk-btn" href="' + h(BASE + 'fc/fc_home.php') + '">' + h(tr('vai_flashcard')) + '</a>');
                 } else {
-                    o += '<div class="mk-mazzi">' + rigaMazzi(D.fonti, 0) + '</div>';
+                    o += '<div class="mk-cerca' + (st.q ? ' has-q' : '') + '" id="mkCercaMazzo" style="margin:0 0 12px"><label class="mk-cerca-box">' + ic('cerca') +
+                        '<input type="search" id="mkQMazzo" value="' + h(st.q || '') + '" placeholder="' + h(tr('cerca_mazzo_ph')) + '" aria-label="' + h(tr('cerca_mazzo_ph')) + '" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">' +
+                        '<button type="button" class="mk-cerca-x" id="mkQMazzoX" aria-label="' + h(tr('azzera_ricerca')) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></label></div>' +
+                        '<div class="mk-mazzi" id="mkMazziLista">' + listaMazzi() + '</div>';
                 }
                 o += avanti(null, 'mkAvanti', !st.fonte);
             } else {
@@ -1051,12 +1077,17 @@
             if (b.hasAttribute('data-kind')) {
                 st.kind = b.getAttribute('data-kind'); st.passo = 1; mostra(); return;
             }
+            if (b.id === 'mkQMazzoX') {
+                st.q = '';
+                var qi = $('#mkQMazzo'); qi.value = ''; qi.focus();
+                $('#mkCercaMazzo').classList.remove('has-q');
+                $('#mkMazziLista').innerHTML = listaMazzi();
+                return;
+            }
             if (b.hasAttribute('data-apri-mazzo')) {
                 var ka = b.getAttribute('data-apri-mazzo');
                 aperti[ka] = !aperti[ka];
-                var y = window.scrollY;
-                passo1();
-                window.scrollTo(0, y);
+                $('#mkMazziLista').innerHTML = listaMazzi();
                 return;
             }
             if (b.hasAttribute('data-fonte')) {
@@ -1136,7 +1167,14 @@
                 var pb = $('#mkPubblica'); if (pb) pb.disabled = !(st.consent_own && st.consent_stays);
             }
         });
-        dove.addEventListener('input', function (e) { if (e.target.hasAttribute('maxlength')) contatori(); });
+        dove.addEventListener('input', function (e) {
+            if (e.target.hasAttribute('maxlength')) contatori();
+            if (e.target.id === 'mkQMazzo') {
+                st.q = e.target.value;
+                $('#mkCercaMazzo').classList.toggle('has-q', st.q !== '');
+                $('#mkMazziLista').innerHTML = listaMazzi();
+            }
+        });
         dove.addEventListener('keydown', function (e) {
             if (e.target.id === 'mkTagIn' && (e.key === 'Enter' || e.key === ',')) {
                 e.preventDefault();
