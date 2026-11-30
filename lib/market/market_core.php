@@ -337,8 +337,23 @@ function mk_fonti(int $uid): array {
         $extra = $tipo === 'vocab' ? ', d.course_id, c.known_lang, c.learn_lang, c.custom_order AS corso_ord' : '';
         $join = $tipo === 'vocab' ? ' JOIN fc_vocab_courses c ON c.id = d.course_id AND c.user_id = d.user_id' : '';
         $mazzi = [];
-        foreach (sec_all("SELECT d.id, d.parent_id, d.name, d.color, d.icon$extra FROM {$T['decks']} d$join
-                           WHERE d.user_id = ? AND d.archived = 0 AND d.is_locked = 0 ORDER BY d.name", [$uid], 'i') as $r) {
+        $archiviati = [];   // i mazzi archiviati: anche tutto quello che hanno dentro e' archiviato
+        $tutti = sec_all("SELECT d.id, d.parent_id, d.archived, d.is_locked, d.name, d.color, d.icon$extra FROM {$T['decks']} d$join
+                           WHERE d.user_id = ? ORDER BY d.name", [$uid], 'i');
+        $padreDi = [];
+        foreach ($tutti as $r) {
+            $padreDi[(int)$r['id']] = (int)$r['parent_id'];
+            if ((int)$r['archived'] === 1) $archiviati[(int)$r['id']] = true;
+        }
+        $inArchivio = function (int $id) use ($padreDi, $archiviati): bool {
+            for ($i = 0; $id > 0 && isset($padreDi[$id]) && $i < 50; $i++) {   // 50 salti: protegge solo da un ciclo nei dati
+                if (isset($archiviati[$id])) return true;
+                $id = $padreDi[$id];
+            }
+            return false;
+        };
+        foreach ($tutti as $r) {
+            if ((int)$r['is_locked'] === 1 || $inArchivio((int)$r['id'])) continue;
             $mazzi[(int)$r['id']] = $r;
         }
         if (!$mazzi) continue;
@@ -391,6 +406,13 @@ function mk_fonte(int $uid, string $tipo, int $id): ?array {
     /* anche un sotto-mazzo: si offre lui con quello che ha sotto (mai un mazzo archiviato) */
     $albero = mk_albero($tipo, $uid, $id);
     if (!$albero || (int)$albero[$id]['archived'] === 1) return null;
+    $su = (int)$albero[$id]['parent_id'];
+    for ($i = 0; $su && $i < 50; $i++) {      // un mazzo dentro un ramo archiviato e' archiviato anche lui
+        $p = sec_one("SELECT parent_id, archived FROM " . mk_t($tipo)['decks'] . " WHERE id = ? AND user_id = ?", [$su, $uid], 'ii');
+        if (!$p) break;
+        if ((int)$p['archived'] === 1) return null;
+        $su = (int)$p['parent_id'];
+    }
     $n = mk_numeri($tipo, mk_contenuto($tipo, $albero));
     $d = $albero[$id];
     $corso = null;
