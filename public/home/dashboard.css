@@ -389,6 +389,12 @@ select.ho-in{ appearance:none; background-image:linear-gradient(45deg,transparen
 .ho-av-salta{ flex:none; border:0; background:var(--surface-2); padding:3px 9px; border-radius:999px; font-size:11px; line-height:16px; font-weight:600; color:var(--text-2); cursor:pointer; -webkit-tap-highlight-color:transparent; transition:transform .18s var(--spring); }
 .ho-av-salta:active{ transform:scale(.92); }
 .ho-av-foot{ display:flex; justify-content:flex-end; margin-top:2px; }
+/* «prese fin qui»: una linea sottile con un tasto piccolo e tondo nel mezzo */
+.ho-av-fin{ display:flex; align-items:center; gap:6px; margin:-3px 0; }
+.ho-av-fin::before, .ho-av-fin::after{ content:""; flex:1; height:1px; background:color-mix(in srgb, var(--text-2) 16%, transparent); }
+.ho-av-fin button{ display:inline-flex; align-items:center; gap:3px; height:18px; padding:0 9px; border-radius:999px; border:1px solid color-mix(in srgb, var(--text-2) 22%, transparent); background:color-mix(in srgb, var(--text-2) 6%, transparent); color:var(--text-2); opacity:.8; font:inherit; font-size:11px; line-height:1; cursor:pointer; transition:transform .18s var(--spring); }
+.ho-av-fin button:active{ transform:scale(.94); }
+.ho-av-fin button:disabled{ opacity:.4; }
 @media (prefers-reduced-motion: reduce){ .ho-av{ animation:none; } }
 
 /* «Personalizza»: le frecce per spostare i tasti dell'accesso rapido */

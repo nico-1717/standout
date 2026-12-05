@@ -5601,6 +5601,7 @@
     "hp_giorno_alle": "{giorno} at {ora}",
     "hp_saltato": "Skipped",
     "tutte_prese": "All taken",
+    "prese_fin_qui": "taken up to here",
     "sposta_sinistra": "Move left",
     "sposta_destra": "Move right",
     "apri_todo": "Open to do",

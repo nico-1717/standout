@@ -394,12 +394,41 @@
         riga.appendChild(ok);
         return riga;
     }
+    function finQui(sopra, righeSopra) {
+        var fila = el('div', 'ho-av-fin');
+        var b = el('button', null, T('home.prese_fin_qui')); b.type = 'button';
+        b.insertBefore(H.svg('up', 10, 2.6), b.firstChild);
+        b.addEventListener('click', function () {
+            b.disabled = true;
+            righeSopra.forEach(function (r) { r.classList.add('ho-av-via'); });
+            H.api('planner/todo_api.php', 'pill_mark_all', { ids: sopra.map(function (x) { return x.p.id; }).join(','), mode: 'on_time' })
+                .then(function () {
+                    sopra.forEach(function (x) { x.p.status = 'taken'; });
+                    setTimeout(function () { H.repaint(['agenda']); }, 260);
+                })
+                .catch(function (e) {
+                    b.disabled = false;
+                    righeSopra.forEach(function (r) { r.classList.remove('ho-av-via'); });
+                    H.fail(e);
+                });
+        });
+        fila.appendChild(b);
+        return fila;
+    }
     function fillPills(body, w, d) {
         body.innerHTML = '';
         var due = pillsInRitardo(d).list;
         var list = el('div', 'ho-avs');
         if (!due.length) list.appendChild(el('div', 'ho-empty', T('home.nessuna_pillola')));
-        due.forEach(function (x) { list.appendChild(avvisoPill(w, x.p, x.late)); });
+        var righe = [];
+        due.forEach(function (x, i) {
+            /* «prese fin qui», tra una pillola e l'altra: segna prese tutte quelle sopra
+               (chi ha preso le prime ma non ancora le ultime). Ognuna all'orario previsto. */
+            if (i > 0) list.appendChild(finQui(due.slice(0, i), righe.slice(0, i)));
+            var r = avvisoPill(w, x.p, x.late);
+            righe.push(r);
+            list.appendChild(r);
+        });
         /* «Tutte prese»: una sola mossa per chi ha dimenticato di segnare piu'
            dosi. Ognuna risulta presa all'orario previsto (pill_mark_all). */
         if (due.length > 1) {
