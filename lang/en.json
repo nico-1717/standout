@@ -4799,7 +4799,9 @@
     "app_standard_desc": "Soft glass, round shapes, floating bar",
     "app_paper_desc": "Warm paper, serif titles, thin lines",
     "alto_contrasto": "High contrast",
-    "alto_contrasto_desc": "Darker text and clearly visible lines. On this phone only."
+    "alto_contrasto_desc": "Darker text and clearly visible lines. On this phone only.",
+    "lingua_ascolto": "Listening language",
+    "lingua_ascolto_desc": "For every microphone in the app: smart bar, diary, lists and voice mode. On this phone only."
   },
   "api": {
     "categoria_non_trovata": "Category not found.",

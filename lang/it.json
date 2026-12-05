@@ -4799,7 +4799,9 @@
     "app_standard_desc": "Vetro morbido, forme rotonde, barra fluttuante",
     "app_paper_desc": "Carta calda, titoli serif, linee sottili",
     "alto_contrasto": "Alto contrasto",
-    "alto_contrasto_desc": "Testi più scuri e linee ben visibili. Solo su questo telefono."
+    "alto_contrasto_desc": "Testi più scuri e linee ben visibili. Solo su questo telefono.",
+    "lingua_ascolto": "Lingua dell'ascolto",
+    "lingua_ascolto_desc": "Per tutti i microfoni dell'app: barra intelligente, diario, liste e partita a voce. Solo su questo telefono."
   },
   "api": {
     "categoria_non_trovata": "Categoria non trovata.",
