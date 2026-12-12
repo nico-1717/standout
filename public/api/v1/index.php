@@ -118,6 +118,9 @@
      GET    /api/v1/places/details?ref=   le coordinate del posto scelto: {place: {lat, lon, full, ref}}. Solo token. 404 not_found se non c'e'.
 
      POST   /api/v1/tracker/ai-table      {text, request?}: l'IA ricava una tabella dal testo incollato (non salva): {cols, rows, cells}. Solo token. 20 l'ora.
+     POST   /api/v1/vocab/ai-fill         {course (uuid), word?, translation?, directions?}: l'assistente IA della parola, «Compila»: {word, translation, meaning, example}. Solo token. Crediti di testo come il sito.
+     POST   /api/v1/vocab/ai-image        {course, word?, translation?, example?, use_example?, vector?, directions?}: «Genera immagine» (non salva): {mime, data (base64)}. Solo token. Conta contro le immagini del piano.
+                                          Errori di tutte e due: 402 plan_limit (finiti i crediti o le immagini), 404 not_found (corso), 422 validation (manca la parola), 502 ai_failed.
      POST   /api/v1/weather/place         {lat, lon, place?}: salva un luogo scelto a mano (modalita' «a mano»). POST /weather/mode {auto}: solo la modalita'.
      GET    /api/v1/weather               il meteo: {enabled, auto, place, lat, lon, fonte, fonte_url, giorni: {AAAA-MM-GG: ...}, adesso, nota_affidabilita}. Solo token.
      POST   /api/v1/weather/enable        {lat, lon}: lo accende per quel punto (come il sito) e risponde come GET
@@ -148,6 +151,7 @@ require_once __DIR__ . '/../../../lib/todo_core.php';
 require_once __DIR__ . '/../../../lib/planner/planner_lib.php';
 require_once __DIR__ . '/../../../lib/planner/pl_meteo.php';
 require_once __DIR__ . '/../../../lib/tracker_ai.php';
+require_once __DIR__ . '/../../../lib/fc/fc_ai_parola.php';
 require_once __DIR__ . '/../../../lib/habits_api.php';
 require_once __DIR__ . '/../../../lib/shopping_api.php';
 require_once __DIR__ . '/../../../lib/todo_bulk_api.php';
@@ -861,6 +865,42 @@ function api_h_tracker_ai_tabella(array $ctx): void {
     api_ok(['cols' => $r['cols'], 'rows' => $r['rows'], 'cells' => (object)$r['cells']]);
 }
 
+/* L'assistente IA della parola (modifica di una carta di lingua), per l'app: lo stesso
+   lavoro e gli stessi addebiti del riquadro del sito (lib/fc/fc_ai_parola.php). */
+function api_vocab_ai_corso(int $uid, array $c): array {
+    $corso = fc_ai_parola_corso($uid, 0, sec_str(api_testo($c['course'] ?? ''), 64));
+    if (!$corso) api_errore('not_found', 'Course not found');
+    return $corso;
+}
+function api_vocab_ai_errore(array $r): void {
+    $codice = (string)($r['error'] ?? '');
+    if ($codice === 'limite_piano') api_errore('forbidden', (string)($r['message'] ?? t('fcv.ia_crediti_finiti')), 402, ['reason' => 'plan_limit']);
+    if ($codice === 'vuota') api_errore('validation', t('fcv.ia_serve_parola'), 422, ['reason' => 'empty']);
+    api_errore('server_error', (string)($r['message'] ?? t('fcv.ia_errore')), 502, ['reason' => 'ai_failed']);
+}
+function api_h_vocab_ai_compila(array $ctx): void {
+    $uid = (int)$ctx['utente']['id'];
+    if (!sec_rate_limit('fc_ai', $uid, 30, 60)) api_errore('rate_limited');
+    $c = api_corpo();
+    $corso = api_vocab_ai_corso($uid, $c);
+    $r = fc_ai_parola_compila($uid, $corso, api_testo($c['word'] ?? ''), api_testo($c['translation'] ?? ''), api_testo($c['directions'] ?? ''));
+    if (!$r['ok']) api_vocab_ai_errore($r);
+    api_ok(['word' => $r['q'], 'translation' => $r['a'], 'meaning' => $r['m'], 'example' => $r['ex']]);
+}
+function api_h_vocab_ai_immagine(array $ctx): void {
+    $uid = (int)$ctx['utente']['id'];
+    if (!sec_rate_limit('fc_ai_img', $uid, 10, 60)) api_errore('rate_limited');
+    $c = api_corpo();
+    $corso = api_vocab_ai_corso($uid, $c);
+    $r = fc_ai_parola_immagine($uid, $corso, [
+        'parola' => api_testo($c['word'] ?? ''), 'traduzione' => api_testo($c['translation'] ?? ''),
+        'esempio' => api_testo($c['example'] ?? ''), 'usa_esempio' => !empty($c['use_example']),
+        'vettoriale' => !empty($c['vector']), 'indicazioni' => api_testo($c['directions'] ?? ''),
+    ]);
+    if (!$r['ok']) api_vocab_ai_errore($r);
+    api_ok(['mime' => $r['mime'], 'data' => $r['data']]);
+}
+
 function api_h_meteo_spegni(array $ctx): void {
     sec_q("UPDATE planner_settings SET weather_enabled = 0 WHERE user_id = ?", [(int)$ctx['utente']['id']], 'i');
     api_ok(['enabled' => false]);
@@ -1015,6 +1055,8 @@ api_v1_esegui([
     ['POST',   'weather/mode',      'api_h_meteo_modo',                   ['accetta' => ['token']]],
     ['POST',   'weather/preview',   'api_h_meteo_anteprima',              ['accetta' => ['token']]],
     ['POST',   'tracker/ai-table',  'api_h_tracker_ai_tabella',           ['accetta' => ['token']]],
+    ['POST',   'vocab/ai-fill',     'api_h_vocab_ai_compila',             ['accetta' => ['token']]],
+    ['POST',   'vocab/ai-image',    'api_h_vocab_ai_immagine',            ['accetta' => ['token']]],
     ['GET',    'weather/places',    'api_h_meteo_luoghi',                 ['accetta' => ['token']]],
     /* Il Mercato (lib/market/market_api.php): mazzi e appunti condivisi, per il sito e per l'app */
     ...mk_api_rotte($tokenECookie),
