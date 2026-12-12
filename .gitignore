@@ -16,3 +16,8 @@ backup/
 backups/
 *.sql.gz
 *.zip
+
+# File caricati dagli utenti (e prove locali): stanno solo sul server, mai nel repository
+media/flashcard_images/
+media/market_notes/
+media/market_previews/
