@@ -153,11 +153,21 @@ $IC_FLAME = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
             $fcC = fc_corso();
             $fcBi = '<img src="' . sec_h(fc_lingua_bandiera($fcC['learn_lang'])) . '" alt="">';
             $fcBk = '<img src="' . sec_h(fc_lingua_bandiera($fcC['known_lang'])) . '" alt="">';
-            $fcFr = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'; ?>
-        <div class="gs-seg gs-dir" role="radiogroup" aria-label="<?php te('fcv.verso'); ?>">
-            <input type="radio" id="gd_w2t" name="game_dir" value="w2t"><label for="gd_w2t" title="<?php echo sec_h(t('fcv.verso_w2t')); ?>"><span class="sr-only"><?php te('fcv.verso_w2t'); ?></span><span class="dir-flags" aria-hidden="true"><?php echo $fcBi . $fcFr . $fcBk; ?></span></label>
-            <input type="radio" id="gd_t2w" name="game_dir" value="t2w" checked><label for="gd_t2w" title="<?php echo sec_h(t('fcv.verso_t2w')); ?>"><span class="sr-only"><?php te('fcv.verso_t2w'); ?></span><span class="dir-flags" aria-hidden="true"><?php echo $fcBk . $fcFr . $fcBi; ?></span></label>
-            <input type="radio" id="gd_mix" name="game_dir" value="mix"><label for="gd_mix"><?php te('fcv.verso_mix'); ?></label>
+            ?>
+        <?php /* Il verso (opzione B): le due lingue con il tasto per scambiarle in
+                 mezzo (a sinistra quella che si vede, a destra quella da dire),
+                 e «Misto» accanto. Si parte dalla traduzione (t2w). */
+            $fcNi = sec_h(fc_lingua_nome($fcC['learn_lang'], false));
+            $fcNk = sec_h(fc_lingua_nome($fcC['known_lang'], false)); ?>
+        <div class="gs-dir" data-learn="<?php echo $fcNi; ?>" data-known="<?php echo $fcNk; ?>">
+            <div class="gs-swap" id="gsSwapBox">
+                <span class="gs-side" id="gsSideA"><?php echo $fcBk; ?><span><?php echo $fcNk; ?></span></span>
+                <button type="button" class="gs-swap-btn" id="gsSwap" aria-label="<?php te('fcv.verso'); ?>: <?php te('fcv.verso_t2w'); ?>">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h13l-4-4M17 17H4l4 4"/></svg>
+                </button>
+                <span class="gs-side" id="gsSideB"><span><?php echo $fcNi; ?></span><?php echo $fcBi; ?></span>
+            </div>
+            <label class="gs-mixed"><input type="checkbox" id="gsMixed"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><?php te('fcv.verso_mix'); ?></span></label>
         </div>
         <?php endif; ?>
     </div>
@@ -242,7 +252,9 @@ $IC_FLAME = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
     var shown = 0;         // quale carta dell'anteprima
 
     var status = function () { return document.querySelector('input[name="game_status"]:checked').value; };
-    var dir = function () { var d = document.querySelector('input[name="game_dir"]:checked'); return d ? d.value : ''; };
+    /* the direction: the side shown first (t2w = from the translation), and «Mixed» on top of it */
+    var base = 't2w';
+    var dir = function () { if (!VOCAB) return ''; return $('gsMixed').checked ? 'mix' : base; };
     var levels = function () { return Array.from(document.querySelectorAll('input[name="game_level"]:checked')).map(function (x) { return x.value; }); };
     var ids = function () { var all = []; chosen.forEach(function (c) { c.ids.split(',').forEach(function (i) { if (all.indexOf(i) < 0) all.push(i); }); }); return all; };
 
@@ -324,7 +336,34 @@ $IC_FLAME = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 
     /* ---------- events ---------- */
     $('gsCard').addEventListener('click', function () { if (data && data.cards.length > 1) { shown++; paintCard(); } });
-    document.querySelectorAll('input[name="game_dir"]').forEach(function (r) { r.addEventListener('change', function () { paintCard(); if (data) $('gsPlay').href = data.total ? startUrl() : '#'; }); });
+    function dirChanged() {
+        var box = document.querySelector('.gs-dir');
+        if (box) {
+            var a = $('gsSideA'), b = $('gsSideB'), flagA = a.querySelector('img'), flagB = b.querySelector('img');
+            /* left: what the card shows; right: what you answer */
+            var shownName = base === 't2w' ? box.dataset.known : box.dataset.learn;
+            var answerName = base === 't2w' ? box.dataset.learn : box.dataset.known;
+            if ((a.dataset.side || 'k') !== (base === 't2w' ? 'k' : 'l')) {
+                var fa = flagA.src; flagA.src = flagB.src; flagB.src = fa;
+                a.dataset.side = base === 't2w' ? 'k' : 'l';
+            }
+            a.querySelector('span').textContent = shownName;
+            b.querySelector('span').textContent = answerName;
+            $('gsSwapBox').classList.toggle('is-off', $('gsMixed').checked);
+            $('gsSwap').setAttribute('aria-label', T('fcv.verso') + ': ' + T(base === 't2w' ? 'fcv.verso_t2w' : 'fcv.verso_w2t'));
+        }
+        paintCard();
+        if (data) $('gsPlay').href = data.total ? startUrl() : '#';
+    }
+    if (VOCAB) {
+        $('gsSwap').addEventListener('click', function () {
+            base = base === 't2w' ? 'w2t' : 't2w';
+            $('gsMixed').checked = false;
+            var btn = this; btn.classList.remove('spin'); void btn.offsetWidth; btn.classList.add('spin');
+            dirChanged();
+        });
+        $('gsMixed').addEventListener('change', dirChanged);
+    }
     document.querySelectorAll('input[name="game_status"], input[name="game_level"]').forEach(function (r) { r.addEventListener('change', refresh); });
     $('gsShuffle').addEventListener('change', function () { if (data && data.total) $('gsPlay').href = startUrl(); paintOrderNote(); });
     $('gsHard').addEventListener('change', function () {

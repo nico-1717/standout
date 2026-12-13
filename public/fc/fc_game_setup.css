@@ -98,11 +98,28 @@ body{ padding-bottom:calc(110px + var(--safe-bottom)); }
 }
 .gs-seg label:active{ transform:scale(.96); }
 .gs-seg input:focus-visible + label{ outline:2px solid var(--brand); outline-offset:2px; }
-.gs-dir{ margin-top:6px; }
-.gs-dir input:checked + label{ background:var(--brand); color:#fff; font-weight:800; }
-.dir-flags{ display:inline-flex; align-items:center; gap:5px; }
-.dir-flags img{ width:18px; height:18px; border-radius:5px; object-fit:cover; box-shadow:0 0 0 .5px rgba(0,0,0,.12); }
-.dir-flags svg{ width:13px; height:13px; opacity:.7; }
+.gs-dir{ display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:8px; margin:8px 0 2px; }
+/* the swap control: the language you see, the arrow to flip, the language you say */
+.gs-swap{ display:flex; align-items:center; gap:10px; padding:5px 12px; border-radius:24px; background:var(--surface-2);
+          box-shadow:inset 0 0 0 .5px var(--hairline); transition:opacity .2s; }
+.gs-swap.is-off{ opacity:.45; }
+.gs-side{ display:inline-flex; align-items:center; gap:7px; font-size:13.5px; font-weight:700; color:var(--text); }
+.gs-side img{ width:20px; height:20px; border-radius:50%; object-fit:cover; box-shadow:0 0 0 .5px rgba(0,0,0,.15); }
+.gs-swap-btn{ width:34px; height:34px; border:0; border-radius:50%; display:flex; align-items:center; justify-content:center;
+              background:var(--brand); color:#fff; cursor:pointer; transition:transform .15s var(--spring); }
+.gs-swap-btn svg{ width:18px; height:18px; }
+.gs-swap-btn:active{ transform:scale(.9); }
+.gs-swap-btn.spin svg{ animation:gsSpin .4s var(--spring); }
+@keyframes gsSpin{ from{ transform:rotate(-180deg); } to{ transform:none; } }
+.gs-swap-btn:focus-visible{ outline:2px solid var(--brand); outline-offset:2px; }
+.gs-mixed{ position:relative; cursor:pointer; }
+.gs-mixed input{ position:absolute; opacity:0; width:0; height:0; }
+.gs-mixed span{ display:inline-flex; align-items:center; gap:6px; height:38px; padding:0 13px; border-radius:19px; font-size:13.5px; font-weight:700;
+                color:var(--text-2); box-shadow:inset 0 0 0 .5px var(--hairline-2); transition:background .2s, color .2s, transform .15s var(--spring); }
+.gs-mixed svg{ width:15px; height:15px; }
+.gs-mixed:active span{ transform:scale(.95); }
+.gs-mixed input:checked + span{ background:var(--brand); color:#fff; box-shadow:none; }
+.gs-mixed input:focus-visible + span{ outline:2px solid var(--brand); outline-offset:2px; }
 .sr-only{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 
 /* ---------------- tiles ---------------- */
