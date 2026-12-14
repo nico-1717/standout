@@ -1382,6 +1382,7 @@ foreach (['it', 'en'] as $vg_l) {
             if (eEco(res[a].transcript)) continue;
             if (!eRispostaGiusta(res[a].transcript)) continue;
             var mio = ++bossAutoTok;
+            bossAutoFino = Date.now() + 2600;
             showCaption('✓ ' + res[a].transcript, 'recognized');
             cliccaFoglio('[data-az="mostra"]');
             setTimeout(function () {
@@ -1633,7 +1634,47 @@ foreach (['it', 'en'] as $vg_l) {
         letturaTesto = normalize(String(testo || '').replace(/<[^>]+>/g, ' ').replace(/[$\\{}_^]/g, ' '));
         letturaFinoA = 0;
     }
-    function finitaLettura() { letturaFinoA = Date.now() + 1500; }
+    function finitaLettura() {
+        letturaFinoA = Date.now() + 1500;
+        /* La lettura e' finita: se intanto il microfono si e' chiuso (su iPhone
+           e iPad la voce che legge lo interrompe), si riapre SUBITO, senza
+           aspettare il giro del guardiano: e' adesso che si risponde. */
+        if (VG.active && VG.shouldListen && recognition && !isRecognizing) safeStart();
+    }
+    function letturaViva() {
+        return !!letturaTesto && (!letturaFinoA || Date.now() <= letturaFinoA);
+    }
+
+    /* La voce che legge e la persona finiscono spesso nella STESSA frase
+       («house the answer»). Si tolgono le parole della lettura (anche capite
+       un po' male: «hause» per «house») e si guarda solo quello che resta.
+       La frase resta «sporca» fino alla fine anche se la lettura finisce
+       prima (com'e' nell'app). */
+    var frasiConLettura = {};      // indice del risultato -> testo letto
+    function togliLettura(trascritto, lettura) {
+        var letto = normalize(lettura).split(' ').filter(Boolean);
+        if (!letto.length) return normalize(trascritto);
+        return normalize(trascritto).split(' ').filter(function (w) {
+            if (!w || letto.indexOf(w) !== -1) return false;
+            if (w.length < 4) return true;
+            for (var k = 0; k < letto.length; k++) {
+                if (letto[k].length >= 4 && similarity(w, letto[k]) >= 0.75) return false;
+            }
+            return true;
+        }).join(' ');
+    }
+    /* Le trascrizioni di un risultato senza la voce che legge ([] = solo lettura). */
+    function soloUtente(i, res) {
+        if (letturaViva()) frasiConLettura[i] = letturaTesto;
+        var lettura = frasiConLettura[i];
+        var out = [];
+        for (var a = 0; a < res.length; a++) {
+            var t = res[a].transcript || '';
+            if (lettura) t = togliLettura(t, lettura);
+            if (t && !eEco(t)) out.push({ transcript: t });
+        }
+        return out;
+    }
     function eEco(trascritto) {
         if (!letturaTesto) return false;
         if (letturaFinoA && Date.now() > letturaFinoA) return false;
@@ -1664,7 +1705,11 @@ foreach (['it', 'en'] as $vg_l) {
             case 'shatter-q': return ['risposta'];
             case 'boss-q': return VOC ? [] : ['risposta'];
             case 'boss-a': return ['corretto', 'errato'];
-            case 'answer': case 'auto-ok': case 'ai-audio':
+            /* La risposta e' stata detta giusta e la si sta leggendo prima del
+               «corretto» automatico: una parola della lettura capita un po'
+               male («long», «run») non deve mai farla diventare sbagliata. */
+            case 'auto-ok': return ['corretto'];
+            case 'answer': case 'ai-audio':
             case 'shatter-a': case 'shatter-finished':
                 return ['corretto', 'errato'];
             default: return [];
@@ -1728,7 +1773,14 @@ foreach (['it', 'en'] as $vg_l) {
        parla (risultato provvisorio) e poi alla fine (risultato definitivo). */
     var ultimoComando = { intento: '', t: 0 };
     var risultatiGiaUsati = {};
+    var bossAutoFino = 0;          // fino a quando arriva il «corretto» automatico del boss
+    function votoAutomaticoInArrivo() {
+        return VG.phase === 'auto-ok' || (VG.phase === 'boss-a' && Date.now() < bossAutoFino);
+    }
     function eseguiComando(best) {
+        /* Mentre arriva il «corretto» automatico, «sbagliato» conta solo detto
+           esatto: i suoni simili sono la lettura della risposta. */
+        if (best.intent === 'errato' && votoAutomaticoInArrivo() && (best.loose || best.score < 0.97)) return false;
         if (ultimoComando.intento === best.intent && Date.now() - ultimoComando.t < 1800) return;
         ultimoComando = { intento: best.intent, t: Date.now() };
         sincronizzaFase();
@@ -1769,6 +1821,7 @@ foreach (['it', 'en'] as $vg_l) {
         recognition.onstart = function () {
             isRecognizing = true;
             risultatiGiaUsati = {};
+            frasiConLettura = {};
             if (elOrb) elOrb.classList.add('vg-hearing');
         };
 
@@ -1786,9 +1839,10 @@ foreach (['it', 'en'] as $vg_l) {
             var piperStaParlando = !!(window.PiperTTS && window.PiperTTS.inRiproduzione && window.PiperTTS.inRiproduzione());
             var interim = '';
             for (var i = event.resultIndex; i < event.results.length; i++) {
-                var res = event.results[i];
                 if (risultatiGiaUsati[i]) continue;
-                if (eEco(res[0].transcript)) continue;
+                var res = soloUtente(i, event.results[i]);
+                if (!res.length) continue;
+                res.isFinal = event.results[i].isFinal;
                 /* Nelle parole la risposta detta giusta viene PRIMA dei
                    comandi: se la parola da indovinare fosse «password» (o
                    «answer») non deve essere scambiata per un comando. */
@@ -1809,9 +1863,8 @@ foreach (['it', 'en'] as $vg_l) {
                             if (largo && (!best || largo.score > best.score)) best = largo;
                         }
                     }
-                    if (best && HANDLERS[best.intent] && (!piperStaParlando || best.weighted >= 0.8)) {
+                    if (best && HANDLERS[best.intent] && (!piperStaParlando || best.weighted >= 0.8) && eseguiComando(best) !== false) {
                         risultatiGiaUsati[i] = true;
-                        eseguiComando(best);
                     } else if (!piperStaParlando) {
                         showCaption(res[0].transcript, 'interim');
                     }
@@ -1830,9 +1883,9 @@ foreach (['it', 'en'] as $vg_l) {
                         var provvLargo = matchLoose(res[0].transcript, larghi);
                         if (provvLargo && provvLargo.score >= 0.99) provv = { intent: provvLargo.intent, score: 0.99, weighted: provvLargo.score, loose: true };
                     }
-                    if (provv && HANDLERS[provv.intent] && !piperStaParlando && provv.score >= 0.97 && parole <= 3) {
+                    if (provv && HANDLERS[provv.intent] && !piperStaParlando && provv.score >= 0.97 && parole <= 3 &&
+                        eseguiComando(provv) !== false) {
                         risultatiGiaUsati[i] = true;
-                        eseguiComando(provv);
                         continue;
                     }
                     interim += res[0].transcript;
