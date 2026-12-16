@@ -4316,6 +4316,7 @@
     "res_conf_titolo": "L'ultima volta su questi mazzi: {n}%",
     "res_conf_record": "Record su questi mazzi",
     "vis_tutti_livelli": "Livello",
+    "vis_n_livelli": "{n} livelli",
     "vis_strumenti": "Strumenti",
     "vis_big_edit": "Modifica tutte le carte",
     "vis_big_edit_txt": "Big Edit: tutte le carte del mazzo in una tabella",

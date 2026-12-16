@@ -4316,6 +4316,7 @@
     "res_conf_titolo": "Last time on these decks: {n}%",
     "res_conf_record": "Record on these decks",
     "vis_tutti_livelli": "Level",
+    "vis_n_livelli": "{n} levels",
     "vis_strumenti": "Tools",
     "vis_big_edit": "Edit all cards",
     "vis_big_edit_txt": "Big Edit: every card of the deck in a table",
