@@ -3448,6 +3448,8 @@
     "gm_voce_dispositivo": "Voce del dispositivo",
     "gm_durata": "Durata partita",
     "gm_impostazioni": "Impostazioni lettura",
+    "gm_volume": "Volume della lettura",
+    "gm_volume_spiega": "Quanto forte la voce legge le carte, anche col microfono acceso. Si somma al volume del telefono.",
     "gm_lettura_no_spiega": "I tasti per ascoltare sono nascosti e non si legge niente ad alta voce.",
     "gm_lettura_click_spiega": "Tocca l’altoparlante accanto a una domanda o a una risposta per sentirla.",
     "gm_lettura_auto_spiega": "Ogni domanda si legge ad alta voce appena compare, e la risposta appena la scopri.",
