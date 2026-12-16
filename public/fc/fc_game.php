@@ -933,6 +933,8 @@ if (true) { /* lingue e studio */
         'partita' => (int)$game_id,
         /* un ripasso ("rigioca gli errori"): le sue risposte pesano meno nei livelli */
         'ripasso' => (int)($game_info['parent_id'] ?? 0) > 0,
+        /* a che ripasso: le giuste pesano x1 nella partita, x0.5 al ripasso 1, x0.25 al 2... */
+        'prof' => (int)($game_info['parent_id'] ?? 0) > 0 ? fcv_prof_partita((int)$game_id) : 0,
         'corso' => $fc_vocab ? fc_corso_id() : 0,
         'vocab' => $fc_vocab,
         'pos' => (int)$position,

@@ -173,6 +173,14 @@
        e "era difficile" si sa solo ripercorrendola, un passo alla volta. */
     var LIVELLI = ['difficilissima', 'difficile', 'insidiosa', 'da_imparare', 'nuova', 'in_ripresa', 'sembra_facile', 'facile', 'quasi', 'la_sai'];
     var STORIA = 30;
+    /* il peso di una giusta: 'C' partita x1, 'c' ripasso 1 x0.5, 'd' ripasso 2 x0.25... (come FCV_GIUSTE) */
+    var GIUSTE = 'Ccdefgh';
+    function peso(l) { var i = GIUSTE.indexOf(l); return i < 0 ? 0 : 1 / (1 << i); }
+    function filaPesata(s) {
+        var t = 0;
+        for (var i = s.length - 1; i >= 0; i--) { var p = peso(s.charAt(i)); if (p <= 0) break; t += p; }
+        return t;
+    }
     function rango(l) { var i = LIVELLI.indexOf(l); return i < 0 ? 4 : i; }
     function livelloPrefisso(s, n, rec, err) {
         if (n <= 0 || !s) return 'nuova';
@@ -181,15 +189,16 @@
         if (err === undefined) err = tutte.indexOf('W') !== -1;
         /* mai sbagliata in tutta la storia: sembra facile (1 risposta) o facile */
         if (!err) return n >= 2 ? 'facile' : 'sembra_facile';
-        if (n <= 2 && tutte.indexOf('C') === -1) return 'da_imparare';
-        if (n >= 3 && tutte.slice(-3) === 'CCC') return 'la_sai';
+        if (n <= 2 && !/[Ccdefgh]/.test(s)) return 'da_imparare';
+        var fila = filaPesata(s);
+        if (fila >= 3) return 'la_sai';
         function finestra() {
             var wN = (norm.slice(-5).match(/W/g) || []).length;
             if (wN >= 2) return s.slice(-5).indexOf('w') !== -1 ? 'difficilissima' : 'difficile';
             return 'insidiosa';
         }
         if (rec) {
-            var serie = norm.length - norm.replace(/C+$/, '').length;
+            var serie = Math.floor(fila);
             if (serie === 1) return 'in_ripresa';
             if (serie >= 2) return 'quasi';
             var f = finestra();
@@ -395,9 +404,10 @@
         var s = card && statsDi(card);
         if (!s) return;
         var prima = livello(s.c, s.w, s.u);
-        /* in un ripasso la risposta si scrive in minuscolo, come fa il server */
-        var lettera = giusta ? 'C' : 'W';
-        if (DATI && DATI.ripasso) lettera = lettera.toLowerCase();
+        /* in un ripasso la risposta si scrive in minuscolo, come fa il server: la giusta
+           dice anche a che ripasso (pesa meno), la sbagliata e' sempre 'w' */
+        var prof = DATI ? Math.min(6, Number(DATI.prof || (DATI.ripasso ? 1 : 0))) : 0;
+        var lettera = giusta ? GIUSTE.charAt(prof) : (prof > 0 ? 'w' : 'W');
         var n = { c: s.c + (giusta ? 1 : 0), w: s.w + (giusta ? 0 : 1), u: (String(s.u || '') + lettera).slice(-STORIA), k: s.k };
         var dopo = livello(n.c, n.w, n.u);
         card.setAttribute('data-fcv-stats', JSON.stringify(n));

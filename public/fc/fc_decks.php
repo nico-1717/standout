@@ -466,8 +466,9 @@ if ($all_categories) {
     foreach (sec_all("SELECT fc_image_id, is_child FROM " . fc_t('learnt') . " WHERE user_id = ?", [(int)$current_user_id]) as $r) {
         $fcm_tastino[((int)$r['is_child'] === 1 ? 'c' : 'p') . (int)$r['fc_image_id']] = true;
     }
-    foreach (sec_all("SELECT p.fc_image_id, p.fc_child_id, p.user_answer, (g.parent_id IS NOT NULL AND g.parent_id > 0) AS ripasso FROM " . fc_t('plays') . " p
-                       JOIN fc_games g ON g.id = p.game_id AND g.user_id = ? AND " . fc_sql_partite('g') . "
+    [$fcmProfJ, $fcmProfE] = fcv_sql_prof('g');
+    foreach (sec_all("SELECT p.fc_image_id, p.fc_child_id, p.user_answer, $fcmProfE AS ripasso FROM " . fc_t('plays') . " p
+                       JOIN fc_games g ON g.id = p.game_id AND g.user_id = ? AND " . fc_sql_partite('g') . "$fcmProfJ
                       WHERE p.user_answer IN ('Correct', 'Wrong')
                       ORDER BY p.play_date ASC, p.id ASC",
                      [(int)$current_user_id]) as $r) {
@@ -476,7 +477,7 @@ if ($all_categories) {
         if (!isset($fcm_carte[$k])) $fcm_carte[$k] = ['c' => 0, 'w' => 0, 'u' => ''];
         $giusta = $r['user_answer'] === 'Correct';
         $fcm_carte[$k][$giusta ? 'c' : 'w']++;
-        $fcm_carte[$k]['u'] = substr($fcm_carte[$k]['u'] . fcv_lettera($giusta, (bool)$r['ripasso']), -FCV_STORIA);
+        $fcm_carte[$k]['u'] = substr($fcm_carte[$k]['u'] . fcv_lettera($giusta, (int)$r['ripasso']), -FCV_STORIA);
     }
     /* i titoli dei gruppi (solo studio) non hanno livello e non si contano */
     $fcm_titoli = fc_is_vocab() ? [] : fcv_titoli_studio((int)$current_user_id);

@@ -29,7 +29,10 @@ if (!function_exists('fcv_livello')) {
      da_imparare     giocata al massimo due volte, sempre sbagliata
      sembra_facile   mai sbagliata (in tutta la storia), giocata una volta sola
      facile          mai sbagliata (in tutta la storia), giocata due volte o piu'
-     la_sai          giusta le ultime TRE volte di fila, ma sbagliata almeno
+   Le giuste di fila contano col loro PESO (FCV_GIUSTE): x1 nella partita,
+   x0.5 al ripasso 1, x0.25 al ripasso 2... Le sbagliate pesano sempre x1.
+
+     la_sai          giuste di fila per un peso di TRE, ma sbagliata almeno
                      una volta nella storia (se non e' mai stata sbagliata e'
                      "facile", non "la_sai")
      insidiosa       nelle ultime cinque partite normali (o in tutte, se sono
@@ -37,8 +40,8 @@ if (!function_exists('fcv_livello')) {
      difficile       come sopra, sbagliata due volte o piu'
      difficilissima  difficile, e sbagliata anche in un ripasso fra le ultime
                      CINQUE risposte
-     in_ripresa      era difficile: l'ultima volta (partite normali) giusta
-     quasi           era difficile: le ultime DUE volte giusta (la terza: la_sai)
+     in_ripresa      era difficile: giuste di fila per un peso di almeno 1
+     quasi           era difficile: giuste di fila per un peso di almeno 2 (3: la_sai)
    Da in_ripresa o quasi, una risposta sbagliata riporta a difficile (o
    difficilissima). "Era difficile" lo si sa solo ripercorrendo la storia,
    quindi il livello si calcola un passo alla volta (fcv_livello_avanza).
@@ -50,6 +53,15 @@ if (!function_exists('fcv_livello')) {
 define('FCV_LIVELLI', ['difficilissima', 'difficile', 'insidiosa', 'da_imparare', 'nuova', 'in_ripresa', 'sembra_facile', 'facile', 'quasi', 'la_sai']);
 /** Quanta storia si guarda (le ultime N risposte). */
 define('FCV_STORIA', 30);
+/* QUANTO PESA UNA RISPOSTA GIUSTA (16/12/2026, chiesto da Nico): il primo
+   tentativo (la partita) x1, il secondo (ripasso 1) x0.5, il terzo (ripasso 2)
+   x0.25 e cosi' via: indovinarla al ripasso e' piu' facile, quindi conta meno.
+   La lettera giusta dice a che tentativo: 'C' partita, 'c' ripasso 1, 'd'
+   ripasso 2 ... 'h' dal ripasso 6 in poi. Una sbagliata pesa SEMPRE x1: 'W'
+   nella partita, 'w' in qualunque ripasso. */
+define('FCV_GIUSTE', 'Ccdefgh');
+/** Quante partite madri risalire per sapere a che ripasso si e' (oltre: 'h'). */
+define('FCV_PROF_MAX', 6);
 
 function fcv_livelli_vuoti(): array { return array_fill_keys(FCV_LIVELLI, 0); }
 function fcv_livello_rango(string $l): int { $i = array_search($l, FCV_LIVELLI, true); return $i === false ? 4 : (int)$i; }
@@ -125,8 +137,10 @@ function fcv_livello_prefisso(string $s, int $n, bool $rec, ?bool $err = null): 
        "facile" (e resta facile, non diventa la_sai: quella e' di chi ha
        sbagliato e poi ce l'ha fatta) */
     if (!$err) return $n >= 2 ? 'facile' : 'sembra_facile';
-    if ($n <= 2 && strpos($tutte, 'C') === false) return 'da_imparare';
-    if ($n >= 3 && substr($tutte, -3) === 'CCC') return 'la_sai';
+    if ($n <= 2 && !preg_match('/[' . FCV_GIUSTE . ']/', $s)) return 'da_imparare';
+    /* le giuste di fila in fondo, ognuna col suo peso: 3 = la sai */
+    $fila = fcv_fila_pesata($s);
+    if ($fila >= 3) return 'la_sai';
     $finestra = function () use ($s, $norm): string {
         $wN = substr_count(substr($norm, -5), 'W');
         /* il ripasso sbagliato conta se e' fra le ultime CINQUE risposte (prima
@@ -135,7 +149,7 @@ function fcv_livello_prefisso(string $s, int $n, bool $rec, ?bool $err = null): 
         return 'insidiosa';
     };
     if ($rec) {
-        $serie = strlen($norm) - strlen(rtrim($norm, 'C'));
+        $serie = (int)floor($fila);
         if ($serie === 1) return 'in_ripresa';
         if ($serie >= 2) return 'quasi';   // 3 di fila sono gia' la_sai, presa sopra
         $f = $finestra();
@@ -177,10 +191,54 @@ function fcv_e_saputa(string $liv, int $n): bool {
     return $liv === 'la_sai' || ($liv === 'facile' && $n >= 3);
 }
 
-/** La lettera di una risposta nella storia. */
-function fcv_lettera(bool $giusta, bool $ripasso): string {
-    $l = $giusta ? 'C' : 'W';
-    return $ripasso ? strtolower($l) : $l;
+/** La lettera di una risposta nella storia. $prof = a che ripasso (0 = la partita;
+ *  true/false come prima = ripasso 1 / partita). */
+function fcv_lettera(bool $giusta, $prof): string {
+    $prof = max(0, min(FCV_PROF_MAX, (int)$prof));
+    if (!$giusta) return $prof > 0 ? 'w' : 'W';
+    return FCV_GIUSTE[$prof];
+}
+
+/** Quanto pesa una lettera giusta (0 per una sbagliata). */
+function fcv_peso(string $l): float {
+    $i = strpos(FCV_GIUSTE, $l);
+    return $i === false ? 0.0 : 1 / (1 << $i);
+}
+
+/** Le giuste di fila alla fine della storia, sommate col loro peso. */
+function fcv_fila_pesata(string $s): float {
+    $t = 0.0;
+    for ($i = strlen($s) - 1; $i >= 0; $i--) {
+        $p = fcv_peso($s[$i]);
+        if ($p <= 0) break;
+        $t += $p;
+    }
+    return $t;
+}
+
+/** SQL: a che ripasso e' la partita $g (0 = partita, 1 = ripasso 1...), risalendo
+ *  le madri. Ritorna [i JOIN da mettere dopo quello di $g, l'espressione]. */
+function fcv_sql_prof(string $g): array {
+    $join = ''; $somma = ["(IFNULL($g.parent_id, 0) > 0)"]; $prima = $g;
+    for ($i = 1; $i < FCV_PROF_MAX; $i++) {
+        $a = "{$g}_m$i";
+        $join .= " LEFT JOIN fc_games $a ON $a.id = $prima.parent_id";
+        $somma[] = "(IFNULL($a.parent_id, 0) > 0)";
+        $prima = $a;
+    }
+    return [$join, '(' . implode(' + ', $somma) . ')'];
+}
+
+/** A che ripasso e' una partita (0 = la partita). */
+function fcv_prof_partita(int $gameId): int {
+    $n = 0; $id = $gameId;
+    while ($n < FCV_PROF_MAX) {
+        $r = sec_one("SELECT parent_id FROM fc_games WHERE id = ?", [$id]);
+        $id = (int)($r['parent_id'] ?? 0);
+        if ($id <= 0) break;
+        $n++;
+    }
+    return $n;
 }
 
 /**
@@ -260,15 +318,16 @@ function fcv_conosciute(int $uid, string $tipo): array {
     /* la storia di ogni carta, un passo alla volta: il primo giorno in cui
        arriva a la_sai e il livello di adesso */
     $stato = []; $primo = [];
+    [$profJ, $profE] = fcv_sql_prof('g');
     foreach (sec_all("SELECT p.fc_image_id, p.fc_child_id, p.user_answer, DATE(p.play_date) AS d,
-                             (g.parent_id IS NOT NULL AND g.parent_id > 0) AS ripasso
-                        FROM {$T['p']} p JOIN fc_games g ON g.id = p.game_id
+                             $profE AS ripasso
+                        FROM {$T['p']} p JOIN fc_games g ON g.id = p.game_id$profJ
                        WHERE g.user_id = ? AND p.user_answer IN ('Correct', 'Wrong') AND p.play_date IS NOT NULL
                        ORDER BY p.play_date ASC, p.id ASC", [$uid]) as $r) {
         $k = $r['fc_child_id'] !== null ? 'c' . (int)$r['fc_child_id'] : 'p' . (int)$r['fc_image_id'];
         if (!isset($unita[$k])) continue;
         $st = fcv_livello_avanza($stato[$k] ?? ['s' => '', 'n' => 0, 'rec' => false, 'liv' => 'nuova'],
-                                 fcv_lettera($r['user_answer'] === 'Correct', (bool)$r['ripasso']));
+                                 fcv_lettera($r['user_answer'] === 'Correct', (int)$r['ripasso']));
         $stato[$k] = $st;
         if (fcv_e_saputa($st['liv'], $st['n']) && !isset($primo[$k])) $primo[$k] = (string)$r['d'];
     }
@@ -303,15 +362,16 @@ function fcv_stats_carte(array $padri, array $figli): array {
         if (!$ids) continue;
         foreach ($ids as $id) $out[$pre . $id] = ['c' => 0, 'w' => 0, 'u' => ''];
         $ph = implode(',', array_fill(0, count($ids), '?'));
-        /* il ripasso (una partita figlia di un'altra) conta in minuscolo */
-        foreach (sec_all("SELECT p.$col AS id, p.user_answer, (g.parent_id IS NOT NULL AND g.parent_id > 0) AS ripasso
-                            FROM " . fc_t('plays') . " p LEFT JOIN fc_games g ON g.id = p.game_id
+        /* il ripasso (una partita figlia di un'altra) conta in minuscolo, e pesa meno quanto piu' e' lontano */
+        [$profJ, $profE] = fcv_sql_prof('g');
+        foreach (sec_all("SELECT p.$col AS id, p.user_answer, $profE AS ripasso
+                            FROM " . fc_t('plays') . " p LEFT JOIN fc_games g ON g.id = p.game_id$profJ
                           WHERE p.$col IN ($ph) AND p.user_answer IN ('Correct', 'Wrong')
                           ORDER BY p.play_date ASC, p.id ASC", $ids) as $r) {
             $k = $pre . (int)$r['id'];
             $giusta = $r['user_answer'] === 'Correct';
             $out[$k][$giusta ? 'c' : 'w']++;
-            $out[$k]['u'] = substr($out[$k]['u'] . fcv_lettera($giusta, (bool)$r['ripasso']), -FCV_STORIA);
+            $out[$k]['u'] = substr($out[$k]['u'] . fcv_lettera($giusta, (int)$r['ripasso']), -FCV_STORIA);
         }
     }
     return $out;
@@ -377,18 +437,19 @@ function fcv_padroneggiate(int $user_id, int $course_id): int {
     [$P, $C, $S, $D] = [fc_t('plays'), fc_t('cards'), fc_t('subcards'), fc_t('decks')];
     $filtro = fc_is_vocab() ? 'd.user_id = ? AND d.course_id = ?' : 'd.user_id = ?';
     $par = fc_is_vocab() ? [$user_id, $course_id] : [$user_id];
+    [$profJ, $profE] = fcv_sql_prof('g');
     $query = [
-        'p' => "SELECT p.fc_image_id AS id, p.user_answer, (g.parent_id IS NOT NULL AND g.parent_id > 0) AS ripasso FROM $P p
+        'p' => "SELECT p.fc_image_id AS id, p.user_answer, $profE AS ripasso FROM $P p
                   JOIN $C c ON c.id = p.fc_image_id
                   JOIN $D d ON d.id = c.category_id
-                  LEFT JOIN fc_games g ON g.id = p.game_id
+                  LEFT JOIN fc_games g ON g.id = p.game_id$profJ
                  WHERE $filtro AND p.user_answer IN ('Correct', 'Wrong')
                  ORDER BY p.play_date ASC, p.id ASC",
-        'c' => "SELECT p.fc_child_id AS id, p.user_answer, (g.parent_id IS NOT NULL AND g.parent_id > 0) AS ripasso FROM $P p
+        'c' => "SELECT p.fc_child_id AS id, p.user_answer, $profE AS ripasso FROM $P p
                   JOIN $S s ON s.id_child = p.fc_child_id
                   JOIN $C c ON c.id = s.parent_id
                   JOIN $D d ON d.id = c.category_id
-                  LEFT JOIN fc_games g ON g.id = p.game_id
+                  LEFT JOIN fc_games g ON g.id = p.game_id$profJ
                  WHERE $filtro AND p.user_answer IN ('Correct', 'Wrong')
                  ORDER BY p.play_date ASC, p.id ASC",
     ];
@@ -398,7 +459,7 @@ function fcv_padroneggiate(int $user_id, int $course_id): int {
             if (!isset($stats[$k])) $stats[$k] = ['c' => 0, 'w' => 0, 'u' => ''];
             $giusta = $r['user_answer'] === 'Correct';
             $stats[$k][$giusta ? 'c' : 'w']++;
-            $stats[$k]['u'] = substr($stats[$k]['u'] . fcv_lettera($giusta, (bool)$r['ripasso']), -FCV_STORIA);
+            $stats[$k]['u'] = substr($stats[$k]['u'] . fcv_lettera($giusta, (int)$r['ripasso']), -FCV_STORIA);
         }
     }
     $n = 0;
