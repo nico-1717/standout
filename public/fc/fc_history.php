@@ -577,6 +577,11 @@ if ($ajax === 'lista') {
 
 if ($ajax === 'sospese') {
     $mappa = sfc_partite_utente($current_user_id);
+    /* Solo quelle del periodo scelto (17/12/2026, chiesto da Nico): con «30 g»
+       quelle toccate negli ultimi 30 giorni, con «3 mesi» anche una di 2 mesi
+       fa. Conta la data della partita, come nella Home. */
+    $da = sfc_data($_GET['da'] ?? '');
+    $a  = sfc_data($_GET['a'] ?? '');
 
     /* Solo una partita con sequenza puo' essere in sospeso: i conteggi si
        fanno solo su quelle, non su tutto lo storico. */
@@ -591,7 +596,11 @@ if ($ajax === 'sospese') {
     $righe = [];
     foreach ($ids as $id) {
         $riga = sfc_riga($mappa[$id], $agg[$id]);
-        if ($riga['sospesa'] && $riga['ok'] + $riga['ko'] > 0) $righe[] = $riga;
+        if (!$riga['sospesa'] || $riga['ok'] + $riga['ko'] <= 0) continue;
+        $quando = substr((string)$riga['data'], 0, 10);
+        if ($da !== '' && $quando < $da) continue;
+        if ($a !== '' && $quando > $a) continue;
+        $righe[] = $riga;
     }
     usort($righe, function ($x, $y) { return strcmp($y['ultima'], $x['ultima']); });
 
@@ -1136,6 +1145,7 @@ $lingua_html = substr((string)T('fc.sfc_locale'), 0, 2) ?: 'it';
 
     function periodoCambiato() {
         caricaLista(true);
+        caricaSospese();
         state.materie = null;
         if (state.vista === 'materie') caricaMaterie();
     }
@@ -1168,7 +1178,10 @@ $lingua_html = substr((string)T('fc.sfc_locale'), 0, 2) ?: 'it';
     /* ============================== DA RIPRENDERE ============================== */
 
     function caricaSospese() {
-        fetch(fcUrl('fc_history.php?ajax=sospese'), { cache: 'no-store', credentials: 'same-origin' })
+        /* solo quelle del periodo scelto */
+        var iv = intervallo();
+        fetch(fcUrl('fc_history.php?ajax=sospese&da=' + encodeURIComponent(iv.da) + '&a=' + encodeURIComponent(iv.a)),
+              { cache: 'no-store', credentials: 'same-origin' })
             .then(function (r) { return r.json(); })
             .then(function (d) { disegnaSospese(d.righe || [], d.totale || 0); })
             .catch(function () { el.sfcRiprendi.hidden = true; });

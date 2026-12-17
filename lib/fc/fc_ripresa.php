@@ -49,6 +49,9 @@ function fc_ripresa_posizione(int $gameId, string $kind): ?int {
    «Gioca» devono apparire per lo studio E per le lingue, ciascuno con la sua
    partita. «A meta'» vuol dire quello che dice lo Storico: ha almeno una
    risposta e non tutte le posizioni della sequenza sono chiuse.
+   Solo degli ultimi 30 giorni (17/12/2026, chiesto da Nico): una partita piu'
+   vecchia non si propone piu' (lo Storico la mostra scegliendo un periodo piu'
+   lungo).
    ---------------------------------------------------------------------------- */
 
 /** @return array|null id, kind, course, pos, closed, total, label, lang, date */
@@ -56,7 +59,7 @@ function fc_partita_in_sospeso(int $uid, string $kind): ?array {
     $kind = $kind === 'vocab' ? 'vocab' : 'study';
     $t = FC_TABELLE[$kind];
     $cand = sec_all("SELECT id, game_date, course_id FROM fc_games
-                      WHERE user_id = ? AND kind = ? AND game_date >= (NOW() - INTERVAL 90 DAY)
+                      WHERE user_id = ? AND kind = ? AND game_date >= (NOW() - INTERVAL 30 DAY)
                       ORDER BY game_date DESC, id DESC LIMIT 12", [$uid, $kind], 'is');
     foreach ($cand as $g) {
         $id = (int)$g['id'];
