@@ -3332,6 +3332,8 @@
     "vis_id_meno_recenti": "Oldest first",
     "vis_domanda_az": "Question A-Z",
     "vis_tutte_carte": "All cards",
+    "vis_nascoste_filtro": "{n} cards are hidden by the filter",
+    "vis_nascosta_filtro": "1 card is hidden by the filter",
     "vis_tocca_padre": "Now tap the card that will become the parent of the group",
     "vis_compatta": "Compact view",
     "vis_apri_carta": "Show the whole card",

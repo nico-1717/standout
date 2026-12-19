@@ -3332,6 +3332,8 @@
     "vis_id_meno_recenti": "ID meno recenti",
     "vis_domanda_az": "Domanda A-Z",
     "vis_tutte_carte": "Tutte le carte",
+    "vis_nascoste_filtro": "{n} carte sono nascoste dal filtro",
+    "vis_nascosta_filtro": "1 carta è nascosta dal filtro",
     "vis_tocca_padre": "Ora tocca la carta che diventerà il padre del gruppo",
     "vis_compatta": "Vista compatta",
     "vis_apri_carta": "Mostra la carta intera",
