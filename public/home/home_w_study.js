@@ -203,6 +203,22 @@
         return row;
     }
 
+    /** La riga «Da fare oggi»: quante carte da ripassare e il tasto Gioca (fc_game_dovute.php). */
+    function dueRow(n, href, color, lang) {
+        var row = el('div', 'ho-trk');
+        var ic = el('span', 'ico'); ic.style.setProperty('--c', color); ic.appendChild(H.svg('calendar', 20, 2));
+        row.appendChild(ic);
+        var tx = el('div', 'tx');
+        tx.appendChild(el('b', null, T('home.dovute_titolo')));
+        tx.appendChild(el('span', null, (lang ? lang + ' · ' : '') + (n === 1 ? T('home.dovute_1') : T('home.dovute_n', { n: n }))));
+        row.appendChild(tx);
+        var acts = el('div', 'acts');
+        var p = el('a', 'ho-btn ho-btn--sm'); p.href = H.base + href;
+        p.appendChild(H.svg('play', 13, 2.4)); p.appendChild(document.createTextNode(T('home.gioca')));
+        acts.appendChild(p); row.appendChild(acts);
+        return row;
+    }
+
     H.register('cards', {
         title: 'home.w_flashcard', icon: 'cards', color: 'var(--purple)', wide: true, link: 'fc/fc_home.php',
         needs: ['fc'],
@@ -279,6 +295,11 @@
                 play: co ? 'fc/fc_game_setup.php?course=' + co.id : 'fc/fc_home.php#add',
                 playLabel: co ? null : T('home.aggiungi_lingua')
             }));
+
+            /* Da fare oggi (20/12/2026): le carte da ripassare oggi, una partita con un tocco */
+            var due = fc.due || {};
+            if (due.study > 0) w.split.appendChild(dueRow(due.study, 'fc/fc_game_dovute.php', 'var(--purple)'));
+            if (due.vocab > 0 && co) w.split.appendChild(dueRow(due.vocab, 'fc/fc_game_dovute.php?course=' + co.id, 'var(--teal)', co.name));
 
             /* da completare: le bozze create offline vengono prima, segnate come in attesa */
             w.drafts.innerHTML = '';

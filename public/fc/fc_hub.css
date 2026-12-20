@@ -476,3 +476,13 @@ a{ text-decoration:none; }
 }
 .course-add svg{ width:16px; height:16px; }
 .course-add:active{ transform:scale(.98); }
+
+/* DA FARE OGGI (20/12/2026): la riga delle carte da ripassare oggi, sotto la
+   partita in corso; stessa forma, con un'icona a calendario */
+.go-due .go-due-ic{
+    flex-shrink:0; width:36px; height:36px; margin-left:-4px; border-radius:11px;
+    display:flex; align-items:center; justify-content:center;
+    color:var(--accent); background:color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.go-due .go-due-ic svg{ width:20px; height:20px; }
+.mode-vocab .go-due .go-due-ic{ color:var(--orange); background:color-mix(in srgb, var(--orange) 16%, transparent); }

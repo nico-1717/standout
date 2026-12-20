@@ -4572,7 +4572,10 @@
     "app_sposta_su": "Move up",
     "app_sposta_giu": "Move down",
     "app_mazzo_non_vuoto": "A deck can only be deleted when it is empty.",
-    "mercato": "Market"
+    "mercato": "Market",
+    "dovute_titolo": "Due today",
+    "dovute_1": "1 card to review",
+    "dovute_n": "{n} cards to review"
   },
   "fcv": {
     "conteggio": "{categorie} categories · {carte} words",
@@ -5759,7 +5762,10 @@
     "nessun_mazzo": "Create a deck to get started",
     "nessuna_lingua": "No language yet",
     "aggiungi_lingua": "Add a language",
-    "fc_fatte": "{n} of {tot} cards done"
+    "fc_fatte": "{n} of {tot} cards done",
+    "dovute_titolo": "Due today",
+    "dovute_1": "1 card to review",
+    "dovute_n": "{n} cards to review"
   },
   "legale": {
     "titolo_privacy": "Privacy policy",

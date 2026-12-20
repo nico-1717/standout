@@ -123,6 +123,13 @@ function ho_voti(int $uid, string $oggi): array {
    --------------------------------------------------------------------- */
 
 /** Il mazzo da giocare adesso: prima quello con l'esame piu' vicino, poi il meno ripassato. */
+/** Da fare oggi: quante carte da ripassare nello studio e nel corso dato. */
+function ho_dovute(int $uid, int $corso): array {
+    require_once __DIR__ . '/../../lib/fc/fc_dovute.php';
+    return ['study' => (int)(fc_dovute($uid, 'study')[0]['n'] ?? 0),
+            'vocab' => $corso > 0 ? (int)(fc_dovute($uid, 'vocab')[$corso]['n'] ?? 0) : 0];
+}
+
 function ho_mazzo_prossimo(int $uid, string $oggi): ?array {
     $ultime = [];
     foreach (sec_all("SELECT c.category_id AS d, MAX(p.play_date) AS u
@@ -173,6 +180,8 @@ function ho_flashcard(int $uid, string $oggi): array {
         'unfinished' => ['study' => fc_partita_in_sospeso($uid, 'study'), 'vocab' => fc_partita_in_sospeso($uid, 'vocab')],
         'course' => ($c = fc_corso_da_giocare($uid)) ? ['id' => $c['id'], 'name' => fc_lingua_nome($c['learn_lang'], false), 'flag' => fc_lingua_bandiera($c['learn_lang'])] : null,
         'next' => ho_mazzo_prossimo($uid, $oggi),
+        /* le carte da ripassare oggi (fc_dovute.php): dello studio e del corso su cui «Gioca» porta */
+        'due' => ho_dovute($uid, $c ? (int)$c['id'] : 0),
         'drafts' => array_map(function ($b) {
             return ['id' => (int)$b['id'], 'front' => $b['front'], 'back' => $b['back'],
                     'deck_id' => $b['deck_id'] !== null ? (int)$b['deck_id'] : null, 'at' => $b['created_at']];

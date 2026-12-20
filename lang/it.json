@@ -4572,7 +4572,10 @@
     "app_sposta_su": "Sposta su",
     "app_sposta_giu": "Sposta giù",
     "app_mazzo_non_vuoto": "Un mazzo si può eliminare solo se è vuoto.",
-    "mercato": "Mercato"
+    "mercato": "Mercato",
+    "dovute_titolo": "Da fare oggi",
+    "dovute_1": "1 carta da ripassare",
+    "dovute_n": "{n} carte da ripassare"
   },
   "fcv": {
     "conteggio": "{categorie} categorie · {carte} parole",
@@ -5759,7 +5762,10 @@
     "nessun_mazzo": "Crea un mazzo per iniziare",
     "nessuna_lingua": "Nessuna lingua ancora",
     "aggiungi_lingua": "Aggiungi una lingua",
-    "fc_fatte": "{n} di {tot} carte fatte"
+    "fc_fatte": "{n} di {tot} carte fatte",
+    "dovute_titolo": "Da fare oggi",
+    "dovute_1": "1 carta da ripassare",
+    "dovute_n": "{n} carte da ripassare"
   },
   "legale": {
     "titolo_privacy": "Informativa sulla privacy",

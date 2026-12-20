@@ -47,6 +47,20 @@ $R = fc_riepilogo($current_user_id);
 $goStudy = fc_partita_in_sospeso($current_user_id, 'study');
 $goVocab = fc_partita_in_sospeso($current_user_id, 'vocab');
 $goCorso = fc_corso_da_giocare($current_user_id);
+/* DA FARE OGGI (20/12/2026): le carte da ripassare oggi (fc_dovute.php), una
+   partita sola con un tocco. Per lo studio e per ogni lingua. */
+require_once __DIR__ . '/../../lib/fc/fc_dovute.php';
+$dueStudy = fc_dovute($current_user_id, 'study')[0]['n'] ?? 0;
+$dueVocab = fc_dovute($current_user_id, 'vocab');
+/** La riga «Da fare oggi»: $href porta a fc_game_dovute.php. */
+function fc_riga_dovute(int $n, string $href): string {
+    return '<a class="go-resume go-due" href="' . sec_h($href) . '">'
+         . '<span class="go-due-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m9.2 15 2 2 3.8-3.8"/></svg></span>'
+         . '<span class="go-resume-txt"><b>' . sec_h(t('fchub.dovute_titolo')) . '</b>'
+         . '<span>' . sec_h($n === 1 ? t('fchub.dovute_1') : t('fchub.dovute_n', ['n' => $n])) . '</span></span>'
+         . '<span class="pill-btn pill-play"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.1v13.8a1 1 0 0 0 1.5.9l11-6.9a1 1 0 0 0 0-1.8l-11-6.9A1 1 0 0 0 8 5.1Z"/></svg>'
+         . '<span>' . sec_h(t('fchub.gioca')) . '</span></span></a>';
+}
 $corsi = $R['vocab']['corsi'];
 
 /* PER IL FOGLIO "AGGIUNGI UNA LINGUA". La lingua di partenza proposta e' quella
@@ -170,6 +184,7 @@ $impLingue = (int)$R['vocab']['imparate'];   $unitaLingue = (int)$R['vocab']['pa
                 </span>
             </a>
             <?php endif; ?>
+            <?php if ($dueStudy > 0) echo fc_riga_dovute((int)$dueStudy, 'fc_game_dovute.php'); ?>
             <div class="mode-actions">
                 <?php /* "Gioca" porta allo storico (da li' si sceglie cosa giocare), come nelle
                          lingue: il tasto "Storico" a parte non serve piu'. */ ?>
@@ -263,6 +278,7 @@ $impLingue = (int)$R['vocab']['imparate'];   $unitaLingue = (int)$R['vocab']['pa
                         </span>
                     </a>
                     <?php endif; ?>
+                    <?php if (($dueVocab[$cid]['n'] ?? 0) > 0) echo fc_riga_dovute((int)$dueVocab[$cid]['n'], 'fc_game_dovute.php?course=' . $cid); ?>
                     <div class="mode-actions">
                         <?php if ($c['parole'] > 0): ?>
                         <a class="pill-btn<?php echo $qualeGioco ? '' : ' pill-play'; ?>" href="<?php echo sec_h('fc_history.php?course=' . $cid); ?>">
