@@ -4466,7 +4466,20 @@
     "res_liv_gioca_scese_1": "Play the one that went down",
     "res_liv_gioca_scese_n": "Play the {n} that went down",
     "res_liv_tutte": "Show all {n}",
-    "gm_giusta_prima": "Right in the previous game"
+    "gm_giusta_prima": "Right in the previous game",
+    "kv_attiva": "Knowledge view",
+    "kv_punteggio": "score",
+    "kv_punteggio_titolo": "How well you know it (0–100): card levels, and how long since you reviewed them",
+    "kv_ultimo": "last {n}%",
+    "kv_oggi": "played today",
+    "kv_giorni": "not played for {n} days",
+    "kv_giorni_1": "not played for 1 day",
+    "kv_carte": "{n} cards",
+    "kv_carte_1": "1 card",
+    "kv_g_hard": "Hard",
+    "kv_g_learning": "Learning",
+    "kv_g_known": "Known",
+    "kv_g_fresh": "New"
   },
   "fchub": {
     "home_titolo": "Flashcards",

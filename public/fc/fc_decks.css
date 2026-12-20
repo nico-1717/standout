@@ -1264,3 +1264,75 @@ body.fc-vocab .hdr-play-btn{ box-shadow:0 2px 6px rgba(255,149,0,.3), 0 10px 22p
     .cat-icon.lvl0, .cat-icon.lvln{ color:lch(from var(--row-color, var(--blue)) calc((78 - l) * 1000) 0 0); }
     .fc-subcat-dot{ color:lch(from var(--sc-color) calc((78 - l) * 1000) 0 0); }
 }
+
+/* ================================================================
+
+   VISTA "CONOSCENZA" (l'occhio, lib/fc/fc_conoscenza.php)
+   Spenta, nulla di questo si vede. Accesa: la riga si tinge del colore
+   della fascia del punteggio, a destra il quadratino col punteggio, sotto
+   il nome partite · ultimo punteggio · giorni e la barra dei quattro gruppi.
+   Le fasce: mastered oro, good verde, getting giallo, shaky arancio,
+   weak rosso; none grigio (mai giocata). Pallida con poche risposte.
+
+   ================================================================ */
+
+.cat-row, .fc-subcat-card{ --kv:#8E8E93; --kv-ink:var(--text-2); }
+.kv-mastered{ --kv:#E0A800; --kv-ink:#A67C00; }
+.kv-good{ --kv:#30D158; --kv-ink:#1E8E3E; }
+.kv-getting{ --kv:#FFD60A; --kv-ink:#9C7A00; }
+.kv-shaky{ --kv:#FF9F0A; --kv-ink:#C25E00; }
+.kv-weak{ --kv:#FF453A; --kv-ink:#D70015; }
+@media (prefers-color-scheme: dark){
+    .kv-mastered{ --kv-ink:#FFD24D; }
+    .kv-good{ --kv-ink:#4BE07A; }
+    .kv-getting{ --kv-ink:#FFE14D; }
+    .kv-shaky{ --kv-ink:#FFB340; }
+    .kv-weak{ --kv-ink:#FF6B61; }
+}
+
+.cs-kv, .kv-score{ display:none; }
+body.fc-kv .cs-kv{ display:flex; flex-direction:column; gap:6px; margin-top:3px; min-width:0; width:100%; }
+body.fc-kv .cat-name-wrap{ flex:1; min-width:0; }
+body.fc-kv .kv-score{ display:flex; }
+body.fc-kv .cat-stats, body.fc-kv .cat-badge, body.fc-kv .sc-livelli, body.fc-kv .fc-subcat-meta{ display:none; }
+
+body.fc-kv .cat-row:not(.kv-none) .cat-row-main{
+    background-image:linear-gradient(color-mix(in srgb, var(--kv) 10%, transparent), color-mix(in srgb, var(--kv) 10%, transparent));
+}
+body.fc-kv .cat-row.kv-pallido .cat-row-main{
+    background-image:linear-gradient(color-mix(in srgb, var(--kv) 5%, transparent), color-mix(in srgb, var(--kv) 5%, transparent));
+}
+body.fc-kv .fc-subcat-card:not(.kv-none){
+    background-color:color-mix(in srgb, var(--kv) 10%, var(--surface));
+    box-shadow:var(--shadow-card), inset 0 0 0 1px color-mix(in srgb, var(--kv) 28%, transparent);
+}
+body.fc-kv .fc-subcat-card.kv-pallido{ background-color:color-mix(in srgb, var(--kv) 5%, var(--surface)); }
+
+.kv-riga{ font-size:12px; font-weight:600; color:var(--text-2); font-variant-numeric:tabular-nums; line-height:1.35; }
+.kv-barra{ display:flex; gap:2px; height:6px; max-width:260px; border-radius:99px; overflow:hidden;
+    background:color-mix(in srgb, var(--text) 12%, transparent); }
+.kv-barra i{ display:block; height:100%; min-width:2px; }
+.kv-gruppi{ display:flex; flex-wrap:wrap; gap:3px 10px; font-size:11px; font-weight:700; color:var(--text-2);
+    font-variant-numeric:tabular-nums; }
+.kv-gruppi span{ display:inline-flex; align-items:center; gap:5px; }
+.kv-gruppi i{ width:8px; height:8px; border-radius:50%; }
+.kv-hard{ background:#FF453A; }
+.kv-learning{ background:#FF9F0A; }
+.kv-known{ background:#30D158; }
+.kv-fresh{ background:#8E8E93; }
+
+.kv-score{ flex-shrink:0; width:52px; height:52px; border-radius:14px; flex-direction:column;
+    align-items:center; justify-content:center; color:var(--kv-ink);
+    background:color-mix(in srgb, var(--kv) 22%, transparent); }
+.kv-none .kv-score{ background:var(--surface-2); color:var(--text-2); }
+.kv-pallido .kv-score{ background:color-mix(in srgb, var(--kv) 12%, transparent); }
+.kv-score b{ font-size:20px; font-weight:800; line-height:1; font-variant-numeric:tabular-nums; }
+.kv-score small{ font-size:8.5px; font-weight:800; letter-spacing:.5px; text-transform:uppercase; margin-top:3px; }
+.cat-row:not([data-level="0"]) .kv-score{ width:44px; height:44px; border-radius:12px; }
+.cat-row:not([data-level="0"]) .kv-score b{ font-size:17px; }
+
+/* nel riquadro della griglia il punteggio sta in alto a destra, sotto la freccia */
+.fc-subcat-card .kv-score{ position:absolute; top:12px; right:44px; width:40px; height:40px; border-radius:11px; }
+.fc-subcat-card .kv-score b{ font-size:16px; }
+.fc-subcat-card .kv-score small{ display:none; }
+.fc-subcat-card .cs-kv .kv-gruppi{ font-size:10.5px; gap:3px 8px; }

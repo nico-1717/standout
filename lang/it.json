@@ -4466,7 +4466,20 @@
     "res_liv_gioca_scese_1": "Gioca quella scesa",
     "res_liv_gioca_scese_n": "Gioca le {n} scese",
     "res_liv_tutte": "Mostra tutte e {n}",
-    "gm_giusta_prima": "Giusta nella partita precedente"
+    "gm_giusta_prima": "Giusta nella partita precedente",
+    "kv_attiva": "Vista conoscenza",
+    "kv_punteggio": "punti",
+    "kv_punteggio_titolo": "Quanto la conosci (0–100): i livelli delle carte e da quanto non le ripassi",
+    "kv_ultimo": "ultima {n}%",
+    "kv_oggi": "giocata oggi",
+    "kv_giorni": "non giocata da {n} giorni",
+    "kv_giorni_1": "non giocata da 1 giorno",
+    "kv_carte": "{n} carte",
+    "kv_carte_1": "1 carta",
+    "kv_g_hard": "Difficili",
+    "kv_g_learning": "Da imparare",
+    "kv_g_known": "Le sai",
+    "kv_g_fresh": "Nuove"
   },
   "fchub": {
     "home_titolo": "Flashcard",

@@ -442,8 +442,11 @@ foreach (sec_all("SELECT i.category_id AS cid, COUNT(*) AS c
    leggono una volta sola e si smistano qui.
    ========================================================================== */
 require_once __DIR__ . '/../../lib/fc/fc_vocab_gioco.php';
+require_once __DIR__ . '/../../lib/fc/fc_conoscenza.php';
 $fcm_stat = [];   // id mazzo => ['partite' => [id => true], 'ultima' => 'Y-m-d H:i:s', 'liv' => [livello => n]]
-$fcm_vuota = function () { return ['partite' => [], 'ultima' => null, 'liv' => fcv_livelli_vuoti(), 'sai' => 0]; };
+/* pt/ris: i punti delle carte e quante risposte hanno, per la vista "conoscenza"
+   (fc_conoscenza.php); ls: il punteggio dell'ultima partita */
+$fcm_vuota = function () { return ['partite' => [], 'ultima' => null, 'ls' => null, 'liv' => fcv_livelli_vuoti(), 'sai' => 0, 'pt' => 0.0, 'ris' => 0]; };
 if ($all_categories) {
     [$fcmW, $fcmP] = fc_filtro_corso('cc');
     /* di che mazzo e' ogni carta e ogni sottocarta */
@@ -467,14 +470,15 @@ if ($all_categories) {
         $fcm_tastino[((int)$r['is_child'] === 1 ? 'c' : 'p') . (int)$r['fc_image_id']] = true;
     }
     [$fcmProfJ, $fcmProfE] = fcv_sql_prof('g');
-    foreach (sec_all("SELECT p.fc_image_id, p.fc_child_id, p.user_answer, $fcmProfE AS ripasso FROM " . fc_t('plays') . " p
+    foreach (sec_all("SELECT p.fc_image_id, p.fc_child_id, p.user_answer, $fcmProfE AS ripasso, p.play_date FROM " . fc_t('plays') . " p
                        JOIN fc_games g ON g.id = p.game_id AND g.user_id = ? AND " . fc_sql_partite('g') . "$fcmProfJ
                       WHERE p.user_answer IN ('Correct', 'Wrong')
                       ORDER BY p.play_date ASC, p.id ASC",
                      [(int)$current_user_id]) as $r) {
         $k = $r['fc_child_id'] !== null ? 'c' . (int)$r['fc_child_id'] : 'p' . (int)$r['fc_image_id'];
         if (!isset($fcm_mazzo_di[$k])) continue;
-        if (!isset($fcm_carte[$k])) $fcm_carte[$k] = ['c' => 0, 'w' => 0, 'u' => ''];
+        if (!isset($fcm_carte[$k])) $fcm_carte[$k] = ['c' => 0, 'w' => 0, 'u' => '', 'd' => null];
+        $fcm_carte[$k]['d'] = $r['play_date'];
         $giusta = $r['user_answer'] === 'Correct';
         $fcm_carte[$k][$giusta ? 'c' : 'w']++;
         $fcm_carte[$k]['u'] = substr($fcm_carte[$k]['u'] . fcv_lettera($giusta, (int)$r['ripasso']), -FCV_STORIA);
@@ -487,11 +491,13 @@ if ($all_categories) {
         $st = $fcm_carte[$k] ?? ['c' => 0, 'w' => 0, 'u' => ''];
         $liv = fcv_livello($st['c'], $st['w'], $st['u']);
         $fcm_stat[$mid]['liv'][$liv]++;
+        $fcm_stat[$mid]['pt'] += fck_punti($liv, fck_giorni_da($st['d'] ?? null));
+        $fcm_stat[$mid]['ris'] += $st['c'] + $st['w'];
         /* "le sai": col tastino o al livello la_sai, come in fcv_conosciute */
         if (fcv_e_saputa($liv, $st['c'] + $st['w']) || isset($fcm_tastino[$k])) $fcm_stat[$mid]['sai']++;
     }
     /* le partite (le radici: un ripasso fa parte della sua partita) */
-    foreach (sec_all("SELECT gd.fc_category_id AS cid, g.id, g.game_date FROM fc_games g
+    foreach (sec_all("SELECT gd.fc_category_id AS cid, g.id, g.game_date, g.score FROM fc_games g
                        JOIN " . fc_t('game_decks') . " gd ON gd.game_id = g.id
                       WHERE g.user_id = ? AND " . fc_sql_partite('g') . " AND (g.parent_id IS NULL OR g.parent_id = 0)",
                      [(int)$current_user_id]) as $r) {
@@ -499,7 +505,10 @@ if ($all_categories) {
         if (!isset($all_categories[$mid])) continue;
         if (!isset($fcm_stat[$mid])) $fcm_stat[$mid] = $fcm_vuota();
         $fcm_stat[$mid]['partite'][(int)$r['id']] = true;
-        if ($r['game_date'] !== null && ($fcm_stat[$mid]['ultima'] === null || $r['game_date'] > $fcm_stat[$mid]['ultima'])) $fcm_stat[$mid]['ultima'] = $r['game_date'];
+        if ($r['game_date'] !== null && ($fcm_stat[$mid]['ultima'] === null || $r['game_date'] > $fcm_stat[$mid]['ultima'])) {
+            $fcm_stat[$mid]['ultima'] = $r['game_date'];
+            $fcm_stat[$mid]['ls'] = $r['score'] !== null ? (float)$r['score'] : null;
+        }
     }
     /* ogni mazzo somma i suoi sottomazzi (una partita contata una volta) */
     $fcm_figli = [];
@@ -509,9 +518,11 @@ if ($all_categories) {
         if ($prof < 40) foreach ($fcm_figli[$id] ?? [] as $f) {
             $s = $fcm_ramo($f, $prof + 1);
             $tot['partite'] += $s['partite'];
-            if ($s['ultima'] !== null && ($tot['ultima'] === null || $s['ultima'] > $tot['ultima'])) $tot['ultima'] = $s['ultima'];
+            if ($s['ultima'] !== null && ($tot['ultima'] === null || $s['ultima'] > $tot['ultima'])) { $tot['ultima'] = $s['ultima']; $tot['ls'] = $s['ls']; }
             foreach ($s['liv'] as $l => $n) $tot['liv'][$l] += $n;
             $tot['sai'] += $s['sai'];
+            $tot['pt'] += $s['pt'];
+            $tot['ris'] += $s['ris'];
         }
         return $tot;
     };
@@ -526,7 +537,7 @@ if ($all_categories) {
             $sopra = $fcm_stat[$fcm_su] ?? null;
             if ($sopra) {
                 $tot['partite'] += $sopra['partite'];
-                if ($sopra['ultima'] !== null && ($tot['ultima'] === null || $sopra['ultima'] > $tot['ultima'])) $tot['ultima'] = $sopra['ultima'];
+                if ($sopra['ultima'] !== null && ($tot['ultima'] === null || $sopra['ultima'] > $tot['ultima'])) { $tot['ultima'] = $sopra['ultima']; $tot['ls'] = $sopra['ls']; }
             }
             $fcm_su = (int)$all_categories[$fcm_su]['parent_id'];
         }
@@ -558,7 +569,52 @@ function fcm_numeri(int $id): array {
         'l'  => $liv,
         'pp' => $tot ? (int)round(($s['sai'] ?? 0) / $tot * 100) : 0,
         'r'  => array_sum(array_map(function ($l) use ($liv) { return fcv_da_ripassare($l) ? (int)($liv[$l] ?? 0) : 0; }, FCV_LIVELLI)),
+        'kv' => fcm_conoscenza($s, $tot),
     ];
+}
+
+/** I numeri della vista "conoscenza" (fc_conoscenza.php): punteggio e fascia
+    (null se nessuna carta ha una risposta), se e' pallido, i quattro gruppi,
+    da quanti giorni non si gioca, l'ultimo punteggio, quante carte. */
+function fcm_conoscenza(?array $s, int $carte): array {
+    $giocato = $s && $s['ris'] > 0 && $carte > 0;
+    $punti = $giocato ? (int)round($s['pt'] / $carte) : null;
+    return [
+        's'  => $punti,
+        'f'  => $punti === null ? 'none' : fck_fascia($punti),
+        'p'  => $giocato && $s['ris'] < $carte,
+        'gr' => fck_gruppi($s ? $s['liv'] : []),
+        'gg' => $s ? fck_giorni_da($s['ultima']) : null,
+        'ls' => $s && $s['ls'] !== null ? (int)round($s['ls']) : null,
+        'n'  => $carte,
+        'g'  => $s ? count($s['partite']) : 0,
+    ];
+}
+
+/** La parte della riga che si vede solo con la vista "conoscenza" accesa:
+    partite, ultimo punteggio, giorni, poi la barra dei quattro gruppi. */
+function fcm_kv_html(array $k): string {
+    if ($k['n'] <= 0) return '';
+    if ($k['g'] > 0 || $k['s'] !== null) {
+        $pezzi = [t($k['g'] === 1 ? 'fc.dk_partite_1' : 'fc.dk_partite', ['n' => $k['g']])];
+        if ($k['ls'] !== null) $pezzi[] = t('fc.kv_ultimo', ['n' => $k['ls']]);
+        if ($k['gg'] !== null) $pezzi[] = $k['gg'] === 0 ? t('fc.kv_oggi') : t($k['gg'] === 1 ? 'fc.kv_giorni_1' : 'fc.kv_giorni', ['n' => $k['gg']]);
+    } else {
+        $pezzi = [t('fc.dk_mai_giocato'), t($k['n'] === 1 ? 'fc.kv_carte_1' : 'fc.kv_carte', ['n' => $k['n']])];
+    }
+    $out = '<span class="cs-kv"><span class="kv-riga">' . sec_h(implode(' · ', $pezzi)) . '</span><span class="kv-barra">';
+    foreach ($k['gr'] as $g => $n) if ($n > 0) $out .= '<i class="kv-' . $g . '" style="flex:' . (int)$n . '"></i>';
+    $out .= '</span><span class="kv-gruppi">';
+    foreach ($k['gr'] as $g => $n) {
+        if ($n <= 0) continue;
+        $out .= '<span><i class="kv-' . $g . '"></i>' . sec_h(t('fc.kv_g_' . $g)) . ' ' . (int)round($n / $k['n'] * 100) . '%</span>';
+    }
+    return $out . '</span></span>';
+}
+
+/** Il quadratino col punteggio, a destra della riga (vista "conoscenza"). */
+function fcm_kv_punteggio(array $k): string {
+    return '<span class="kv-score" title="' . sec_h(t('fc.kv_punteggio_titolo')) . '"><b>' . ($k['s'] === null ? '—' : (int)$k['s']) . '</b><small>' . sec_h(t('fc.kv_punteggio')) . '</small></span>';
 }
 
 /** Il mazzo e tutti i suoi sottomazzi: per avviare una partita sul ramo. */
@@ -1082,7 +1138,8 @@ function renderCatRow($id, $level, $all_cats, $cats_by_parent, $archPane = false
     $iconaMazzo = fc_icona_mazzo_di($cat);                                   // quella che si vede
     $iconaScelta = fc_icona_valida($cat['icon'] ?? null) ? (string)$cat['icon'] : '';  // '' = automatica
 ?>
-<div class="cat-row" data-id="<?php echo (int)$id; ?>" data-parent="<?php echo (int)$cat['parent_id']; ?>" data-level="<?php echo (int)$level; ?>" data-name="<?php echo $nameEsc; ?>"
+<?php $kv = fcm_numeri((int)$id)['kv']; ?>
+<div class="cat-row kv-<?php echo sec_h($kv['f'] . ($kv['p'] ? ' kv-pallido' : '')); ?>" data-id="<?php echo (int)$id; ?>" data-parent="<?php echo (int)$cat['parent_id']; ?>" data-level="<?php echo (int)$level; ?>" data-name="<?php echo $nameEsc; ?>"
      data-parent-name="<?php echo sec_h($parentName); ?>" data-parent-color="<?php echo sec_h($parentColor); ?>"
      data-color="<?php echo sec_h($color); ?>" data-color-edited="<?php echo (int)($cat['color_edited'] ?? 0); ?>"
      data-archived="<?php echo (int)($cat['archived'] ?? 0); ?>" data-candelete="<?php echo (int)$can_delete; ?>"
@@ -1148,8 +1205,10 @@ function renderCatRow($id, $level, $all_cats, $cats_by_parent, $archPane = false
         </a>
         <?php endif; ?>
         <?php echo fcm_riga_html((int)$id, trim((string)($cat['notes'] ?? '')) !== '', $cat['exam_date'] ?? null); ?>
+        <?php echo fcm_kv_html($kv); ?>
         </div>
 
+        <?php echo fcm_kv_punteggio($kv); ?>
         <span class="cat-badge"><?php echo (int)$cat['image_count']; ?></span>
         <button type="button" class="cat-kebab" aria-label="<?php te('vocab.cat_altre_azioni'); ?>"
             data-id="<?php echo (int)$id; ?>"
@@ -1307,6 +1366,11 @@ function renderCatRow($id, $level, $all_cats, $cats_by_parent, $archPane = false
          decisione piu' grossa delle tre (cambia proprio come si legge la
          pagina), e le altre due valgono dentro la vista che ha scelto lei. -->
     <div class="cat-toolbar">
+        <?php /* La vista "conoscenza" (fc_conoscenza.php): accesa, ogni categoria
+                 dice quanto bene la si conosce. Spenta, la lista di sempre. */ ?>
+        <button type="button" class="tool-btn" id="btnKv" data-on-click="cambiaConoscenza()" aria-pressed="false" aria-label="<?php te('fc.kv_attiva'); ?>" title="<?php te('fc.kv_attiva'); ?>">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
         <button type="button" class="tool-btn tool-btn-view" id="btnView" data-on-click="cambiaVista()" aria-label="<?php te('fc.cfc_cambia_vista'); ?>" title="<?php te('fc.cfc_elenco_griglia'); ?>">
             <span class="tb-list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></span>
             <span class="tb-grid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg></span>
@@ -2220,6 +2284,20 @@ function apriAggiungiFiglio(parentId, parentName, parentColor) {
     });
 
 
+    /* ---------- Vista "conoscenza" (l'occhio): si ricorda, come la vista ---------- */
+    var LS_KV = 'fc_decks_kv_' + <?php echo json_encode(fc_is_vocab() ? 'vocab' : 'study'); ?>;
+    function applicaConoscenza(on){
+        document.body.classList.toggle('fc-kv', on);
+        var b = document.getElementById('btnKv');
+        if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    }
+    function cambiaConoscenza(){
+        var on = !document.body.classList.contains('fc-kv');
+        lsSet(LS_KV, on ? '1' : '0');
+        applicaConoscenza(on);
+    }
+    applicaConoscenza(lsGet(LS_KV) === '1');
+
     /* ---------- Vista: elenco / griglia ---------- */
 
     function cambiaVista(){
@@ -2306,6 +2384,31 @@ function apriAggiungiFiglio(parentId, parentName, parentColor) {
         });
         return html + '</span>' + (st.pp > 0 ? '<span class="cs-pct">' + st.pp + '%</span>' : '') + '</div>';
     }
+    /* La vista "conoscenza" nel riquadro: le stesse parti di fcm_kv_html e
+       fcm_kv_punteggio (PHP), che il CSS mostra solo con l'occhio acceso. */
+    function kvPunteggio(k){
+        if (!k) return '';
+        return '<span class="kv-score" title="' + esc(T('fc.kv_punteggio_titolo')) + '"><b>' + (k.s === null ? '—' : k.s) + '</b><small>' + esc(T('fc.kv_punteggio')) + '</small></span>';
+    }
+    function kvParti(k){
+        if (!k || k.n <= 0) return '';
+        var pezzi;
+        if (k.g > 0 || k.s !== null) {
+            pezzi = [T(k.g === 1 ? 'fc.dk_partite_1' : 'fc.dk_partite', { n: k.g })];
+            if (k.ls !== null) pezzi.push(T('fc.kv_ultimo', { n: k.ls }));
+            if (k.gg !== null) pezzi.push(k.gg === 0 ? T('fc.kv_oggi') : T(k.gg === 1 ? 'fc.kv_giorni_1' : 'fc.kv_giorni', { n: k.gg }));
+        } else {
+            pezzi = [T('fc.dk_mai_giocato'), T(k.n === 1 ? 'fc.kv_carte_1' : 'fc.kv_carte', { n: k.n })];
+        }
+        var barra = '', gruppi = '';
+        ['hard', 'learning', 'known', 'fresh'].forEach(function(g){
+            var n = k.gr[g] || 0;
+            if (n <= 0) return;
+            barra += '<i class="kv-' + g + '" style="flex:' + n + '"></i>';
+            gruppi += '<span><i class="kv-' + g + '"></i>' + esc(T('fc.kv_g_' + g)) + ' ' + Math.round(n / k.n * 100) + '%</span>';
+        });
+        return '<span class="cs-kv"><span class="kv-riga">' + esc(pezzi.join(' · ')) + '</span><span class="kv-barra">' + barra + '</span><span class="kv-gruppi">' + gruppi + '</span></span>';
+    }
     var SVG_APRI     = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
 
     function disegnaGriglia(){
@@ -2325,7 +2428,9 @@ function apriAggiungiFiglio(parentId, parentName, parentColor) {
         var html = figli.map(function(c){
             var nSub = figliVisibili(c.id).length;
             var sel = selezione[c.id] ? ' is-sel' : '';
-            return '<div class="fc-subcat-card' + sel + '" data-id="' + c.id + '" data-subs="' + nSub + '" style="--sc-color:' + esc(c.c) + ';">' +
+            var kv = c.st && c.st.kv;
+            var kvCls = kv ? ' kv-' + kv.f + (kv.p ? ' kv-pallido' : '') : '';
+            return '<div class="fc-subcat-card' + sel + kvCls + '" data-id="' + c.id + '" data-subs="' + nSub + '" style="--sc-color:' + esc(c.c) + ';">' +
                      '<span class="fc-subcat-dot">' + (ICONE_MAZZO[c.ic] || SVG_CARTELLA) +
                        (c.st && c.st.r >= 2 ? '<a class="cs-badge-rip" href="' + esc(c.dif) + '" title="' + esc(T('fc.dk_gioca_difficili')) + '" aria-label="' + esc(T('fc.dk_da_ripassare', { n: c.st.r })) + '">' + c.st.r + '</a>' : '') +
                      '</span>' +
@@ -2339,6 +2444,7 @@ function apriAggiungiFiglio(parentId, parentName, parentColor) {
                        (c.nt ? '<span class="sc-nota">' + SVG_NOTA + '</span>' : '') +
                      '</div>' +
                      barraLivelli(c.st) +
+                     kvParti(kv) + kvPunteggio(kv) +
                      '<span class="fc-subcat-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>' +
                    '</div>';
         }).join('');
