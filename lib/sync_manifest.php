@@ -694,7 +694,7 @@ const SYNC_MANIFESTO = [
             'question_audio' => ['tipo' => 's', 'solo_lettura' => true],
             'answer_audio'   => ['tipo' => 's', 'solo_lettura' => true],
             'is_father'      => ['tipo' => 'b', 'solo_lettura' => true],   // lo decide il server: 1 se ha carte figlie
-            'custom_order'   => ['tipo' => 'i', 'solo_lettura' => true],   // il server mette le carte nuove in fondo
+            'custom_order'   => ['tipo' => 'i'],   // scrivibile: il Big Insert dell'app riordina le carte salvate (le nuove senza vanno in fondo)
             'updated_at'     => ['tipo' => 's', 'solo_lettura' => true],
         ],
     ],
@@ -712,7 +712,7 @@ const SYNC_MANIFESTO = [
             'answer_image'   => ['tipo' => 's', 'solo_lettura' => true],
             'question_audio' => ['tipo' => 's', 'solo_lettura' => true],
             'answer_audio'   => ['tipo' => 's', 'solo_lettura' => true],
-            'custom_order'   => ['tipo' => 'i', 'solo_lettura' => true],
+            'custom_order'   => ['tipo' => 'i'],   // scrivibile: il Big Insert dell'app riordina le carte salvate (le nuove senza vanno in fondo)
             'updated_at'     => ['tipo' => 's', 'solo_lettura' => true],
         ],
     ],
@@ -767,7 +767,7 @@ const SYNC_MANIFESTO = [
             'notes'         => ['tipo' => 's'],
             'image'         => ['tipo' => 's', 'solo_lettura' => true],
             'is_father'     => ['tipo' => 'b', 'solo_lettura' => true],
-            'custom_order'  => ['tipo' => 'i', 'solo_lettura' => true],
+            'custom_order'  => ['tipo' => 'i'],   // scrivibile: il Big Insert dell'app riordina le carte salvate (le nuove senza vanno in fondo)
             'updated_at'    => ['tipo' => 's', 'solo_lettura' => true],
         ],
     ],
@@ -784,7 +784,7 @@ const SYNC_MANIFESTO = [
             'meaning'      => ['tipo' => 's'],
             'notes'        => ['tipo' => 's'],
             'image'        => ['tipo' => 's', 'solo_lettura' => true],
-            'custom_order' => ['tipo' => 'i', 'solo_lettura' => true],
+            'custom_order' => ['tipo' => 'i'],   // scrivibile: il Big Insert dell'app riordina le carte salvate (le nuove senza vanno in fondo)
             'updated_at'   => ['tipo' => 's', 'solo_lettura' => true],
         ],
     ],

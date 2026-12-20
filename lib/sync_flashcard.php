@@ -36,6 +36,13 @@ function sync_fc_documento($v) {
     return $v;
 }
 
+/** La posizione di una carta (custom_order) mandata dall'app: un intero da 0 a 1.000.000; false se non valida. */
+function sync_fc_ordine($v) {
+    if (is_string($v) && preg_match('/^\d{1,7}$/', $v)) $v = (int)$v;
+    if (!is_int($v) || $v < 0 || $v > 1000000) return false;
+    return $v;
+}
+
 /** Rifiuta i campi di sola lettura e quelli sconosciuti. Ritorna un esito di errore o null. */
 function sync_fc_controlla(string $tbl, array $patch, bool $creazione): ?array {
     if ($er = sync_controlla_chiavi($tbl, $patch, $creazione)) return $er;
@@ -178,7 +185,10 @@ function sync_fc_carte_applica(int $uid, string $uuid, string $op, array $patch)
         if ($v === false) return sync_rifiuto('validation', $c, "$c is not valid");
         $r[$c] = $v;
     }
-    if ($riga === null || $spostata) {
+    $ordine = array_key_exists('custom_order', $patch) ? sync_fc_ordine($patch['custom_order']) : null;
+    if ($ordine === false) return sync_rifiuto('validation', 'custom_order', 'custom_order is not valid');
+    if ($ordine !== null) $r['custom_order'] = $ordine;
+    elseif ($riga === null || $spostata) {
         $m = sec_one("SELECT COALESCE(MAX(custom_order), 0) + 1 AS n FROM fc_study_cards WHERE category_id = ?", [$r['category_id']]);
         $r['custom_order'] = (int)($m['n'] ?? 1);
     }
@@ -232,17 +242,19 @@ function sync_fc_figlie_applica(int $uid, string $uuid, string $op, array $patch
         if ($v === false) return sync_rifiuto('validation', $c, "$c is not valid");
         $r[$c] = $v;
     }
+    $ordine = array_key_exists('custom_order', $patch) ? sync_fc_ordine($patch['custom_order']) : null;
+    if ($ordine === false) return sync_rifiuto('validation', 'custom_order', 'custom_order is not valid');
     if ($riga === null) {
         if (sec_one("SELECT id_child FROM fc_study_subcards WHERE uuid = ?", [$uuid])) return sync_rifiuto('forbidden', 'uuid', 'This id is already used');
         $m = sec_one("SELECT COALESCE(MAX(custom_order), 0) + 1 AS n FROM fc_study_subcards WHERE parent_id = ?", [$r['parent_id']]);
         $GLOBALS['SYNC_UUID_NUOVO'] = ['tbl' => 'fc_study_subcards', 'uuid' => $uuid];
         sec_q("INSERT INTO fc_study_subcards (parent_id, question_desc, answer_desc, custom_order) VALUES (?,?,?,?)",
-              [$r['parent_id'], $r['question_desc'], $r['answer_desc'], (int)($m['n'] ?? 1)]);
+              [$r['parent_id'], $r['question_desc'], $r['answer_desc'], $ordine ?? (int)($m['n'] ?? 1)]);
         unset($GLOBALS['SYNC_UUID_NUOVO']);
         sync_fc_ricalcola_padre((int)$r['parent_id']);
     } else {
-        sec_q("UPDATE fc_study_subcards SET question_desc = ?, answer_desc = ? WHERE id_child = ?",
-              [$r['question_desc'], $r['answer_desc'], (int)$riga['id_child']]);
+        sec_q("UPDATE fc_study_subcards SET question_desc = ?, answer_desc = ?, custom_order = ? WHERE id_child = ?",
+              [$r['question_desc'], $r['answer_desc'], $ordine ?? (int)$riga['custom_order'], (int)$riga['id_child']]);
     }
     return ['status' => 'applied'];
 }

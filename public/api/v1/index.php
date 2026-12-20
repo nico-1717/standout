@@ -120,6 +120,7 @@
      POST   /api/v1/tracker/ai-table      {text, request?}: l'IA ricava una tabella dal testo incollato (non salva): {cols, rows, cells}. Solo token. 20 l'ora.
      POST   /api/v1/vocab/ai-fill         {course (uuid), word?, translation?, directions?}: l'assistente IA della parola, «Compila»: {word, translation, meaning, example}. Solo token. Crediti di testo come il sito.
      POST   /api/v1/vocab/ai-words        {course, topic? | words[]?, level?, count?, meaning?, example?, directions?, exclude[]?}: «Generate with AI» of the bulk entry: {words: [{word, translation, meaning, example}], credits}. Solo token. Crediti di testo come il sito.
+     POST   /api/v1/fc/ai             {action: stima|concetti|densita|carte|migliora, ...}: l'IA delle carte di studio (Big Insert: «Generate with AI», «Improve with AI»), come fc_ai.php. Solo token.
      POST   /api/v1/vocab/ai-image        {course, word?, translation?, example?, use_example?, vector?, directions?}: «Genera immagine» (non salva): {mime, data (base64)}. Solo token. Conta contro le immagini del piano.
                                           Errori di tutte e due: 402 plan_limit (finiti i crediti o le immagini), 404 not_found (corso), 422 validation (manca la parola), 502 ai_failed.
      POST   /api/v1/weather/place         {lat, lon, place?}: salva un luogo scelto a mano (modalita' «a mano»). POST /weather/mode {auto}: solo la modalita'.
@@ -926,6 +927,31 @@ function api_h_vocab_ai_parole(array $ctx): void {
         'credits' => $crediti,
     ]);
 }
+/* The AI of the study cards (fc_insert.php, section «ia» and «Improve with AI»): the same actions, the same answers and
+   the same charge as fc_ai.php (lib/fc/fc_ai_esegui.php). Body: {action: stima|concetti|densita|carte|migliora, ...}
+   with the fields fc_ai.php reads. Answer: what fc_ai.php answers, without «ok». Errors: 402 plan_limit (with
+   estimate and available), 422 validation, 502 ai_failed (with retryable), 503 ai_credit. */
+function api_h_fc_ai(array $ctx): void {
+    $uid = (int)$ctx['utente']['id'];
+    if (!sec_rate_limit('fc_ai', $uid, 30, 60)) api_errore('rate_limited');
+    fc_ai_scadenza_imposta();
+    $c = api_corpo();
+    $azione = api_testo($c['action'] ?? '');
+    if (!in_array($azione, ['stima', 'concetti', 'densita', 'carte', 'migliora'], true)) api_errore('validation', 'Unknown action', 422);
+    unset($c['action']);
+    $r = fc_ai_esegui($uid, ['azione' => $azione] + $c, ' app');
+    $b = $r['corpo'];
+    if (!empty($b['ok'])) {
+        unset($b['ok']);
+        api_ok($b);
+    }
+    $codice = (string)($b['error'] ?? '');
+    if ($codice === 'limite_piano') api_errore('forbidden', t('fcv.ia_crediti_finiti'), 402,
+        ['reason' => 'plan_limit', 'estimate' => $b['stima'] ?? null, 'available' => $b['disponibili'] ?? null]);
+    if ($codice === 'credito' || $codice === 'ia_credito') api_errore('server_error', t('fcv.ia_credito_google'), 503, ['reason' => 'ai_credit']);
+    if ($r['http'] === 400 || $r['http'] === 422) api_errore('validation', $codice ?: 'Not valid', 422, ['reason' => $codice]);
+    api_errore('server_error', t('fc.ibfai_errore_ia'), 502, ['reason' => $codice ?: 'ai_failed', 'retryable' => !empty($b['riprovabile'])]);
+}
 function api_h_vocab_ai_immagine(array $ctx): void {
     $uid = (int)$ctx['utente']['id'];
     if (!sec_rate_limit('fc_ai_img', $uid, 10, 60)) api_errore('rate_limited');
@@ -1097,6 +1123,7 @@ api_v1_esegui([
     ['POST',   'vocab/ai-fill',     'api_h_vocab_ai_compila',             ['accetta' => ['token']]],
     ['POST',   'vocab/ai-image',    'api_h_vocab_ai_immagine',            ['accetta' => ['token']]],
     ['POST',   'vocab/ai-words',    'api_h_vocab_ai_parole',              ['accetta' => ['token']]],
+    ['POST',   'fc/ai',             'api_h_fc_ai',                        ['accetta' => ['token']]],
     ['GET',    'weather/places',    'api_h_meteo_luoghi',                 ['accetta' => ['token']]],
     /* Il Mercato (lib/market/market_api.php): mazzi e appunti condivisi, per il sito e per l'app */
     ...mk_api_rotte($tokenECookie),

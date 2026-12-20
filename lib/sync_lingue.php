@@ -267,7 +267,10 @@ function sync_lingue_carte_applica(int $uid, string $uuid, string $op, array $pa
     [$r, $er] = sync_lingue_testi($patch, false, $r);
     if ($er) return $er;
     if ($riga === null && trim((string)$r['word']) === '') return sync_rifiuto('validation', 'word', 'word is required');
-    if ($riga === null || $spostata) {
+    $ordine = array_key_exists('custom_order', $patch) ? sync_fc_ordine($patch['custom_order']) : null;
+    if ($ordine === false) return sync_rifiuto('validation', 'custom_order', 'custom_order is not valid');
+    if ($ordine !== null) $r['custom_order'] = $ordine;
+    elseif ($riga === null || $spostata) {
         $m = sec_one("SELECT COALESCE(MAX(custom_order), 0) + 1 AS n FROM fc_vocab_cards WHERE category_id = ?", [$r['category_id']]);
         $r['custom_order'] = (int)($m['n'] ?? 1);
     }
@@ -314,15 +317,17 @@ function sync_lingue_figlie_applica(int $uid, string $uuid, string $op, array $p
     [$r, $er] = sync_lingue_testi($patch, true, $r);
     if ($er) return $er;
     if ($riga === null && trim((string)$r['word']) === '') return sync_rifiuto('validation', 'word', 'word is required');
+    $ordine = array_key_exists('custom_order', $patch) ? sync_fc_ordine($patch['custom_order']) : null;
+    if ($ordine === false) return sync_rifiuto('validation', 'custom_order', 'custom_order is not valid');
     if ($riga === null) {
         $m = sec_one("SELECT COALESCE(MAX(custom_order), 0) + 1 AS n FROM fc_vocab_subcards WHERE parent_id = ?", [$r['parent_id']]);
         if ($er = sync_fc2_inserisci('fc_vocab_subcards', $uuid,
             "INSERT INTO fc_vocab_subcards (parent_id, word, translation, meaning, notes, custom_order) VALUES (?,?,?,?,?,?)",
-            [$r['parent_id'], $r['word'], $r['translation'], $r['meaning'], $r['notes'], (int)($m['n'] ?? 1)])) return $er;
+            [$r['parent_id'], $r['word'], $r['translation'], $r['meaning'], $r['notes'], $ordine ?? (int)($m['n'] ?? 1)])) return $er;
         sync_lingue_ricalcola_padre((int)$r['parent_id']);
     } else {
-        sec_q("UPDATE fc_vocab_subcards SET word = ?, translation = ?, meaning = ?, notes = ? WHERE id_child = ?",
-              [$r['word'], $r['translation'], $r['meaning'], $r['notes'], (int)$riga['id_child']]);
+        sec_q("UPDATE fc_vocab_subcards SET word = ?, translation = ?, meaning = ?, notes = ?, custom_order = ? WHERE id_child = ?",
+              [$r['word'], $r['translation'], $r['meaning'], $r['notes'], $ordine ?? (int)$riga['custom_order'], (int)$riga['id_child']]);
     }
     return ['status' => 'applied'];
 }

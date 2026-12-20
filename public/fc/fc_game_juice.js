@@ -783,10 +783,15 @@
     function barraDaFare() {
         var cont = $('#game-container');
         if (!cont) return null;
-        var tutte = cont.querySelectorAll('.card-box:not(.anteprima-card)');
-        var daFare = Array.prototype.slice.call(cont.querySelectorAll('.card-box:not(.graded):not(.anteprima-card)'));
-        if (tutte.length < 2 || daFare.length < 2) return null;
-        return { cont: cont, carte: daFare };
+        /* Tutte le carte della pagina che si vedono (20/12/2026, Nico): anche quelle
+           gia' risposte o portate dalla partita prima, con il pallino spento, cosi' in un
+           ripasso con un figlio solo da fare la barretta c'e' lo stesso. Sparisce quando
+           la pagina ha una carta sola o e' tutta risposta. */
+        var tutte = Array.prototype.slice.call(cont.querySelectorAll('.card-box:not(.anteprima-card)'))
+            .filter(function (c) { return c.offsetParent !== null; });
+        var daFare = tutte.filter(function (c) { return !c.classList.contains('graded'); });
+        if (tutte.length < 2 || daFare.length < 1) return null;
+        return { cont: cont, carte: tutte };
     }
     function carteInVista(info) {
         var feed = info.cont.querySelector('.feed');
@@ -819,12 +824,12 @@
             document.body.appendChild(barraCarte);
         }
         var ora = carteInVista(info);
-        var firma = info.carte.length + ':' + ora;
+        var firma = info.carte.length + ':' + ora + ':' + info.carte.map(function (c) { return c.classList.contains('graded') ? 1 : 0; }).join('');
         if (barraCarte.getAttribute('data-firma') !== firma) {
             barraCarte.setAttribute('data-firma', firma);
             barraCarte.innerHTML = '';
             info.carte.forEach(function (c, i) {
-                var b = el('button', 'fcg-figli-p' + (i === ora ? ' is-ora' : ''));
+                var b = el('button', 'fcg-figli-p' + (i === ora ? ' is-ora' : '') + (c.classList.contains('graded') ? ' is-fatta' : ''));
                 b.type = 'button'; b.setAttribute('data-i', String(i));
                 b.setAttribute('aria-label', tr('fc.gm_vai_alla_carta', { n: i + 1 }, 'Go to card ' + (i + 1)));
                 if (i === ora) b.setAttribute('aria-current', 'true');

@@ -352,6 +352,8 @@ html.fcg-finale .fill-pages{
     transition:height .25s var(--spring, cubic-bezier(.32,.72,0,1)), background .2s;
 }
 .fcg-figli-p.is-ora::before{ height:16px; background:var(--purple, #AF52DE); }
+/* una carta gia' risposta (o giusta nella partita prima): il pallino resta, spento */
+.fcg-figli-p.is-fatta::before{ opacity:.35; }
 .fcg-figli-p:active::before{ transform:scale(.8); }
 @media (prefers-reduced-motion:reduce){ .fcg-figli, .fcg-figli-p::before{ transition:none; } }
 
