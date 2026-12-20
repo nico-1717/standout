@@ -100,6 +100,8 @@ var FCAIJ = (function () {
             ia_tempo:           'fc.ibfai_err_lento',
             ia_filtro:          'fc.ibfai_err_filtro',
             ia_troncata:        'fc.ibfai_err_troncata',
+            ia_credito:         'fc.ibfai_err_credito',
+            credito:            'fc.ibfai_err_credito',
             ia_chiave:          'fc.ibfai_err_nostro',
             ia_richiesta:       'fc.ibfai_err_nostro'
         }[c];

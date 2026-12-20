@@ -206,6 +206,38 @@ function fc_ai_fallito(string $errore, int $http, array $token): array {
  * sbagliata, una richiesta malformata, una risposta troncata perche' troppo
  * lunga (va accorciato il lotto, non ripetuto), un contenuto rifiutato.
  */
+/**
+ * Google rifiuta perche' il credito prepagato del progetto e' finito (20/12/2026:
+ * HTTP 402, RESOURCE_EXHAUSTED «Your prepayment credits are depleted»). Non e'
+ * un sovraccarico: riprovare non serve finche' non si ricarica su AI Studio.
+ */
+function fc_ai_e_credito(int $http, $j): bool {
+    if ($http === 402) return true;
+    $msg = is_array($j) ? (string)($j['error']['message'] ?? '') : '';
+    return $http === 429 && preg_match('/prepay|credits? (are )?depleted|billing/i', $msg) === 1;
+}
+
+/** Segna (o toglie) l'avviso per l'admin: la pagina delle statistiche IA lo mostra. */
+function fc_ai_segna_credito(bool $finito): void {
+    try {
+        if ($finito) {
+            sec_q("INSERT INTO ai_perf_stats (mode, avg_duration_ms, samples, last_duration_ms, last_measured_at)
+                   VALUES ('avviso_credito', 0, 1, 0, NOW())
+                   ON DUPLICATE KEY UPDATE samples = samples + 1, last_measured_at = NOW()");
+        } else {
+            sec_q("DELETE FROM ai_perf_stats WHERE mode = 'avviso_credito'");
+        }
+    } catch (Throwable $e) {
+        /* l'avviso e' un aiuto, non deve mai rompere la chiamata */
+    }
+}
+
+/** L'avviso per l'admin, se c'e': ['volte' => n, 'ultima' => data] o null. */
+function fc_ai_avviso_credito(): ?array {
+    $r = sec_one("SELECT samples, last_measured_at FROM ai_perf_stats WHERE mode = 'avviso_credito'");
+    return $r ? ['volte' => (int)$r['samples'], 'ultima' => (string)$r['last_measured_at']] : null;
+}
+
 function fc_ai_riprovabile(string $errore): bool {
     $e = preg_replace('/^ia_/', '', $errore);
     return in_array($e, ['sovraccarico', 'rete', 'lento', 'tempo', 'quota', 'json', 'vuota', 'nessuna_carta', 'nessun_concetto', 'nessun_esempio'], true);
@@ -463,12 +495,15 @@ function fc_ai_gemini(string $sistema, string $utente, array $schema, int $pensi
     $errore = '';
     if ($errno === CURLE_OPERATION_TIMEOUTED)      $errore = 'lento';
     elseif ($errno !== 0 || $risposta === false)    $errore = 'rete';
+    elseif (fc_ai_e_credito($http, $j))             $errore = 'credito';    // il credito Google e' finito
     elseif ($http === 429)                          $errore = 'quota';      // troppe richieste al minuto
     elseif ($http === 401 || $http === 403)         $errore = 'chiave';
     elseif ($http === 400)                          $errore = 'richiesta';  // il nostro payload e' sbagliato
     elseif ($http >= 500)                           $errore = 'sovraccarico';
     elseif ($http !== 200)                          $errore = 'rete';
 
+    if ($errore === 'credito') fc_ai_segna_credito(true);
+    elseif ($http === 200) fc_ai_segna_credito(false);
     if ($errore !== '') {
         sec_log_error('fc_ai', "Gemini $errore http=$http curl=$errno " . mb_substr($errCurl, 0, 200));
         return ['ok' => false, 'dati' => null, 'token' => $token, 'errore' => $errore];

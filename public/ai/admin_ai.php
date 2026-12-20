@@ -155,6 +155,15 @@ $attivi = sec_all(
         <?php endforeach; ?>
     </nav>
 </header>
+    <?php
+    /* Google ha rifiutato per il credito finito (fc_ai_segna_credito): lo si vede subito */
+    $avvisoCredito = sec_one("SELECT samples, last_measured_at FROM ai_perf_stats WHERE mode = 'avviso_credito'");
+    if ($avvisoCredito): ?>
+    <div class="card" id="avviso-credito" style="border:1.5px solid #FF453A;background:rgba(255,69,58,.12);padding:14px 16px;border-radius:14px;margin:12px 0">
+      <b style="color:#FF453A">⚠️ <?php te('admin.credito_finito'); ?></b>
+      <div style="margin-top:6px"><?= sec_h(t('admin.credito_finito_txt', ['data' => (string)$avvisoCredito['last_measured_at'], 'n' => (int)$avvisoCredito['samples']])) ?></div>
+    </div>
+    <?php endif; ?>
 
 <main class="adm-main">
 

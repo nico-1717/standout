@@ -156,6 +156,10 @@ function fc_ai_parola_immagine(int $uid, array $corso, array $in): array {
     $j = ($risposta === false) ? null : json_decode($risposta, true);
     if ($errno !== 0 || $http !== 200 || !is_array($j)) {
         sec_log_error('fc_ai_img', "Gemini immagine http=$http curl=$errno");
+        if (fc_ai_e_credito($http, $j)) {
+            fc_ai_segna_credito(true);
+            return ['ok' => false, 'error' => 'credito', 'message' => t('fcv.ia_credito_google'), 'http' => 200];
+        }
         $codice = $http === 429 ? 'quota' : ($http >= 500 || $errno !== 0 ? 'sovraccarico' : 'ia');
         return ['ok' => false, 'error' => $codice, 'message' => t('fcv.ia_immagine_errore'), 'http' => 200];
     }

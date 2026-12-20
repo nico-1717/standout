@@ -876,6 +876,7 @@ function api_vocab_ai_errore(array $r): void {
     $codice = (string)($r['error'] ?? '');
     if ($codice === 'limite_piano') api_errore('forbidden', (string)($r['message'] ?? t('fcv.ia_crediti_finiti')), 402, ['reason' => 'plan_limit']);
     if ($codice === 'vuota') api_errore('validation', t('fcv.ia_serve_parola'), 422, ['reason' => 'empty']);
+    if ($codice === 'credito') api_errore('server_error', t('fcv.ia_credito_google'), 503, ['reason' => 'ai_credit']);
     api_errore('server_error', (string)($r['message'] ?? t('fcv.ia_errore')), 502, ['reason' => 'ai_failed']);
 }
 function api_h_vocab_ai_compila(array $ctx): void {

@@ -2079,7 +2079,8 @@ function mfc_parola_esempio(): string {
             chiedi('fc_ai.php', { azione: 'parole', corso: CORSO, parole: [w || tr], significato: true, esempio: true, indicazioni: ind })
                 .then(function (r) {
                     if (!r || !r.ok || !r.parole || !r.parole[0]) {
-                        dici(T(r && r.error === 'limite_piano' ? 'fcv.ia_crediti_finiti' : 'fcv.ia_errore'), true);
+                        dici(T(r && r.error === 'limite_piano' ? 'fcv.ia_crediti_finiti'
+                             : r && r.error === 'credito' ? 'fcv.ia_credito_google' : 'fcv.ia_errore'), true);
                         return;
                     }
                     var p = r.parole[0];
