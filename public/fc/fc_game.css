@@ -1928,3 +1928,11 @@ button.f2-d:active{ transform:translate(-50%,-50%) scale(1.18); }
 }
 
 .shatter-insisti{ width:100%; margin-top:14px; }
+
+/* RIPASSO: le carte gia' giuste nella partita di origine (20/12/2026). Non
+   fanno parte di questo ripasso: un po' scure, il verdetto non si cambia, e
+   l'ingranaggio le puo' nascondere (body.fcv-nascondi-giuste). */
+.card-box.res-precedente{ opacity:.5; }
+.status-pill.vd-precedente{ background:rgba(52,199,89,.14); color:var(--green, #34C759); cursor:default; }
+body.fcv-nascondi-giuste .card-box.res-precedente{ display:none; }
+.fcv-gs-ic-giuste{ color:#34C759; background:rgba(52,199,89,.15); }

@@ -855,6 +855,11 @@ foreach ($gameplays as $gp) {
 
         $card['is_titolo'] = ($gp['user_answer'] === 'Titolo');
         $card['solo_vista'] = ($gp['user_answer'] === 'Visione');
+        /* RIPASSO (20/12/2026): una carta gia' giusta nella partita di origine
+           nasce 'Correct' senza data (piu' su); quelle risposte qui hanno la
+           data. Le ereditate non si cambiano, sono un po' scure e l'ingranaggio
+           le puo' nascondere (fcv_nascondi_giuste). */
+        $card['ereditata'] = ($parent_id > 0 && $gp['user_answer'] === 'Correct' && empty($gp['play_date']));
 
         $learnt_parent_id = $card['is_child'] ? (int)($card['parent_id'] ?? 0) : (int)$card['gameplay_idimmagine'];
         $card['learnt_parent_id'] = $learnt_parent_id;
@@ -1710,6 +1715,13 @@ $fc_imp = fc_impostazioni((int)$current_user_id);
                     </span>
                     <span class="fcv-gs-toggle"><input type="checkbox" class="fcg-scrivi"><span></span></span>
                 </label>
+                <label class="fcv-gs-riga fcv-gs-switch">
+                    <span class="fcv-gs-testa">
+                        <span class="fcv-gs-ic fcv-gs-ic-giuste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68M6.61 6.61A13.53 13.53 0 0 0 2 12s3 8 10 8a9.74 9.74 0 0 0 5.39-1.61M2 2l20 20"/></svg></span>
+                        <span class="fcv-gs-nome"><?php te('fcv.gs_nascondi_giuste'); ?><small><?php te('fcv.gs_nascondi_giuste_sub'); ?></small></span>
+                    </span>
+                    <span class="fcv-gs-toggle"><input type="checkbox" class="fcg-nascondi-giuste"><span></span></span>
+                </label>
                 <div class="fcv-gs-nota">
                     <span class="fcv-gs-demo" aria-hidden="true">
                         <span class="fcv-gap fcv-gap-m"><span class="fcv-gap-vuoto"></span></span>
@@ -1837,6 +1849,13 @@ $fc_imp = fc_impostazioni((int)$current_user_id);
                         <span class="fcv-gs-nome"><?php te('fcv.scr_titolo'); ?><small><?php te('fcv.scr_sub'); ?></small></span>
                     </span>
                     <span class="fcv-gs-toggle"><input type="checkbox" class="fcg-scrivi"><span></span></span>
+                </label>
+                <label class="fcv-gs-riga fcv-gs-switch">
+                    <span class="fcv-gs-testa">
+                        <span class="fcv-gs-ic fcv-gs-ic-giuste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68M6.61 6.61A13.53 13.53 0 0 0 2 12s3 8 10 8a9.74 9.74 0 0 0 5.39-1.61M2 2l20 20"/></svg></span>
+                        <span class="fcv-gs-nome"><?php te('fcv.gs_nascondi_giuste'); ?><small><?php te('fcv.gs_nascondi_giuste_sub'); ?></small></span>
+                    </span>
+                    <span class="fcv-gs-toggle"><input type="checkbox" class="fcg-nascondi-giuste"><span></span></span>
                 </label>
 
 
@@ -2123,7 +2142,7 @@ $fc_imp = fc_impostazioni((int)$current_user_id);
 
                 <?php continue; endif; ?>
 
-                <div class="card-box <?php echo $is_graded ? 'graded' : ''; ?><?php if ($is_graded) echo ($c['user_answer'] === 'Visione') ? ' res-vista' : (($c['user_answer'] == 'Correct') ? ' res-correct' : ' res-wrong'); ?><?php if (count($cards_to_show) <= 1) echo ' senza-etichetta'; ?><?php echo $c['is_favorite'] ? ' is-favorita' : ''; ?>" id="card-<?php echo sec_h($index); ?>"
+                <div class="card-box <?php echo $is_graded ? 'graded' : ''; ?><?php if ($is_graded) echo ($c['user_answer'] === 'Visione') ? ' res-vista' : (($c['user_answer'] == 'Correct') ? ' res-correct' : ' res-wrong'); ?><?php if (count($cards_to_show) <= 1) echo ' senza-etichetta'; ?><?php echo $c['is_favorite'] ? ' is-favorita' : ''; ?><?php echo !empty($c['ereditata']) ? ' res-precedente' : ''; ?>" id="card-<?php echo sec_h($index); ?>"
 
                      data-card-id="<?php echo sec_h($c['gameplay_idimmagine']); ?>"
                      data-is-child="<?php echo $c['is_child'] ? '1' : '0'; ?>" data-position="<?php echo (int)$position; ?>"
@@ -2238,6 +2257,8 @@ $fc_imp = fc_impostazioni((int)$current_user_id);
                         <div class="vd-gruppo">
                             <?php if ($c['user_answer'] === 'Visione'): /* parte solo da guardare: niente verdetto da dare o cambiare */ ?>
                             <span class="status-pill vd-vista" title="<?php echo sec_h(t('fc.gm_solo_vista_tip')); ?>"><span class="gi">&#128065;</span> <span class="vd-txt"><?php te('fc.gm_solo_vista'); ?></span></span>
+                            <?php elseif (!empty($c['ereditata'])): /* giusta nella partita di origine: non si cambia qui */ ?>
+                            <span class="status-pill vd-precedente"><span class="gi">&#10003;</span> <span class="vd-txt"><?php te('fc.gm_giusta_prima'); ?></span></span>
                             <?php else: ?>
                             <button type="button" class="status-pill vd-btn <?php echo $vd_ok ? 'ok' : 'ko'; ?>" aria-haspopup="menu" aria-label="<?php te('fc.gm_cambia_verdetto'); ?>"><span class="gi"><?php echo $vd_ok ? '&#10003;' : '&#10005;'; ?></span> <span class="vd-txt"><?php echo sec_h(t($vd_ok ? 'fc.lbl_corretto' : 'fc.lbl_errato')); ?></span><svg class="vd-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"/></svg></button>
                             <?php endif; ?>
@@ -2330,6 +2351,8 @@ $fc_imp = fc_impostazioni((int)$current_user_id);
                         <div class="vd-gruppo">
                             <?php if ($c['user_answer'] === 'Visione'): /* parte solo da guardare: niente verdetto da dare o cambiare */ ?>
                             <span class="status-pill vd-vista" title="<?php echo sec_h(t('fc.gm_solo_vista_tip')); ?>"><span class="gi">&#128065;</span> <span class="vd-txt"><?php te('fc.gm_solo_vista'); ?></span></span>
+                            <?php elseif (!empty($c['ereditata'])): /* giusta nella partita di origine: non si cambia qui */ ?>
+                            <span class="status-pill vd-precedente"><span class="gi">&#10003;</span> <span class="vd-txt"><?php te('fc.gm_giusta_prima'); ?></span></span>
                             <?php else: ?>
                             <button type="button" class="status-pill vd-btn <?php echo $vd_ok ? 'ok' : 'ko'; ?>" aria-haspopup="menu" aria-label="<?php te('fc.gm_cambia_verdetto'); ?>"><span class="gi"><?php echo $vd_ok ? '&#10003;' : '&#10005;'; ?></span> <span class="vd-txt"><?php echo sec_h(t($vd_ok ? 'fc.lbl_corretto' : 'fc.lbl_errato')); ?></span><svg class="vd-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"/></svg></button>
                             <?php endif; ?>

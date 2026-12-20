@@ -152,6 +152,24 @@
     }
     function segna() { document.querySelectorAll('.fcg-scrivi').forEach(function (sw) { sw.checked = acceso(); }); }
 
+    /* RIPASSO: «Nascondi le carte giuste nella partita precedente» (stesso
+       ingranaggio, salvato in questo browser: fcv_nascondi_giuste). Le carte
+       ereditate (.res-precedente) spariscono con una classe sul body. */
+    var CHIAVE_GIUSTE = 'fcv_nascondi_giuste';
+    function nascondiGiuste() { try { return localStorage.getItem(CHIAVE_GIUSTE) === '1'; } catch (e) { return false; } }
+    function applicaGiuste() {
+        if (document.body) document.body.classList.toggle('fcv-nascondi-giuste', nascondiGiuste());
+        document.querySelectorAll('.fcg-nascondi-giuste').forEach(function (sw) { sw.checked = nascondiGiuste(); });
+    }
+    document.addEventListener('change', function (e) {
+        if (!e.target || !e.target.classList || !e.target.classList.contains('fcg-nascondi-giuste')) return;
+        try { localStorage.setItem(CHIAVE_GIUSTE, e.target.checked ? '1' : '0'); } catch (err) {}
+        applicaGiuste();
+    });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applicaGiuste);
+    else applicaGiuste();
+    document.addEventListener('fcv-impostazioni', applicaGiuste);
+
     document.addEventListener('change', function (e) {
         if (!e.target || !e.target.classList || !e.target.classList.contains('fcg-scrivi')) return;
         try { localStorage.setItem(CHIAVE, e.target.checked ? '1' : '0'); } catch (err) {}
