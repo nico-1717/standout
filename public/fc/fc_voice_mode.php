@@ -1630,9 +1630,11 @@ foreach (['it', 'en'] as $vg_l) {
        carta che contiene "right" o "giusto" si votava da sola. */
     var letturaTesto = '';
     var letturaFinoA = 0;      // 0 = sta leggendo adesso
+    var letturaSentita = false; // il microfono ha sentito qualcosa di QUESTA lettura (l'eco arriva)
     function segnaLettura(testo) {
         letturaTesto = normalize(String(testo || '').replace(/<[^>]+>/g, ' ').replace(/[$\\{}_^]/g, ' '));
         letturaFinoA = 0;
+        letturaSentita = false;
     }
     function finitaLettura() {
         letturaFinoA = Date.now() + 1500;
@@ -1664,13 +1666,30 @@ foreach (['it', 'en'] as $vg_l) {
         }).join(' ');
     }
     /* Le trascrizioni di un risultato senza la voce che legge ([] = solo lettura). */
+    /* Al checkpoint e alla fine del boss la voce legge i comandi stessi («di'
+       boss ... o continua»). Se finora il microfono non ha sentito niente di
+       questa lettura (il dispositivo non sente la propria voce), una frase che
+       e' ESATTAMENTE «boss» o «continua» e' la persona che parla sopra la voce:
+       vale subito (20/12/2026, come nell'app). Se l'eco arriva, resta eco. */
+    function comandoFoglioSopraLaVoce(t) {
+        if (letturaSentita || !(VG.phase === 'ck' || VG.phase === 'boss-fine')) return false;
+        var n = normalize(t);
+        if (!n) return false;
+        return Object.keys(CK_INTENTI).some(function (intento) {
+            return (COMMANDS[intento] || []).some(function (f) { return normalize(f) === n; });
+        });
+    }
     function soloUtente(i, res) {
         if (letturaViva()) frasiConLettura[i] = letturaTesto;
         var lettura = frasiConLettura[i];
         var out = [];
         for (var a = 0; a < res.length; a++) {
             var t = res[a].transcript || '';
+            if (lettura && comandoFoglioSopraLaVoce(t)) { out.push({ transcript: normalize(t) }); continue; }
+            var prima = t;
             if (lettura) t = togliLettura(t, lettura);
+            /* via qualche parola della lettura: l'eco arriva al microfono */
+            if (lettura && normalize(prima).split(' ').filter(Boolean).length > normalize(t).split(' ').filter(Boolean).length) letturaSentita = true;
             if (t && !eEco(t)) out.push({ transcript: t });
         }
         return out;
