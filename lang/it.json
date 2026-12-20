@@ -2707,6 +2707,7 @@
     "mi_senza_immagine": "Senza immagine",
     "mi_categoria_ereditata": "Categoria ereditata dalla parola principale",
     "mi_serve_minimo": "Inserisci almeno la parola inglese e la traduzione.",
+    "gia_presente": "Già presente in {categoria}",
     "mi_salva": "Salva Modifiche",
     "mi_elimina_def": "Elimina definitivamente",
     "mi_elimina_txt": "L'operazione non può essere annullata. Anche l'eventuale immagine associata verrà eliminata.",

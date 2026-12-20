@@ -2707,6 +2707,7 @@
     "mi_senza_immagine": "No image",
     "mi_categoria_ereditata": "Category inherited from the parent word",
     "mi_serve_minimo": "Enter at least the English word and the translation.",
+    "gia_presente": "Already in {categoria}",
     "mi_salva": "Save changes",
     "mi_elimina_def": "Delete permanently",
     "mi_elimina_txt": "This cannot be undone. Any attached image will be deleted too.",
