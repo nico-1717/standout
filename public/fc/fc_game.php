@@ -1537,6 +1537,8 @@ $fc_imp = fc_impostazioni((int)$current_user_id);
 <?php if (true): ?>
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>fc/fc_game_juice.css?v=<?php echo @filemtime(__DIR__ . '/fc_game_juice.css') ?: 1; ?>">
 <script src="<?php echo PWA_BASE; ?>fc/fc_game_juice.js?v=<?php echo @filemtime(__DIR__ . '/fc_game_juice.js') ?: 1; ?>"></script>
+<?php /* scrivere la risposta invece di toccarla (20/12/2026): fc_scrivi.js */ ?>
+<script src="<?php echo PWA_BASE; ?>fc/fc_scrivi.js?v=<?php echo @filemtime(__DIR__ . '/fc_scrivi.js') ?: 1; ?>"></script>
 <?php endif; ?>
 
     <?php if ($fc_vocab): /* fc_parser vive solo nelle flashcard di studio */ ?>
@@ -1701,6 +1703,13 @@ $fc_imp = fc_impostazioni((int)$current_user_id);
                     </span>
                     <span class="fcv-gs-toggle"><input type="checkbox" class="fcg-suoni" checked><span></span></span>
                 </label>
+                <label class="fcv-gs-riga fcv-gs-switch">
+                    <span class="fcv-gs-testa">
+                        <span class="fcv-gs-ic fcv-gs-ic-scrivi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="3"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"/></svg></span>
+                        <span class="fcv-gs-nome"><?php te('fcv.scr_titolo'); ?><small><?php te('fcv.scr_sub'); ?></small></span>
+                    </span>
+                    <span class="fcv-gs-toggle"><input type="checkbox" class="fcg-scrivi"><span></span></span>
+                </label>
                 <div class="fcv-gs-nota">
                     <span class="fcv-gs-demo" aria-hidden="true">
                         <span class="fcv-gap fcv-gap-m"><span class="fcv-gap-vuoto"></span></span>
@@ -1821,6 +1830,13 @@ $fc_imp = fc_impostazioni((int)$current_user_id);
                         <span class="fcv-gs-nome"><?php te('fcv.gs_suoni'); ?><small><?php te('fcv.gs_suoni_sub'); ?></small></span>
                     </span>
                     <span class="fcv-gs-toggle"><input type="checkbox" class="fcg-suoni" checked><span></span></span>
+                </label>
+                <label class="fcv-gs-riga fcv-gs-switch">
+                    <span class="fcv-gs-testa">
+                        <span class="fcv-gs-ic fcv-gs-ic-scrivi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="3"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"/></svg></span>
+                        <span class="fcv-gs-nome"><?php te('fcv.scr_titolo'); ?><small><?php te('fcv.scr_sub'); ?></small></span>
+                    </span>
+                    <span class="fcv-gs-toggle"><input type="checkbox" class="fcg-scrivi"><span></span></span>
                 </label>
 
 

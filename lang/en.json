@@ -4719,7 +4719,16 @@
     "liv_in_ripresa": "Achieving",
     "liv_quasi": "Mastering",
     "gj_liv_la_sai": "Now you know it!",
-    "gj_liv_ripresa": "Bouncing back!"
+    "gj_liv_ripresa": "Bouncing back!",
+    "scr_titolo": "Type the answer",
+    "scr_sub": "Write it instead of tapping to see it (short answers)",
+    "scr_ph": "Type the answer…",
+    "scr_controlla": "Check",
+    "scr_non_so": "I don't know",
+    "scr_giusta": "Right!",
+    "scr_quasi": "Almost! It's {r}: counted as right",
+    "scr_no": "Not quite: it's {r}",
+    "scr_invio": "Enter to confirm"
   },
   "sidebar": {
     "sezione_impara": "Learn",

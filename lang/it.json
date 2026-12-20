@@ -4719,7 +4719,16 @@
     "liv_in_ripresa": "In ripresa",
     "liv_quasi": "Ci sei quasi",
     "gj_liv_la_sai": "Ora la sai!",
-    "gj_liv_ripresa": "Si riprende!"
+    "gj_liv_ripresa": "Si riprende!",
+    "scr_titolo": "Scrivi la risposta",
+    "scr_sub": "Scrivila invece di toccare per vederla (risposte brevi)",
+    "scr_ph": "Scrivi la risposta…",
+    "scr_controlla": "Controlla",
+    "scr_non_so": "Non lo so",
+    "scr_giusta": "Giusta!",
+    "scr_quasi": "Quasi! È {r}: conta come giusta",
+    "scr_no": "Non proprio: è {r}",
+    "scr_invio": "Invio per confermare"
   },
   "sidebar": {
     "sezione_impara": "Impara",
