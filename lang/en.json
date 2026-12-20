@@ -4465,7 +4465,8 @@
     "res_liv_scese": "Moved down",
     "res_liv_gioca_scese_1": "Play the one that went down",
     "res_liv_gioca_scese_n": "Play the {n} that went down",
-    "res_liv_tutte": "Show all {n}"
+    "res_liv_tutte": "Show all {n}",
+    "gm_giusta_prima": "Right in the previous game"
   },
   "fchub": {
     "home_titolo": "Flashcards",
@@ -4728,7 +4729,9 @@
     "scr_giusta": "Right!",
     "scr_quasi": "Almost! It's {r}: counted as right",
     "scr_no": "Not quite: it's {r}",
-    "scr_invio": "Enter to confirm"
+    "scr_invio": "Enter to confirm",
+    "gs_nascondi_giuste": "Hide the cards right in the previous game",
+    "gs_nascondi_giuste_sub": "In a replay, only the ones still to answer"
   },
   "sidebar": {
     "sezione_impara": "Learn",

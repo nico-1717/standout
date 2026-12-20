@@ -4465,7 +4465,8 @@
     "res_liv_scese": "Scese",
     "res_liv_gioca_scese_1": "Gioca quella scesa",
     "res_liv_gioca_scese_n": "Gioca le {n} scese",
-    "res_liv_tutte": "Mostra tutte e {n}"
+    "res_liv_tutte": "Mostra tutte e {n}",
+    "gm_giusta_prima": "Giusta nella partita precedente"
   },
   "fchub": {
     "home_titolo": "Flashcard",
@@ -4728,7 +4729,9 @@
     "scr_giusta": "Giusta!",
     "scr_quasi": "Quasi! È {r}: conta come giusta",
     "scr_no": "Non proprio: è {r}",
-    "scr_invio": "Invio per confermare"
+    "scr_invio": "Invio per confermare",
+    "gs_nascondi_giuste": "Nascondi le carte giuste nella partita precedente",
+    "gs_nascondi_giuste_sub": "In un ripasso, solo quelle ancora da rispondere"
   },
   "sidebar": {
     "sezione_impara": "Impara",
