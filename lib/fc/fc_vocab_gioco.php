@@ -471,4 +471,67 @@ function fcv_padroneggiate(int $user_id, int $course_id): int {
     return $n;
 }
 
+
+/**
+ * COME SONO CAMBIATI I LIVELLI IN UNA PARTITA (20/12/2026, chiesto da Nico): per
+ * ogni carta risposta nella partita, il livello prima e dopo. Serve alla pagina
+ * dei risultati («Salite 5 · Scese 3» e «Gioca le 3 scese»).
+ *
+ * Prima = la storia della carta fino alla sua prima risposta in QUESTA partita;
+ * dopo = la storia fino all'ultima risposta in questa partita (le partite giocate
+ * dopo, ripassi compresi, non contano: e' «com'e' andata qui»).
+ * Le carte NUOVE (prima = nuova) restano fuori: la prima risposta di una carta
+ * succede di continuo e non e' ne' una salita ne' una discesa (come i messaggi
+ * a comparsa del gioco). Nello studio i titoli non hanno livello.
+ *
+ * @return array<string, array{prima:string, dopo:string, su:bool, padre:int, pos:int}>
+ *   chiave 'p<id>' per una carta, 'c<id>' per una sottocarta; solo quelle cambiate
+ */
+function fcv_livelli_partita(int $gameId, int $uid): array {
+    [$P, $S] = [fc_t('plays'), fc_t('subcards')];
+    $qui = [];   // chiave => ['padre' => id, 'pos' => posizione]
+    foreach (sec_all("SELECT p.fc_image_id, p.fc_child_id, p.position, s.parent_id
+                        FROM $P p LEFT JOIN $S s ON s.id_child = p.fc_child_id
+                       WHERE p.game_id = ? AND p.user_answer IN ('Correct', 'Wrong')", [$gameId], 'i') as $r) {
+        $figlio = $r['fc_child_id'] !== null && (int)$r['fc_child_id'] > 0;
+        $k = $figlio ? 'c' . (int)$r['fc_child_id'] : 'p' . (int)$r['fc_image_id'];
+        $qui[$k] = ['padre' => $figlio ? (int)$r['parent_id'] : (int)$r['fc_image_id'], 'pos' => (int)$r['position']];
+    }
+    if (!$qui) return [];
+    $padri = []; $figli = [];
+    foreach (array_keys($qui) as $k) {
+        if ($k[0] === 'c') $figli[] = (int)substr($k, 1); else $padri[] = (int)substr($k, 1);
+    }
+    $dove = []; $par = [$uid];
+    if ($padri) { $dove[] = '(p.fc_child_id IS NULL AND p.fc_image_id IN (' . implode(',', array_fill(0, count($padri), '?')) . '))'; $par = array_merge($par, $padri); }
+    if ($figli) { $dove[] = 'p.fc_child_id IN (' . implode(',', array_fill(0, count($figli), '?')) . ')'; $par = array_merge($par, $figli); }
+    [$profJ, $profE] = fcv_sql_prof('g');
+    $stato = []; $prima = []; $dopo = []; $chiusa = [];
+    foreach (sec_all("SELECT p.game_id, p.fc_image_id, p.fc_child_id, p.user_answer, $profE AS ripasso
+                        FROM $P p JOIN fc_games g ON g.id = p.game_id$profJ
+                       WHERE g.user_id = ? AND p.user_answer IN ('Correct', 'Wrong') AND (" . implode(' OR ', $dove) . ")
+                       ORDER BY p.play_date ASC, p.id ASC", $par) as $r) {
+        $k = ($r['fc_child_id'] !== null && (int)$r['fc_child_id'] > 0) ? 'c' . (int)$r['fc_child_id'] : 'p' . (int)$r['fc_image_id'];
+        if (!isset($qui[$k]) || isset($chiusa[$k])) continue;
+        $st = $stato[$k] ?? ['s' => '', 'n' => 0, 'rec' => false, 'liv' => 'nuova'];
+        $questa = (int)$r['game_id'] === $gameId;
+        if ($questa && !isset($prima[$k])) $prima[$k] = $st['liv'];
+        // una risposta di un'altra partita DOPO questa: la storia di qui e' finita
+        if (!$questa && isset($prima[$k])) { $chiusa[$k] = true; continue; }
+        $st = fcv_livello_avanza($st, fcv_lettera($r['user_answer'] === 'Correct', (int)$r['ripasso']));
+        $stato[$k] = $st;
+        if ($questa) $dopo[$k] = $st['liv'];
+    }
+    $titoli = fc_is_vocab() ? [] : fcv_titoli_studio($uid);
+    $out = [];
+    foreach ($qui as $k => $q) {
+        if (isset($titoli[$k]) || !isset($prima[$k], $dopo[$k])) continue;
+        if ($prima[$k] === 'nuova' || $prima[$k] === $dopo[$k]) continue;
+        $out[$k] = ['prima' => $prima[$k], 'dopo' => $dopo[$k],
+                    'su' => fcv_livello_rango($dopo[$k]) > fcv_livello_rango($prima[$k]),
+                    'padre' => $q['padre'], 'pos' => $q['pos']];
+    }
+    return $out;
+}
+
 }

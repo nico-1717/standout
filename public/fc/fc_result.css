@@ -1991,3 +1991,44 @@ button{ font-family:revert; }
 @media (max-width:420px){ .act-grid.cols-3{ grid-template-columns:1fr 1fr; } .act-grid.cols-3 .act-tile:first-child{ grid-column:1 / -1; } }
 /* la cifra vera (.cnt) eredita colore e corpo dal dato: la regola «.stat-num span» la faceva piccola e grigia */
 .stat-num .cnt{ color:inherit; font-size:inherit; font-weight:inherit; }
+
+/* ================================================================
+   I LIVELLI DELLA PARTITA: salite, scese, e «gioca le scese»
+   ================================================================ */
+.lv-card{
+    margin-top:14px; padding:16px; border-radius:var(--r-card, 22px);
+    background:var(--surface); box-shadow:var(--shadow-card), inset 0 0 0 .5px var(--hairline);
+}
+.lv-tit{ font-size:16px; font-weight:800; letter-spacing:-.01em; color:var(--text); }
+.lv-conti{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+.lv-conto{ padding:9px 12px; border-radius:14px; display:flex; flex-direction:column; gap:1px; }
+.lv-conto span{ font-size:12.5px; font-weight:700; }
+.lv-conto b{ font-size:24px; font-weight:850; font-variant-numeric:tabular-nums; line-height:1.1; }
+.lv-conto.su{ color:var(--green, #34C759); background:color-mix(in srgb, var(--green, #34C759) 13%, transparent); }
+.lv-conto.giu{ color:var(--orange, #FF9500); background:color-mix(in srgb, var(--orange, #FF9500) 13%, transparent); }
+.lv-lista{ list-style:none; margin:10px 0 0; padding:0; }
+.lv-lista li{ display:flex; align-items:center; gap:8px; padding:8px 2px; border-top:.5px solid var(--hairline); }
+.lv-lista li:first-child{ border-top:0; }
+.lv-altre .lv-lista{ margin-top:0; }
+.lv-altre .lv-lista li:first-child{ border-top:.5px solid var(--hairline); }
+.lv-parola{ flex:1; min-width:0; font-size:14.5px; font-weight:650; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.lv-da{ flex-shrink:0; display:flex; align-items:center; gap:4px; }
+.lv-da em{ font-style:normal; font-size:12px; color:var(--text-3); }
+.lv-freccia{ flex-shrink:0; width:16px; height:16px; }
+.lv-lista li.su .lv-freccia{ color:var(--green, #34C759); }
+.lv-lista li.giu .lv-freccia{ color:var(--orange, #FF9500); }
+.lv-liv{ display:inline-flex; align-items:center; gap:4px; font-size:11.5px; font-weight:700; color:var(--c, var(--text-2)); white-space:nowrap; }
+.lv-liv i{ width:6px; height:6px; border-radius:50%; background:var(--c, var(--text-3)); }
+.lv-nuova{ --c:#64D2FF; } .lv-da_imparare{ --c:#5E5CE6; } .lv-sembra_facile{ --c:#00C7BE; } .lv-facile{ --c:#2FD39B; }
+.lv-insidiosa{ --c:var(--orange, #FF9500); } .lv-difficile{ --c:var(--red, #FF3B30); } .lv-difficilissima{ --c:#C9003B; }
+.lv-in_ripresa{ --c:var(--purple, #AF52DE); } .lv-quasi{ --c:var(--green, #34C759); } .lv-la_sai{ --c:#E0A800; }
+.lv-altre summary{ list-style:none; cursor:pointer; margin-top:6px; padding:6px 2px; font-size:13.5px; font-weight:700; color:var(--blue, #0A84FF); }
+.lv-altre summary::-webkit-details-marker{ display:none; }
+.lv-altre[open] summary{ display:none; }
+.lv-cta{
+    display:flex; align-items:center; justify-content:center; gap:8px; height:48px; margin-top:12px; border-radius:15px;
+    text-decoration:none; font-size:15px; font-weight:800; color:var(--text);
+    background:color-mix(in srgb, var(--text) 8%, transparent); transition:transform .15s cubic-bezier(.32,.72,0,1);
+}
+.lv-cta:active{ transform:scale(.98); }
+.lv-cta svg{ width:17px; height:17px; }

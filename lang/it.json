@@ -4459,7 +4459,13 @@
     "fx_su": "In alto",
     "fx_giu": "In basso",
     "nc_molte": "Aggiungi molte carte insieme (incolla, righe, immagini)",
-    "nc_prima_scrivi": "Scrivi prima la domanda o la risposta, poi aggiungi questo."
+    "nc_prima_scrivi": "Scrivi prima la domanda o la risposta, poi aggiungi questo.",
+    "res_liv_titolo": "Livelli in questa partita",
+    "res_liv_salite": "Salite",
+    "res_liv_scese": "Scese",
+    "res_liv_gioca_scese_1": "Gioca quella scesa",
+    "res_liv_gioca_scese_n": "Gioca le {n} scese",
+    "res_liv_tutte": "Mostra tutte e {n}"
   },
   "fchub": {
     "home_titolo": "Flashcard",

@@ -410,6 +410,22 @@ if ($game_id === $fcr_radice && $fcr_mazzi && $played_items > 0) {
     }
 }
 
+/* COME SONO CAMBIATI I LIVELLI (20/12/2026, chiesto da Nico): le carte salite e
+   scese in questa partita, con il livello prima e dopo, e il tasto per giocare
+   subito quelle scese (un ripasso, fc_game_retry.php?scese=1). */
+require_once __DIR__ . '/../../lib/fc/fc_vocab_gioco.php';
+$fcr_livelli = [];
+foreach (fcv_livelli_partita((int)$game_id, (int)$current_user_id) as $k => $cambio) {
+    $riga = $k[0] === 'c' ? ($figli[(int)substr($k, 1)] ?? null) : ($padri[(int)substr($k, 1)] ?? null);
+    $testo = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags((string)($riga[fc_is_vocab() ? 'word' : 'question_desc'] ?? '')), ENT_QUOTES, 'UTF-8')));
+    if (mb_strlen($testo) > 44) $testo = rtrim(mb_substr($testo, 0, 42)) . '…';
+    $fcr_livelli[] = $cambio + ['testo' => $testo];
+}
+/* prima le scese (sono quelle da sistemare), poi le salite; dentro, l'ordine della partita */
+usort($fcr_livelli, fn($a, $b) => [$a['su'], $a['pos']] <=> [$b['su'], $b['pos']]);
+$fcr_lv_su = count(array_filter($fcr_livelli, fn($c) => $c['su']));
+$fcr_lv_giu = count($fcr_livelli) - $fcr_lv_su;
+
 // ==========================================
 // FIX RESUME INTELLIGENTE "CONTINUA PARTITA"
 // ==========================================
@@ -903,6 +919,36 @@ $resume_position = fc_ripresa_posizione((int)$game_id, fc_is_vocab() ? 'vocab' :
 
 
 
+
+        <?php if ($fcr_livelli):
+              $fcr_lv_chip = fn(string $l) => '<span class="lv-liv lv-' . sec_h($l) . '"><i></i>' . sec_h(t('fcv.liv_' . $l)) . '</span>'; ?>
+        <section class="lv-card" id="lvCard">
+            <div class="lv-tit"><?php te('fc.res_liv_titolo'); ?></div>
+            <div class="lv-conti">
+                <div class="lv-conto su"><span><?php te('fc.res_liv_salite'); ?></span><b><?php echo (int)$fcr_lv_su; ?></b></div>
+                <div class="lv-conto giu"><span><?php te('fc.res_liv_scese'); ?></span><b><?php echo (int)$fcr_lv_giu; ?></b></div>
+            </div>
+            <?php $fcr_lv_riga = function (array $c) use ($fcr_lv_chip): string {
+                      return '<li class="' . ($c['su'] ? 'su' : 'giu') . '"><span class="lv-parola">' . sec_h($c['testo']) . '</span>'
+                           . '<span class="lv-da">' . $fcr_lv_chip($c['prima']) . '<em>→</em>' . $fcr_lv_chip($c['dopo']) . '</span>'
+                           . '<svg class="lv-freccia" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'
+                           . ($c['su'] ? '<path d="M12 19V5M6 11l6-6 6 6"/>' : '<path d="M12 5v14M6 13l6 6 6-6"/>') . '</svg></li>';
+                  }; ?>
+            <ul class="lv-lista"><?php foreach (array_slice($fcr_livelli, 0, 6) as $c) echo $fcr_lv_riga($c); ?></ul>
+            <?php if (count($fcr_livelli) > 6): ?>
+            <details class="lv-altre">
+                <summary><?php te('fc.res_liv_tutte', ['n' => count($fcr_livelli)]); ?></summary>
+                <ul class="lv-lista"><?php foreach (array_slice($fcr_livelli, 6) as $c) echo $fcr_lv_riga($c); ?></ul>
+            </details>
+            <?php endif; ?>
+            <?php if ($fcr_lv_giu > 0): ?>
+            <a class="lv-cta" href="fc_game_retry.php?parent_id=<?php echo (int)$game_id; ?>&amp;scese=1">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16l13-8z"/></svg>
+                <span><?php te($fcr_lv_giu === 1 ? 'fc.res_liv_gioca_scese_1' : 'fc.res_liv_gioca_scese_n', ['n' => $fcr_lv_giu]); ?></span>
+            </a>
+            <?php endif; ?>
+        </section>
+        <?php endif; ?>
 
         <!-- ============ REVISIONE CARTE ============ -->
 

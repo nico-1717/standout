@@ -4459,7 +4459,13 @@
     "fx_su": "Move up",
     "fx_giu": "Move down",
     "nc_molte": "Add many cards at once (paste, rows, images)",
-    "nc_prima_scrivi": "Write the question or the answer first, then add this."
+    "nc_prima_scrivi": "Write the question or the answer first, then add this.",
+    "res_liv_titolo": "Levels in this game",
+    "res_liv_salite": "Moved up",
+    "res_liv_scese": "Moved down",
+    "res_liv_gioca_scese_1": "Play the one that went down",
+    "res_liv_gioca_scese_n": "Play the {n} that went down",
+    "res_liv_tutte": "Show all {n}"
   },
   "fchub": {
     "home_titolo": "Flashcards",

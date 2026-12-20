@@ -68,16 +68,31 @@ $sql_sbagliati = "SELECT DISTINCT fc_image_id FROM " . fc_t('plays') . "
                     AND position IN (SELECT DISTINCT position FROM " . fc_t('plays') . " WHERE game_id = ? AND user_answer = 'Wrong')";
 $ids_sbagliati = array_map('intval', array_column(sec_all($sql_sbagliati, [$parent_id, $parent_id]), 'fc_image_id'));
 
+/* «Gioca le N scese» (20/12/2026): dalla pagina dei risultati, le carte il cui
+   livello e' SCESO in questa partita (fcv_livelli_partita), anche se l'ultima
+   risposta era giusta. E' sempre un ripasso della partita: le risposte giuste
+   pesano come in un ripasso (x0.5, x0.25...). */
+$solo_scese = ($_GET['scese'] ?? '') === '1';
+if ($solo_scese) {
+    require_once __DIR__ . '/../../lib/fc/fc_vocab_gioco.php';
+    $ids_sbagliati = [];
+    foreach (fcv_livelli_partita($parent_id, $current_user_id) as $cambio) {
+        if (!$cambio['su'] && $cambio['padre'] > 0) $ids_sbagliati[$cambio['padre']] = $cambio['padre'];
+    }
+    $ids_sbagliati = array_values($ids_sbagliati);
+}
+
 if (empty($ids_sbagliati)) {
     header('Location: fc_result.php?game_id=' . (int)$parent_id);
     exit();
 }
 
 $tot_padri = count($ids_sbagliati);
+$ph_padri = implode(',', array_fill(0, count($ids_sbagliati), '?'));
 $figli = (int)(sec_one("SELECT COUNT(*) AS n FROM " . fc_t('subcards') . " ch
                         JOIN " . fc_t('cards') . " i ON i.id = ch.parent_id AND i.is_father = 1
-                        WHERE ch.parent_id IN ($sql_sbagliati)",
-                       [$parent_id, $parent_id])['n'] ?? 0);
+                        WHERE ch.parent_id IN ($ph_padri)",
+                       $ids_sbagliati)['n'] ?? 0);
 $tot_carte = $tot_padri + $figli;
 
 /* Il ripasso si mescola sempre (shuffle sotto): game_order lo dice. */
