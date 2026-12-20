@@ -685,8 +685,112 @@ function sec_log_error(string $where, string $message): void {
 function sec_gemini_url(string $url): string {
     return preg_replace('/[?&]key=[^&]*/', '', $url);
 }
-function sec_gemini_intestazioni(): array {
-    return ['Content-Type: application/json', 'x-goog-api-key: ' . GEMINI_API_KEY];
+function sec_gemini_intestazioni(string $chiave = ''): array {
+    return ['Content-Type: application/json', 'x-goog-api-key: ' . ($chiave !== '' ? $chiave : GEMINI_API_KEY)];
+}
+
+/* ----------------------------------------------------------------------------
+   PRIMA LA CHIAVE GRATUITA, POI QUELLA A PAGAMENTO (20/12/2026, chiesto da Nico)
+
+   Il progetto Google con la fatturazione e' a pagamento per ogni chiamata, il
+   piano gratuito vale solo per un progetto SENZA fatturazione. Con due chiavi
+   (GEMINI_API_KEY_FREE di un progetto senza fatturazione, GEMINI_API_KEY di
+   quello con il credito) si prova prima la gratuita; quando Google la rifiuta
+   per i limiti (429), per un modello che gratis non c'e' (429 con limite 0) o
+   perche' la chiave non va (401/403), la stessa richiesta parte subito con
+   quella a pagamento. Chi usa poco l'IA non paga niente.
+
+   Per non sprecare un giro ogni volta, il rifiuto si ricorda per modello in
+   ai_perf_stats (mode 'gf_<modello>'): fino alla mezzanotte del Pacifico se era
+   il limite del giorno (e' li' che Google lo azzera: le 9 in Italia), per un
+   minuto se era quello al minuto.
+   ---------------------------------------------------------------------------- */
+
+/** Il nome corto del modello dall'indirizzo («flash», «flash-lite», «flash-image»...). */
+function sec_gemini_modello(string $url): string {
+    $m = preg_match('#/models/([^:/]+):#', $url, $x) ? $x[1] : 'altro';
+    return substr('gf_' . preg_replace('/^gemini-[0-9.]+-/', '', $m), 0, 20);
+}
+
+/** La chiave gratuita, se c'e' e se per questo modello non e' stata appena rifiutata. */
+function sec_gemini_chiave_gratis(string $url): string {
+    $k = defined('GEMINI_API_KEY_FREE') ? trim((string)GEMINI_API_KEY_FREE) : '';
+    if ($k === '' || $k === 'YOUR_FREE_GEMINI_API_KEY') return '';
+    try {
+        $r = sec_one("SELECT avg_duration_ms AS giorno, last_measured_at AS quando FROM ai_perf_stats WHERE mode = ?",
+                     [sec_gemini_modello($url)], 's');
+    } catch (Throwable $e) {
+        $r = null;
+    }
+    if (!$r || !$r['quando']) return $k;
+    $quando = strtotime((string)$r['quando']);
+    if ((int)$r['giorno'] === 1) {
+        $pacifico = new DateTime('today', new DateTimeZone('America/Los_Angeles'));
+        return $quando < $pacifico->getTimestamp() ? $k : '';
+    }
+    return $quando < time() - 60 ? $k : '';
+}
+
+/** Ricorda che la chiave gratuita per questo modello e' finita (del giorno o del minuto). */
+function sec_gemini_segna_gratis(string $url, int $http, $risposta): void {
+    $msg = is_string($risposta) ? $risposta : '';
+    // al minuto solo se Google lo dice; il resto (giorno, limite 0, chiave rifiutata) vale fino all'azzeramento
+    $giorno = ($http === 429 && preg_match('/PerMinute/i', $msg) && !preg_match('/PerDay|limit: 0\b/i', $msg)) ? 0 : 1;
+    try {
+        sec_q("INSERT INTO ai_perf_stats (mode, avg_duration_ms, samples, last_duration_ms, last_measured_at)
+               VALUES (?, ?, 1, ?, NOW())
+               ON DUPLICATE KEY UPDATE avg_duration_ms = VALUES(avg_duration_ms), samples = samples + 1,
+                                       last_duration_ms = VALUES(last_duration_ms), last_measured_at = NOW()",
+              [sec_gemini_modello($url), $giorno, $http], 'sii');
+    } catch (Throwable $e) {
+        /* e' un aiuto: se non si scrive, si riprova la gratuita la volta dopo */
+    }
+}
+
+/**
+ * Una chiamata a Gemini, prima con la chiave gratuita e poi, se Google la
+ * rifiuta per i limiti, con quella a pagamento.
+ *
+ * @param array $curl opzioni curl in piu' (timeout, user agent...)
+ * @return array{risposta:string|false, http:int, errno:int, err:string, ms:int, chiave:string}
+ *   chiave = 'gratis' | 'pagamento'
+ */
+function sec_gemini_post(string $url, string $corpo, array $curl = []): array {
+    $url = sec_gemini_url($url);
+    $prove = [];
+    $gratis = sec_gemini_chiave_gratis($url);
+    if ($gratis !== '') $prove['gratis'] = $gratis;
+    $prove['pagamento'] = GEMINI_API_KEY;
+    $esito = null;
+    foreach ($prove as $nome => $chiave) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, $curl + [
+            CURLOPT_POST => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 60,
+            CURLOPT_CONNECTTIMEOUT => 10,
+        ]);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $corpo);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, array_merge(sec_gemini_intestazioni($chiave), ['Expect:']));
+        $t0 = microtime(true);
+        $r = curl_exec($ch);
+        $esito = [
+            'risposta' => $r,
+            'http' => (int)curl_getinfo($ch, CURLINFO_HTTP_CODE),
+            'errno' => curl_errno($ch),
+            'err' => curl_error($ch),
+            'ms' => (int)round((microtime(true) - $t0) * 1000),
+            'chiave' => $nome,
+        ];
+        curl_close($ch);
+        if ($nome === 'gratis' && $esito['errno'] === 0 && in_array($esito['http'], [401, 402, 403, 429], true)) {
+            sec_gemini_segna_gratis($url, $esito['http'], $r);
+            sec_log_error('gemini_gratis', "chiave gratuita rifiutata http={$esito['http']}: si passa a quella a pagamento");
+            continue;
+        }
+        break;
+    }
+    return $esito;
 }
 
 /**

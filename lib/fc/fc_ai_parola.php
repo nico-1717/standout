@@ -138,19 +138,10 @@ function fc_ai_parola_immagine(int $uid, array $corso, array $in): array {
         : preg_replace('#/models/[^:/]+:#', '/models/' . FC_AI_MODELLO_IMMAGINE . ':', GEMINI_API_URL);
 
     $t0 = microtime(true);
-    $ch = curl_init(sec_gemini_url($url));
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_HTTPHEADER => sec_gemini_intestazioni(),
-        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
-        CURLOPT_TIMEOUT => 60,
-        CURLOPT_CONNECTTIMEOUT => 10,
-    ]);
-    $risposta = curl_exec($ch);
-    $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $errno = curl_errno($ch);
-    curl_close($ch);
+    $e = sec_gemini_post($url, json_encode($payload, JSON_UNESCAPED_UNICODE), [CURLOPT_TIMEOUT => 60, CURLOPT_CONNECTTIMEOUT => 10]);
+    $risposta = $e['risposta'];
+    $http = $e['http'];
+    $errno = $e['errno'];
     standout_registra_tempo_ia('fc_immagine', (int)round((microtime(true) - $t0) * 1000));
 
     $j = ($risposta === false) ? null : json_decode($risposta, true);

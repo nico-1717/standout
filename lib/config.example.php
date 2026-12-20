@@ -23,6 +23,10 @@ define('FC_IMAGE_PATH_INSERT', STANDOUT_DATA_DIR . 'flashcard_images/');
 
 // API Keys
 define('GEMINI_API_KEY', 'YOUR_GEMINI_API_KEY');
+/* Facoltativa: la chiave di un progetto Google SENZA fatturazione (piano gratuito).
+   Se c'e', ogni chiamata la prova prima; quando Google la rifiuta per i limiti si
+   passa a GEMINI_API_KEY (vedi sec_gemini_post in security_core.php). */
+define('GEMINI_API_KEY_FREE', 'YOUR_FREE_GEMINI_API_KEY');
 /* Senza la chiave in coda: viaggia nell'intestazione (vedi sec_gemini_url). Se la
    riga ha ancora "?key=..." funziona lo stesso, la chiave viene tolta. */
 define('GEMINI_API_URL', 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent');

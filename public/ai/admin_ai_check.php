@@ -14,21 +14,25 @@ require_once __DIR__ . '/../../lib/bootstrap.php';
 require_once __DIR__ . '/../../lib/auth_check.php';
 require_once __DIR__ . '/../../lib/security_core.php';
 require_once __DIR__ . '/../../lib/fc/fc_ai_lib.php';
+require_once __DIR__ . '/../../lib/fc/fc_ai_parola.php';
 
 sec_require_level(10, false);
 
 /** One call: [http, curl error, Google's status, Google's message, seconds, answer]. */
-function ai_check_call(string $model): array {
+function ai_check_call(string $model, string $key): array {
     $base = preg_replace('#/models/[^:]+:#', '/models/' . $model . ':', sec_gemini_url(GEMINI_API_URL));
     $t0 = microtime(true);
     $ch = curl_init($base);
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_HTTPHEADER => sec_gemini_intestazioni(),
+        CURLOPT_HTTPHEADER => sec_gemini_intestazioni($key),
         CURLOPT_POSTFIELDS => json_encode([
             'contents' => [['parts' => [['text' => 'Reply with the single word: ok']]]],
-            'generationConfig' => ['maxOutputTokens' => 20, 'thinkingConfig' => ['thinkingBudget' => 0]],
+            // the picture model takes no thinking setting
+            'generationConfig' => strpos($model, 'image') !== false
+                ? ['maxOutputTokens' => 20]
+                : ['maxOutputTokens' => 20, 'thinkingConfig' => ['thinkingBudget' => 0]],
         ]),
         CURLOPT_TIMEOUT => 30,
         CURLOPT_CONNECTTIMEOUT => 10,
@@ -48,9 +52,20 @@ function ai_check_call(string $model): array {
     ];
 }
 
-$models = [FC_AI_MODELLO];
+/* Both keys, each on its own (no fallback here): the free one (a project with
+   no billing, tried first by the site) and the paid one (the backup). */
+$keys = [];
+$free = defined('GEMINI_API_KEY_FREE') ? trim((string)GEMINI_API_KEY_FREE) : '';
+if ($free !== '' && $free !== 'YOUR_FREE_GEMINI_API_KEY') $keys['Free key'] = $free;
+$keys['Paid key'] = GEMINI_API_KEY;
+$models = [FC_AI_MODELLO, FC_AI_MODELLO_IMMAGINE];
 $rows = [];
-foreach ($models as $m) $rows[$m] = ai_check_call($m);
+foreach ($keys as $k => $key) {
+    foreach ($models as $m) $rows[$k . ' · ' . $m] = ai_check_call($m, $key);
+}
+/* when the site last saw the free key refused, per model (it then uses the paid one until the reset) */
+$refused = sec_all("SELECT mode, avg_duration_ms AS day, last_duration_ms AS http, samples, last_measured_at
+                      FROM ai_perf_stats WHERE mode LIKE 'gf\\_%' ORDER BY mode");
 ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI check</title>
@@ -73,6 +88,17 @@ body{font:15px/1.45 -apple-system,system-ui,sans-serif;background:#111;color:#ee
   <?php if ($good): ?><div>Answer: <code><?= sec_h(mb_substr($r['answer'], 0, 40)) ?></code></div><?php endif; ?>
 </div>
 <?php endforeach; ?>
+<?php if ($free === '' || $free === 'YOUR_FREE_GEMINI_API_KEY'): ?>
+<p>No free key set: every call uses the paid key. Add <code>GEMINI_API_KEY_FREE</code> to config.php to try the free one first.</p>
+<?php endif; ?>
+<?php if ($refused): ?>
+<div class="c"><b>Free key refused (the site used the paid key)</b>
+<?php foreach ($refused as $f): ?>
+  <div><?= sec_h(substr((string)$f['mode'], 3)) ?>: last at <?= sec_h((string)$f['last_measured_at']) ?> · HTTP <?= (int)$f['http'] ?> ·
+  <?= (int)$f['day'] === 1 ? 'daily limit (back at 9:00 Italian time)' : 'per-minute limit' ?> · <?= (int)$f['samples'] ?> times in all</div>
+<?php endforeach; ?>
+</div>
+<?php endif; ?>
 <p style="color:#888">429 = quota or billing limit reached · 403 / 401 = the key was refused (revoked or restricted) ·
 400 = the request or the key is invalid · 5xx = Google overloaded · HTTP 0 = the server could not reach Google.</p>
 </body></html>

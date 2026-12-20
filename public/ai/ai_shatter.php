@@ -140,36 +140,22 @@ $payload = json_encode([
    richieste" o "sovraccarico" (429, 5xx) e il primo tentativo e' stato rapido:
    sono errori che di solito passano da soli in un secondo. */
 function fc_frantuma_chiama(string $url, string $payload): array {
-    $ch = curl_init($url);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_POST, true);
-    curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json', 'x-goog-api-key: ' . GEMINI_API_KEY]);
-    /* Certificato verificato: la chiave API viaggia in questa richiesta, e con la
-       verifica spenta su una rete ostile si poteva leggere. */
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
-
-    // Scudi Anti-Proxy per Altervista
-    curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
-    curl_setopt($ch, CURLOPT_FORBID_REUSE, true);
-    curl_setopt($ch, CURLOPT_FRESH_CONNECT, true);
-    // Timeout esplicito: senza, su hosting con limiti di esecuzione stretti (es. Altervista)
-    // una risposta lenta di Gemini fa scadere lo script prima di poter restituire un JSON pulito.
-    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 8);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 25);
-
-    $t0 = microtime(true);
-    $risposta = curl_exec($ch);
-    $esito = [
-        'risposta' => $risposta,
-        'ms'       => (int)round((microtime(true) - $t0) * 1000),
-        'err'      => curl_error($ch),
-        'err_no'   => curl_errno($ch),
-        'http'     => (int)curl_getinfo($ch, CURLINFO_HTTP_CODE),
-    ];
-    curl_close($ch);
-    return $esito;
+    // prima la chiave gratuita, poi quella a pagamento (sec_gemini_post)
+    $e = sec_gemini_post($url, $payload, [
+        /* Certificato verificato: la chiave API viaggia in questa richiesta, e con la
+           verifica spenta su una rete ostile si poteva leggere. */
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+        // Scudi Anti-Proxy per Altervista
+        CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+        CURLOPT_FORBID_REUSE => true,
+        CURLOPT_FRESH_CONNECT => true,
+        // Timeout esplicito: senza, su hosting con limiti di esecuzione stretti (es. Altervista)
+        // una risposta lenta di Gemini fa scadere lo script prima di poter restituire un JSON pulito.
+        CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_TIMEOUT => 25,
+    ]);
+    return ['risposta' => $e['risposta'], 'ms' => $e['ms'], 'err' => $e['err'], 'err_no' => $e['errno'], 'http' => $e['http']];
 }
 
 $esito = fc_frantuma_chiama($url, $payload);

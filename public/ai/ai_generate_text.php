@@ -115,22 +115,19 @@ $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash
    nei log dei server e nei messaggi d'errore, le intestazioni no. */
 $payload = json_encode(["contents" => [["parts" => [["text" => $prompt]]]]]);
 
-$ch = curl_init($url);
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-curl_setopt($ch, CURLOPT_POST, true);
-curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
-curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json', 'Expect:', 'x-goog-api-key: ' . GEMINI_API_KEY]);
-curl_setopt($ch, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_1);
-curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
-curl_setopt($ch, CURLOPT_TIMEOUT, 60);
-
 $tempo_inizio = microtime(true);
-$response = curl_exec($ch);
+// prima la chiave gratuita, poi quella a pagamento (sec_gemini_post)
+$esito = sec_gemini_post($url, $payload, [
+    CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+    CURLOPT_CONNECTTIMEOUT => 10,
+    CURLOPT_TIMEOUT => 60,
+]);
+$response = $esito['risposta'];
 $durata_ms = (int)round((microtime(true) - $tempo_inizio) * 1000);
 
-if (curl_errno($ch)) {
-    $errno = curl_errno($ch);
-    $errstr = curl_error($ch);
+if ($esito['errno']) {
+    $errno = $esito['errno'];
+    $errstr = $esito['err'];
     ob_clean();
     /* Il testo di curl (indirizzi, dettagli di rete) resta nel log del server; al browser va solo il codice. */
     sec_log_error('gemini_curl', $errno . ': ' . $errstr);
@@ -139,7 +136,6 @@ if (curl_errno($ch)) {
         : t('ai.gemini_connessione', ['n' => $errno]);
     die(json_encode(['success' => false, 'error' => $msg_errore]));
 }
-curl_close($ch);
 
 // Registriamo quanto ci ha messo questa chiamata, per stimare i tempi delle prossime
 standout_registra_tempo_ia($mode, $durata_ms);

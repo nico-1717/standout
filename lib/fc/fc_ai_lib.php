@@ -473,21 +473,16 @@ function fc_ai_gemini(string $sistema, string $utente, array $schema, int $pensi
         ],
     ];
 
-    $ch = curl_init(sec_gemini_url(GEMINI_API_URL));
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_HTTPHEADER => sec_gemini_intestazioni(),
-        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+    // prima la chiave gratuita, poi quella a pagamento (sec_gemini_post)
+    $e = sec_gemini_post(GEMINI_API_URL, json_encode($payload, JSON_UNESCAPED_UNICODE), [
         // mai piu' di quanto resta, e mai piu' di un tentativo ragionevole
         CURLOPT_TIMEOUT => (int)floor(min($resta - 2.0, FC_AI_TENTATIVO_MAX)),
         CURLOPT_CONNECTTIMEOUT => 10,
     ]);
-    $risposta = curl_exec($ch);
-    $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $errno = curl_errno($ch);
-    $errCurl = curl_error($ch);
-    curl_close($ch);
+    $risposta = $e['risposta'];
+    $http = $e['http'];
+    $errno = $e['errno'];
+    $errCurl = $e['err'];
 
     $j = ($risposta === false) ? null : json_decode($risposta, true);
     $token = (int)($j['usageMetadata']['totalTokenCount'] ?? 0);
