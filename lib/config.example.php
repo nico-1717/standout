@@ -27,6 +27,9 @@ define('GEMINI_API_KEY', 'YOUR_GEMINI_API_KEY');
    Se c'e', ogni chiamata la prova prima; quando Google la rifiuta per i limiti si
    passa a GEMINI_API_KEY (vedi sec_gemini_post in security_core.php). */
 define('GEMINI_API_KEY_FREE', 'YOUR_FREE_GEMINI_API_KEY');
+/* Facoltativo: il modello di testo per la chiave gratuita (un progetto nuovo non ha
+   piu' gemini-2.5-flash). Di serie gemini-3.5-flash-lite. */
+// define('GEMINI_MODEL_FREE', 'gemini-3.5-flash-lite');
 /* Senza la chiave in coda: viaggia nell'intestazione (vedi sec_gemini_url). Se la
    riga ha ancora "?key=..." funziona lo stesso, la chiave viene tolta. */
 define('GEMINI_API_URL', 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent');

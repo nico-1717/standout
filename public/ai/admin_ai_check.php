@@ -29,10 +29,11 @@ function ai_check_call(string $model, string $key): array {
         CURLOPT_HTTPHEADER => sec_gemini_intestazioni($key),
         CURLOPT_POSTFIELDS => json_encode([
             'contents' => [['parts' => [['text' => 'Reply with the single word: ok']]]],
-            // the picture model takes no thinking setting
+            // the picture model takes no thinking setting; Gemini 3 wants a level, not a budget
             'generationConfig' => strpos($model, 'image') !== false
                 ? ['maxOutputTokens' => 20]
-                : ['maxOutputTokens' => 20, 'thinkingConfig' => ['thinkingBudget' => 0]],
+                : ['maxOutputTokens' => 20, 'thinkingConfig' => preg_match('/^gemini-[3-9]/', $model)
+                    ? ['thinkingLevel' => 'minimal'] : ['thinkingBudget' => 0]],
         ]),
         CURLOPT_TIMEOUT => 30,
         CURLOPT_CONNECTTIMEOUT => 10,
@@ -61,7 +62,9 @@ $keys['Paid key'] = GEMINI_API_KEY;
 $models = [FC_AI_MODELLO, FC_AI_MODELLO_IMMAGINE];
 $rows = [];
 foreach ($keys as $k => $key) {
-    foreach ($models as $m) $rows[$k . ' · ' . $m] = ai_check_call($m, $key);
+    /* the free key calls the text models with its own model (sec_gemini_per_gratis) */
+    $its = $k === 'Free key' ? [sec_gemini_modello_gratis(), FC_AI_MODELLO_IMMAGINE] : $models;
+    foreach ($its as $m) $rows[$k . ' · ' . $m] = ai_check_call($m, $key);
 }
 /* when the site last saw the free key refused, per model (it then uses the paid one until the reset) */
 $refused = sec_all("SELECT mode, avg_duration_ms AS day, last_duration_ms AS http, samples, last_measured_at

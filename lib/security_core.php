@@ -696,8 +696,9 @@ function sec_gemini_intestazioni(string $chiave = ''): array {
    piano gratuito vale solo per un progetto SENZA fatturazione. Con due chiavi
    (GEMINI_API_KEY_FREE di un progetto senza fatturazione, GEMINI_API_KEY di
    quello con il credito) si prova prima la gratuita; quando Google la rifiuta
-   per i limiti (429), per un modello che gratis non c'e' (429 con limite 0) o
-   perche' la chiave non va (401/403), la stessa richiesta parte subito con
+   per i limiti (429), per un modello che gratis non c'e' (429 con limite 0, 404),
+   perche' la chiave non va (401/403) o la richiesta non le piace (400), la
+   stessa richiesta parte subito con
    quella a pagamento. Chi usa poco l'IA non paga niente.
 
    Per non sprecare un giro ogni volta, il rifiuto si ricorda per modello in
@@ -747,6 +748,32 @@ function sec_gemini_segna_gratis(string $url, int $http, $risposta): void {
     }
 }
 
+/* IL MODELLO DELLA CHIAVE GRATUITA (20/12/2026). Un progetto NUOVO non puo' piu'
+   usare gemini-2.5-flash («no longer available to new users», 404): Google indica
+   gemini-3.5-flash-lite, che e' il sostituto di 2.5 Flash. Con la chiave gratuita
+   i modelli di testo si chiamano quindi col modello di GEMINI_MODEL_FREE (di serie
+   gemini-3.5-flash-lite); quelli delle immagini restano i loro (gratis non ci sono:
+   si passa subito alla chiave a pagamento). I Gemini 3 non vogliono thinkingBudget
+   ma thinkingLevel: 0 diventa 'minimal', un budget piccolo 'low', il resto 'medium'. */
+function sec_gemini_modello_gratis(): string {
+    return defined('GEMINI_MODEL_FREE') && trim((string)GEMINI_MODEL_FREE) !== '' ? trim((string)GEMINI_MODEL_FREE) : 'gemini-3.5-flash-lite';
+}
+/** [indirizzo, corpo] per la chiave gratuita. */
+function sec_gemini_per_gratis(string $url, string $corpo): array {
+    if (!preg_match('#/models/([^:/]+):#', $url, $x) || strpos($x[1], 'image') !== false) return [$url, $corpo];
+    $nuovo = sec_gemini_modello_gratis();
+    $url = str_replace('/models/' . $x[1] . ':', '/models/' . $nuovo . ':', $url);
+    if (!preg_match('/^gemini-[3-9]/', $nuovo)) return [$url, $corpo];
+    $j = json_decode($corpo);   // oggetti, non array: {} resta {}
+    if (is_object($j) && isset($j->generationConfig->thinkingConfig->thinkingBudget)) {
+        $b = (int)$j->generationConfig->thinkingConfig->thinkingBudget;
+        unset($j->generationConfig->thinkingConfig->thinkingBudget);
+        $j->generationConfig->thinkingConfig->thinkingLevel = $b <= 0 ? 'minimal' : ($b <= 2048 ? 'low' : 'medium');
+        $corpo = json_encode($j, JSON_UNESCAPED_UNICODE);
+    }
+    return [$url, $corpo];
+}
+
 /**
  * Una chiamata a Gemini, prima con la chiave gratuita e poi, se Google la
  * rifiuta per i limiti, con quella a pagamento.
@@ -763,14 +790,15 @@ function sec_gemini_post(string $url, string $corpo, array $curl = []): array {
     $prove['pagamento'] = GEMINI_API_KEY;
     $esito = null;
     foreach ($prove as $nome => $chiave) {
-        $ch = curl_init($url);
+        [$dove, $testo] = $nome === 'gratis' ? sec_gemini_per_gratis($url, $corpo) : [$url, $corpo];
+        $ch = curl_init($dove);
         curl_setopt_array($ch, $curl + [
             CURLOPT_POST => true,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => 60,
             CURLOPT_CONNECTTIMEOUT => 10,
         ]);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, $corpo);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $testo);
         curl_setopt($ch, CURLOPT_HTTPHEADER, array_merge(sec_gemini_intestazioni($chiave), ['Expect:']));
         $t0 = microtime(true);
         $r = curl_exec($ch);
@@ -783,7 +811,7 @@ function sec_gemini_post(string $url, string $corpo, array $curl = []): array {
             'chiave' => $nome,
         ];
         curl_close($ch);
-        if ($nome === 'gratis' && $esito['errno'] === 0 && in_array($esito['http'], [401, 402, 403, 429], true)) {
+        if ($nome === 'gratis' && $esito['errno'] === 0 && in_array($esito['http'], [400, 401, 402, 403, 404, 429], true)) {
             sec_gemini_segna_gratis($url, $esito['http'], $r);
             sec_log_error('gemini_gratis', "chiave gratuita rifiutata http={$esito['http']}: si passa a quella a pagamento");
             continue;
