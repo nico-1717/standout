@@ -119,6 +119,7 @@
 
      POST   /api/v1/tracker/ai-table      {text, request?}: l'IA ricava una tabella dal testo incollato (non salva): {cols, rows, cells}. Solo token. 20 l'ora.
      POST   /api/v1/vocab/ai-fill         {course (uuid), word?, translation?, directions?}: l'assistente IA della parola, «Compila»: {word, translation, meaning, example}. Solo token. Crediti di testo come il sito.
+     POST   /api/v1/vocab/ai-words        {course, topic? | words[]?, level?, count?, meaning?, example?, directions?, exclude[]?}: «Generate with AI» of the bulk entry: {words: [{word, translation, meaning, example}], credits}. Solo token. Crediti di testo come il sito.
      POST   /api/v1/vocab/ai-image        {course, word?, translation?, example?, use_example?, vector?, directions?}: «Genera immagine» (non salva): {mime, data (base64)}. Solo token. Conta contro le immagini del piano.
                                           Errori di tutte e due: 402 plan_limit (finiti i crediti o le immagini), 404 not_found (corso), 422 validation (manca la parola), 502 ai_failed.
      POST   /api/v1/weather/place         {lat, lon, place?}: salva un luogo scelto a mano (modalita' «a mano»). POST /weather/mode {auto}: solo la modalita'.
@@ -888,6 +889,43 @@ function api_h_vocab_ai_compila(array $ctx): void {
     if (!$r['ok']) api_vocab_ai_errore($r);
     api_ok(['word' => $r['q'], 'translation' => $r['a'], 'meaning' => $r['m'], 'example' => $r['ex']]);
 }
+/* «Generate with AI» of a language's bulk entry (fc_insert.php, section «ia-parole»): words on a topic, or a list
+   completed (translation, meaning, example). The same work and the same charge as fc_ai.php?azione=parole. */
+function api_h_vocab_ai_parole(array $ctx): void {
+    $uid = (int)$ctx['utente']['id'];
+    if (!sec_rate_limit('fc_ai', $uid, 30, 60)) api_errore('rate_limited');
+    $c = api_corpo();
+    $corso = api_vocab_ai_corso($uid, $c);
+    $lista = function ($v, int $max): array {
+        return array_slice(array_values(array_filter(array_map(function ($x) { return is_string($x) ? trim($x) : ''; }, is_array($v) ? $v : []))), 0, $max);
+    };
+    $in = [
+        'argomento'   => api_testo($c['topic'] ?? ''),
+        'parole'      => $lista($c['words'] ?? [], 60),
+        'livello'     => api_testo($c['level'] ?? ''),
+        'quante'      => (int)($c['count'] ?? 20),
+        'significato' => !empty($c['meaning']) ? 1 : 0,
+        'esempio'     => !empty($c['example']) ? 1 : 0,
+        'indicazioni' => api_testo($c['directions'] ?? ''),
+        'escludi'     => $lista($c['exclude'] ?? [], 400),
+    ];
+    $b = fc_ai_controlla_budget($uid, fc_ai_preventivo('parole', $in));
+    if (!$b['ok']) api_errore('forbidden', t('fcv.ia_crediti_finiti'), 402, ['reason' => 'plan_limit']);
+    $e = fc_ai_azione_parole($in, fc_lingua_nome($corso['learn_lang'], true, 'en'), fc_lingua_nome($corso['known_lang'], false, 'en'));
+    if (!$e['ok']) {
+        if (($e['token']['totali'] ?? 0) > 0) sec_log_error('fc_ai', "api parole fallita ({$e['error']}), token pagati da noi: {$e['token']['totali']}");
+        if ($e['error'] === 'vuota') api_errore('validation', t('fc.vai_vuoto'), 422, ['reason' => 'empty']);
+        api_vocab_ai_errore(['error' => $e['error']]);
+    }
+    $crediti = ai_crediti_da_token($e['token']['utili'], $e['modello']);
+    ai_crediti_addebita($uid, $crediti, ['model' => $e['modello'], 'provider_tokens' => $e['token']['totali'], 'note' => 'fc_ai:parole app']);
+    api_ok([
+        'words' => array_map(function ($p) {
+            return ['word' => $p['q'], 'translation' => $p['a'], 'meaning' => $p['m'], 'example' => $p['ex']];
+        }, $e['dati']['parole'] ?? []),
+        'credits' => $crediti,
+    ]);
+}
 function api_h_vocab_ai_immagine(array $ctx): void {
     $uid = (int)$ctx['utente']['id'];
     if (!sec_rate_limit('fc_ai_img', $uid, 10, 60)) api_errore('rate_limited');
@@ -1058,6 +1096,7 @@ api_v1_esegui([
     ['POST',   'tracker/ai-table',  'api_h_tracker_ai_tabella',           ['accetta' => ['token']]],
     ['POST',   'vocab/ai-fill',     'api_h_vocab_ai_compila',             ['accetta' => ['token']]],
     ['POST',   'vocab/ai-image',    'api_h_vocab_ai_immagine',            ['accetta' => ['token']]],
+    ['POST',   'vocab/ai-words',    'api_h_vocab_ai_parole',              ['accetta' => ['token']]],
     ['GET',    'weather/places',    'api_h_meteo_luoghi',                 ['accetta' => ['token']]],
     /* Il Mercato (lib/market/market_api.php): mazzi e appunti condivisi, per il sito e per l'app */
     ...mk_api_rotte($tokenECookie),
