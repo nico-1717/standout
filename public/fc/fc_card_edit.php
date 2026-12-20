@@ -2080,7 +2080,7 @@ function mfc_parola_esempio(): string {
                 .then(function (r) {
                     if (!r || !r.ok || !r.parole || !r.parole[0]) {
                         dici(T(r && r.error === 'limite_piano' ? 'fcv.ia_crediti_finiti'
-                             : r && r.error === 'credito' ? 'fcv.ia_credito_google' : 'fcv.ia_errore'), true);
+                             : r && /^(ia_)?credito$/.test(r.error || '') ? 'fcv.ia_credito_google' : 'fcv.ia_errore'), true);
                         return;
                     }
                     var p = r.parole[0];
