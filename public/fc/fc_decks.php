@@ -496,17 +496,24 @@ if ($all_categories) {
         /* "le sai": col tastino o al livello la_sai, come in fcv_conosciute */
         if (fcv_e_saputa($liv, $st['c'] + $st['w']) || isset($fcm_tastino[$k])) $fcm_stat[$mid]['sai']++;
     }
-    /* le partite (le radici: un ripasso fa parte della sua partita) */
-    foreach (sec_all("SELECT gd.fc_category_id AS cid, g.id, g.game_date, g.score FROM fc_games g
+    /* le partite: si contano solo quelle vere (non i ripassi), ma "l'ultima volta"
+       e' l'ultima risposta data in una qualunque, ripassi e partite riprese
+       compresi (21/12/2026, Nico: una partita continuata o un ripasso di ieri
+       non deve dire "non giocata da 10 giorni"); il punteggio e' di quella */
+    foreach (sec_all("SELECT gd.fc_category_id AS cid, g.id, g.parent_id, g.game_date, g.score,
+                             (SELECT MAX(p.play_date) FROM " . fc_t('plays') . " p
+                               WHERE p.game_id = g.id AND p.user_answer IN ('Correct', 'Wrong')) AS fatta
+                        FROM fc_games g
                        JOIN " . fc_t('game_decks') . " gd ON gd.game_id = g.id
-                      WHERE g.user_id = ? AND " . fc_sql_partite('g') . " AND (g.parent_id IS NULL OR g.parent_id = 0)",
+                      WHERE g.user_id = ? AND " . fc_sql_partite('g'),
                      [(int)$current_user_id]) as $r) {
         $mid = (int)$r['cid'];
         if (!isset($all_categories[$mid])) continue;
         if (!isset($fcm_stat[$mid])) $fcm_stat[$mid] = $fcm_vuota();
-        $fcm_stat[$mid]['partite'][(int)$r['id']] = true;
-        if ($r['game_date'] !== null && ($fcm_stat[$mid]['ultima'] === null || $r['game_date'] > $fcm_stat[$mid]['ultima'])) {
-            $fcm_stat[$mid]['ultima'] = $r['game_date'];
+        if (empty($r['parent_id'])) $fcm_stat[$mid]['partite'][(int)$r['id']] = true;
+        $quando = $r['fatta'] !== null && ($r['game_date'] === null || $r['fatta'] > $r['game_date']) ? $r['fatta'] : $r['game_date'];
+        if ($quando !== null && ($fcm_stat[$mid]['ultima'] === null || $quando > $fcm_stat[$mid]['ultima'])) {
+            $fcm_stat[$mid]['ultima'] = $quando;
             $fcm_stat[$mid]['ls'] = $r['score'] !== null ? (float)$r['score'] : null;
         }
     }
