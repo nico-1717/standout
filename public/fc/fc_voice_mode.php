@@ -198,6 +198,12 @@ foreach (['it', 'en'] as $vg_l) {
     foreach (['risposta', 'corretto', 'errato'] as $vg_i) {
         $vg_comandi[$vg_l]['vicini_' . $vg_i] = (string)(standout_cerca_chiave($vg_diz, 'fc.cmd_vicini_' . $vg_i) ?? '');
     }
+    /* Quello che il microfono scrive al posto di un comando («I swear» per
+       «answer», «bro» per «wrong») e, al checkpoint, i suoni vicini a «boss» e
+       «continue»: vedi sentitoCome() e paroleFoglio(). */
+    foreach (['sentito_risposta', 'sentito_errato', 'vicini_boss', 'vicini_continua'] as $vg_i) {
+        $vg_comandi[$vg_l][$vg_i] = (string)(standout_cerca_chiave($vg_diz, 'fc.cmd_' . $vg_i) ?? '');
+    }
     $vg_comandi[$vg_l]['_fillers'] = (string)(standout_cerca_chiave($vg_diz, 'fc.vg_fillers') ?? '');
 }
 ?>
@@ -491,6 +497,57 @@ foreach (['it', 'en'] as $vg_l) {
         };
     });
 
+    /* Con la risposta ancora coperta «corretto» e «sbagliato» non fanno NIENTE,
+       ne' sulla carta ne' nel boss (22/12/2026): non si puo' votare una carta
+       senza averne vista la risposta. */
+    function rispostaCoperta() { return VG.phase === 'question' || VG.phase === 'boss-q'; }
+    function eVoto(intent) { return intent === 'corretto' || intent === 'errato'; }
+
+    /* Il microfono scrive spesso «I swear» per «answer» e «bro» per «wrong»:
+       detti da soli valgono quei comandi, a meno che la parola non stia nella
+       risposta della carta (li' e' una parola vera). */
+    var SENTITO = {};
+    ['risposta', 'errato'].forEach(function (intento) {
+        SENTITO[intento] = [];
+        LINGUE_CMD.forEach(function (l) { SENTITO[intento] = SENTITO[intento].concat(elencoVirgole((VG_DATI.comandi[l] || {})['sentito_' + intento]).map(normalize)); });
+    });
+    function parolaDellaRisposta(frase) {
+        var testo = '';
+        if (inFoglio()) {
+            var el = document.querySelector(VOC ? '.fcg-foglio .fcg-boss-parola span' : '.fcg-foglio .fcg-boss-a');
+            testo = el ? (el.textContent || '') : '';
+        } else {
+            var card = currentCardBox();
+            testo = card ? rawTextOf('#ans-section-' + cardIndex(card) + ' .raw-text') : '';
+        }
+        var sua = ' ' + normalize(testo + ' ' + risposteAttese.join(' ')) + ' ';
+        return frase.split(' ').some(function (w) { return w.length > 2 && sua.indexOf(' ' + w + ' ') !== -1; });
+    }
+    /* { intent } se la frase e' uno di quei malintesi, { vera: true } se e' una parola della risposta, null se non c'entra. */
+    function sentitoCome(trascritto) {
+        var t = stripFillers(normalize(trascritto));
+        var p = t.split(' ');
+        if (p.length % 2 === 0 && p.slice(0, p.length / 2).join(' ') === p.slice(p.length / 2).join(' ')) t = p.slice(0, p.length / 2).join(' ');
+        if (!t) return null;
+        var intento = SENTITO.risposta.indexOf(t) !== -1 ? 'risposta' : (SENTITO.errato.indexOf(t) !== -1 ? 'errato' : '');
+        if (!intento) return null;
+        if (parolaDellaRisposta(t)) return { vera: true };
+        if (intento === 'risposta' ? !(rispostaCoperta() || VG.phase === 'shatter-q') : (rispostaCoperta() || inFoglioSenzaCarta() || votoAutomaticoInArrivo())) return null;
+        return { intent: intento, score: 0.97, weighted: 0.97 };
+    }
+    function inFoglioSenzaCarta() { return inFoglio() && VG.phase !== 'boss-a'; }
+
+    /* Al checkpoint la voce copre quella della persona e «boss» arriva come
+       «bus» o «both»: qui valgono «boss», e i vicini di «continue» lo stesso. */
+    var VICINI_FOGLIO = {};
+    LINGUE_CMD.forEach(function (l) {
+        elencoVirgole((VG_DATI.comandi[l] || {}).vicini_boss).forEach(function (w) { VICINI_FOGLIO[normalize(w)] = 'boss'; });
+        elencoVirgole((VG_DATI.comandi[l] || {}).vicini_continua).forEach(function (w) { VICINI_FOGLIO[normalize(w)] = 'continue'; });
+    });
+    function paroleFoglio(t) {
+        return normalize(t).split(' ').map(function (w) { return Object.prototype.hasOwnProperty.call(VICINI_FOGLIO, w) ? VICINI_FOGLIO[w] : w; }).join(' ');
+    }
+
     // Soglie di riconoscimento (tarabili qui in un unico punto)
     var MATCH_SIM_MIN = 0.72;       // somiglianza minima frase-per-frase
     var MATCH_WEIGHTED_MIN = 0.6;   // punteggio minimo dopo la penalità di lunghezza
@@ -510,6 +567,7 @@ foreach (['it', 'en'] as $vg_l) {
             /* «continua» e «boss» esistono solo davanti al checkpoint: fuori da
                li' una parola come "continue" potrebbe essere la risposta. */
             if (CK_INTENTI[entry.intent] && !inFoglio()) return;
+            if (eVoto(entry.intent) && rispostaCoperta()) return;
             entry.phrases.forEach(function (ph) {
                 var score = similarity(cleaned, ph.text);
                 if (uCount >= ph.words) {
@@ -726,7 +784,7 @@ foreach (['it', 'en'] as $vg_l) {
        seconda piano, e sceglie la voce giusta per ogni lingua.
        ============================================================ */
     var VOC = !!VG_DATI.vocab;
-    var PAUSA_AUTO_MS = 3000;
+    var PAUSA_AUTO_MS = 1800;   // com'e' nell'app (AUTO_GRADE_MS): era 3000, troppo lento
     var seqTok = 0;              // cambia a ogni lettura nuova: le vecchie si fermano
     var autoVotoTimer = null;    // c'e' un «corretto» in arrivo (fase 'auto-ok')
 
@@ -975,10 +1033,8 @@ foreach (['it', 'en'] as $vg_l) {
             currentAiAudio.pause();
         }
 
-        /* Si puo' votare anche senza aver chiesto la risposta: chi sa di
-           averla detta giusta non deve dire «risposta» e aspettare che venga
-           letta per poi dire «corretto». La risposta si apre comunque, cosi'
-           la si vede passare mentre la carta se ne va. */
+        /* Il voto arriva solo a risposta aperta (votoPrimaDellaRisposta); se
+           qualcosa la lasciasse coperta, si apre qui. */
         if (!card.classList.contains('risposta-mostrata')) {
             try { revealCard(cardIndex(card)); } catch (e) {}
         }
@@ -1366,8 +1422,7 @@ foreach (['it', 'en'] as $vg_l) {
         stopTuttoIlParlato();
         cliccaFoglio('[data-az="mostra"]');   // l'evento 'boss-risposta' legge la risposta
     }
-    /* Il voto vale anche senza aver chiesto la risposta, come nel gioco: la
-       si apre (e si smette subito di leggerla) e si passa alla carta dopo. */
+    /* Il voto del boss, solo a risposta aperta (fase boss-a). */
     function bossVota(si) {
         bossAutoTok++;
         cliccaFoglio('[data-az="mostra"]');
@@ -1382,12 +1437,12 @@ foreach (['it', 'en'] as $vg_l) {
             if (eEco(res[a].transcript)) continue;
             if (!eRispostaGiusta(res[a].transcript)) continue;
             var mio = ++bossAutoTok;
-            bossAutoFino = Date.now() + 2600;
+            bossAutoFino = Date.now() + PAUSA_AUTO_MS + 400;
             showCaption('✓ ' + res[a].transcript, 'recognized');
             cliccaFoglio('[data-az="mostra"]');
             setTimeout(function () {
                 if (mio === bossAutoTok && VG.active && VG.phase === 'boss-a') bossVota(true);
-            }, 2200);
+            }, PAUSA_AUTO_MS);
             return true;
         }
         return false;
@@ -1551,21 +1606,20 @@ foreach (['it', 'en'] as $vg_l) {
         if (VG.phase === 'question') showAndReadAnswer();
         else if (VG.phase === 'shatter-q') readShatterAnswer();
     }
-    /* Nelle parole, «corretto» o «sbagliato» detti PRIMA di aver visto la risposta
-       non votano piu': aprono la risposta e la leggono, e si vota dopo. Il
-       microfono (con le frasi attese) a volte sente «right» in qualunque cosa si
-       dica, e la carta si segnava giusta da sola senza che la risposta fosse mai
-       letta. Il voto vero si da' guardando la risposta; se la si e' detta giusta,
-       ci pensa gia' il riconoscimento della parola. */
+    /* «Corretto» o «sbagliato» detti PRIMA di aver visto la risposta non fanno
+       niente, nelle parole, nello studio e nel boss: il voto si da' guardando la
+       risposta; se la si e' detta giusta, ci pensa gia' il riconoscimento della
+       parola. Anche mentre parla l'IA, se la carta e' ancora coperta. */
     function votoPrimaDellaRisposta() {
-        if (!VOC || VG.phase !== 'question') return false;
-        showAndReadAnswer();
-        return true;
+        if (rispostaCoperta()) return true;
+        if (VG.phase !== 'ai-audio') return false;
+        var card = currentCardBox();
+        return !!card && !card.classList.contains('risposta-mostrata');
     }
     function doCorretto() {
         if (votoPrimaDellaRisposta()) return;
-        if (VG.phase === 'boss-q' || VG.phase === 'boss-a') { bossVota(true); return; }
-        if (VG.phase === 'question' || VG.phase === 'answer' || VG.phase === 'ai-audio' || VG.phase === 'auto-ok') markCard('correct');
+        if (VG.phase === 'boss-a') { bossVota(true); return; }
+        if (VG.phase === 'answer' || VG.phase === 'ai-audio' || VG.phase === 'auto-ok') markCard('correct');
         else if (VG.phase === 'shatter-finished') judgeShatter('correct');
         // "corretto" solo dall'ultima mini-card: per essere sicuri di aver
         // saputo TUTTA la carta serve averle riviste tutte.
@@ -1577,8 +1631,8 @@ foreach (['it', 'en'] as $vg_l) {
 
     function doErrato() {
         if (votoPrimaDellaRisposta()) return;
-        if (VG.phase === 'boss-q' || VG.phase === 'boss-a') { bossVota(false); return; }
-        if (VG.phase === 'question' || VG.phase === 'answer' || VG.phase === 'ai-audio' || VG.phase === 'auto-ok') markCard('wrong');
+        if (VG.phase === 'boss-a') { bossVota(false); return; }
+        if (VG.phase === 'answer' || VG.phase === 'ai-audio' || VG.phase === 'auto-ok') markCard('wrong');
         else if (VG.phase === 'shatter-finished') judgeShatter('wrong');
         // "errato" invece da QUALSIASI mini-card: basta sbagliarne una per
         // sapere di non aver saputo l'intera carta, niente bisogno di
@@ -1653,10 +1707,27 @@ foreach (['it', 'en'] as $vg_l) {
        La frase resta «sporca» fino alla fine anche se la lettura finisce
        prima (com'e' nell'app). */
     var frasiConLettura = {};      // indice del risultato -> testo letto
+    function comandoFoglio(w) {
+        return Object.keys(CK_INTENTI).some(function (intento) {
+            return (COMMANDS[intento] || []).some(function (f) { return normalize(f) === w; });
+        });
+    }
     function togliLettura(trascritto, lettura) {
         var letto = normalize(lettura).split(' ').filter(Boolean);
         if (!letto.length) return normalize(trascritto);
-        return normalize(trascritto).split(' ').filter(function (w) {
+        var alFoglio = VG.phase === 'ck' || VG.phase === 'boss-fine';
+        return normalize(trascritto).split(' ').filter(function (w, i, dette) {
+            /* Al checkpoint la lettura dice «boss» e «continua» anche lei: e' la
+               sua solo se accanto ha le parole che la lettura le mette accanto
+               («say boss», «or continue»); da sola e' la persona che parla sopra
+               la voce (22/12/2026, come nell'app). */
+            if (alFoglio && w && comandoFoglio(w)) {
+                return !letto.some(function (r, k) {
+                    return (r === w || similarity(r, w) >= 0.75) &&
+                        ((i > 0 && k > 0 && dette[i - 1] === letto[k - 1]) ||
+                         (i + 1 < dette.length && k + 1 < letto.length && dette[i + 1] === letto[k + 1]));
+                });
+            }
             if (!w || letto.indexOf(w) !== -1) return false;
             if (w.length < 4) return true;
             for (var k = 0; k < letto.length; k++) {
@@ -1685,12 +1756,14 @@ foreach (['it', 'en'] as $vg_l) {
         var out = [];
         for (var a = 0; a < res.length; a++) {
             var t = res[a].transcript || '';
-            if (lettura && comandoFoglioSopraLaVoce(t)) { out.push({ transcript: normalize(t) }); continue; }
+            if (VG.phase === 'ck' || VG.phase === 'boss-fine') t = paroleFoglio(t);
+            if (lettura && comandoFoglioSopraLaVoce(t)) { out.push({ transcript: normalize(t), mio: true }); continue; }
             var prima = t;
             if (lettura) t = togliLettura(t, lettura);
             /* via qualche parola della lettura: l'eco arriva al microfono */
             if (lettura && normalize(prima).split(' ').filter(Boolean).length > normalize(t).split(' ').filter(Boolean).length) letturaSentita = true;
-            if (t && !eEco(t)) out.push({ transcript: t });
+            /* al foglio quello che resta e' gia' senza la voce: un «boss» rimasto e' della persona */
+            if (t && ((lettura && (VG.phase === 'ck' || VG.phase === 'boss-fine')) || !eEco(t))) out.push({ transcript: t, mio: true });
         }
         return out;
     }
@@ -1792,6 +1865,19 @@ foreach (['it', 'en'] as $vg_l) {
        parla (risultato provvisorio) e poi alla fine (risultato definitivo). */
     var ultimoComando = { intento: '', t: 0 };
     var risultatiGiaUsati = {};
+    /* Quello che una frase aveva gia' detto con la risposta ancora coperta: se
+       poi la si apre con un tocco, il microfono rimanda le stesse parole, e un
+       «sbagliato» detto prima di vederla non deve votarla dopo. */
+    var detteACoperta = {};
+    function soloDopoLaRisposta(i, res) {
+        if (rispostaCoperta()) { if (res.length) detteACoperta[i] = normalize(res[0].transcript); return res; }
+        var prima = detteACoperta[i];
+        if (!prima || !res.length) return res;
+        var ora = normalize(res[0].transcript);
+        if (ora !== prima && ora.indexOf(prima + ' ') !== 0) return res;
+        var resto = ora.slice(prima.length).trim();
+        return resto ? [{ transcript: resto }] : [];
+    }
     var bossAutoFino = 0;          // fino a quando arriva il «corretto» automatico del boss
     function votoAutomaticoInArrivo() {
         return VG.phase === 'auto-ok' || (VG.phase === 'boss-a' && Date.now() < bossAutoFino);
@@ -1801,8 +1887,9 @@ foreach (['it', 'en'] as $vg_l) {
            esatto: i suoni simili sono la lettura della risposta. */
         if (best.intent === 'errato' && votoAutomaticoInArrivo() && (best.loose || best.score < 0.97)) return false;
         if (ultimoComando.intento === best.intent && Date.now() - ultimoComando.t < 1800) return;
-        ultimoComando = { intento: best.intent, t: Date.now() };
         sincronizzaFase();
+        if (eVoto(best.intent) && votoPrimaDellaRisposta()) return false;
+        ultimoComando = { intento: best.intent, t: Date.now() };
         showCaption(INTENT_LABELS[best.intent] || best.intent, 'recognized');
         HANDLERS[best.intent]();
     }
@@ -1840,6 +1927,7 @@ foreach (['it', 'en'] as $vg_l) {
         recognition.onstart = function () {
             isRecognizing = true;
             risultatiGiaUsati = {};
+            detteACoperta = {};
             frasiConLettura = {};
             if (elOrb) elOrb.classList.add('vg-hearing');
         };
@@ -1859,7 +1947,7 @@ foreach (['it', 'en'] as $vg_l) {
             var interim = '';
             for (var i = event.resultIndex; i < event.results.length; i++) {
                 if (risultatiGiaUsati[i]) continue;
-                var res = soloUtente(i, event.results[i]);
+                var res = soloDopoLaRisposta(i, soloUtente(i, event.results[i]));
                 if (!res.length) continue;
                 res.isFinal = event.results[i].isFinal;
                 /* Nelle parole la risposta detta giusta viene PRIMA dei
@@ -1869,13 +1957,15 @@ foreach (['it', 'en'] as $vg_l) {
                 if (res.isFinal) {
                     var best = null;
                     for (var a = 0; a < res.length; a++) {
-                        if (eEco(res[a].transcript)) continue;
+                        if (!res[a].mio && eEco(res[a].transcript)) continue;
                         var cand = matchIntentDetailed(res[a].transcript);
                         if (cand && (!best || cand.weighted > best.weighted)) best = cand;
                     }
                     /* Niente di netto? Dove si puo' dire solo una o due cose,
                        il suono piu' somigliante vince. */
-                    if (!best && larghi.length) {
+                    var sentito = sentitoCome(res[0].transcript);
+                    if (!best && sentito && !sentito.vera) best = sentito;
+                    if (!best && larghi.length && !(sentito && sentito.vera)) {
                         for (var b = 0; b < res.length; b++) {
                             if (eEco(res[b].transcript) || eEcoLarga(res[b].transcript)) continue;
                             var largo = matchLoose(res[b].transcript, larghi);
@@ -1898,7 +1988,9 @@ foreach (['it', 'en'] as $vg_l) {
                        si esegue subito, ma solo se identica a quella nota: il
                        provvisorio cambia ancora, la somiglianza vaga aspetta
                        il risultato finale. */
-                    if (!provv && larghi.length && !eEcoLarga(res[0].transcript)) {
+                    var provvSentito = sentitoCome(res[0].transcript);
+                    if (!provv && provvSentito && !provvSentito.vera) provv = provvSentito;
+                    if (!provv && larghi.length && !(provvSentito && provvSentito.vera) && !eEcoLarga(res[0].transcript)) {
                         var provvLargo = matchLoose(res[0].transcript, larghi);
                         if (provvLargo && provvLargo.score >= 0.99) provv = { intent: provvLargo.intent, score: 0.99, weighted: provvLargo.score, loose: true };
                     }
