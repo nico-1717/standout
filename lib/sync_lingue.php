@@ -252,6 +252,7 @@ function sync_lingue_carte_applica(int $uid, string $uuid, string $op, array $pa
         if ($riga) sync_lingue_togli_parola($uid, (int)$riga['id']);
         return ['status' => 'applied'];
     }
+    $da = sync_fc_prendi_origine($patch);
     if ($er = sync_fc_controlla('fc_vocab_cards', $patch, $riga === null)) return $er;
 
     $r = $riga ?: ['category_id' => 0, 'word' => '', 'translation' => null, 'meaning' => null, 'notes' => null, 'custom_order' => 0];
@@ -278,6 +279,7 @@ function sync_lingue_carte_applica(int $uid, string $uuid, string $op, array $pa
         if ($er = sync_fc2_inserisci('fc_vocab_cards', $uuid,
             "INSERT INTO fc_vocab_cards (category_id, word, translation, meaning, notes, is_father, custom_order) VALUES (?,?,?,?,?,0,?)",
             [$r['category_id'], $r['word'], $r['translation'], $r['meaning'], $r['notes'], $r['custom_order']])) return $er;
+        sync_fc_eredita('vocab', 'carta', $uid, $uuid, $da);
     } else {
         sec_q("UPDATE fc_vocab_cards SET category_id = ?, word = ?, translation = ?, meaning = ?, notes = ?, custom_order = ? WHERE id = ?",
               [$r['category_id'], $r['word'], $r['translation'], $r['meaning'], $r['notes'], $r['custom_order'], (int)$riga['id']]);
@@ -305,6 +307,7 @@ function sync_lingue_figlie_applica(int $uid, string $uuid, string $op, array $p
         }
         return ['status' => 'applied'];
     }
+    $da = sync_fc_prendi_origine($patch);
     if ($er = sync_fc_controlla('fc_vocab_subcards', $patch, $riga === null)) return $er;
 
     $r = $riga ?: ['parent_id' => 0, 'word' => '', 'translation' => '', 'meaning' => null, 'notes' => null];
@@ -324,6 +327,7 @@ function sync_lingue_figlie_applica(int $uid, string $uuid, string $op, array $p
         if ($er = sync_fc2_inserisci('fc_vocab_subcards', $uuid,
             "INSERT INTO fc_vocab_subcards (parent_id, word, translation, meaning, notes, custom_order) VALUES (?,?,?,?,?,?)",
             [$r['parent_id'], $r['word'], $r['translation'], $r['meaning'], $r['notes'], $ordine ?? (int)($m['n'] ?? 1)])) return $er;
+        sync_fc_eredita('vocab', 'figlia', $uid, $uuid, $da);
         sync_lingue_ricalcola_padre((int)$r['parent_id']);
     } else {
         sec_q("UPDATE fc_vocab_subcards SET word = ?, translation = ?, meaning = ?, notes = ?, custom_order = ? WHERE id_child = ?",

@@ -7293,6 +7293,29 @@ function enterSelectMode(){
     filterList();
 }
 
+/* TENENDO PREMUTA UNA CARTA (22/12/2026, chiesto da Nico): si entra nella
+   selezione con quella carta gia' scelta e aperta, e tutte le altre raccolte
+   in una riga. Chi tiene premuto e TRASCINA continua a riordinare: qui si
+   arriva solo se il dito si alza senza aver spostato niente (o dove riordinare
+   non si puo'). La carta resta dov'era sotto il dito, anche se intorno a lei
+   l'elenco si accorcia. */
+function selezionaTenendo(card, y, ditoGiu){
+    if (!card || !card.closest('#fcList')) return;
+    if (document.body.classList.contains('select-mode')) return;
+    /* ditoGiu: il dito e' ancora sullo schermo, e il clic che arriva quando si alza non deve
+       richiudere la carta appena aperta */
+    window.fcUltimoRiordino = Date.now();
+    if (ditoGiu) document.addEventListener('pointerup', function(){ window.fcUltimoRiordino = Date.now(); }, { once: true, capture: true });
+    enterSelectMode();
+    var cb = card.querySelector('.record-cb');
+    if (cb) { cb.checked = true; card.classList.add('selected-row'); }
+    card.classList.add('is-open');
+    aggiornaBarraSelezione();
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){
+        window.scrollBy(0, card.getBoundingClientRect().top - Math.max(220, y - 40));
+    }); });
+}
+
 function exitSelectMode(){
     document.body.classList.remove('select-mode', 'action-join', 'action-unjoin',
                                    'join-picking', 'is-compact');
@@ -8439,7 +8462,14 @@ function animateCardOut(el){
 
             swiping: false, reordering: false, soloRiordino: inSelezione,
 
-            longPressTimer: reorderable ? setTimeout(function(){ if (pend && !pend.swiping) activateReorder(pend); }, LONG_PRESS_MS) : null
+            longPressTimer: reorderable
+                ? setTimeout(function(){ if (pend && !pend.swiping) activateReorder(pend); }, LONG_PRESS_MS)
+                /* dove riordinare non si puo' il tocco lungo sceglie subito la carta */
+                : (inSelezione ? null : setTimeout(function(){
+                    if (!pend || pend.swiping) return;
+                    var c = pend.card, y = pend.startY; pend = null;
+                    selezionaTenendo(c, y, true);
+                }, LONG_PRESS_MS))
 
         };
 
@@ -8653,6 +8683,8 @@ function animateCardOut(el){
 
         var dy = e.clientY - ctx.startY;
 
+        if (Math.abs(dy) > TAP_SLOP) ctx.mosso = true;
+
         ctx.ghost.style.transform = 'translateY(' + dy + 'px) scale(1.02)';
 
         lastPointerY = e.clientY;
@@ -8748,6 +8780,9 @@ function animateCardOut(el){
         });
 
         ctx.ghost.remove();
+
+        /* Tenuta e lasciata senza muoverla: non era un riordino, era "scegli". */
+        if (!ctx.mosso && !ctx.soloRiordino) { selezionaTenendo(ctx.card, ctx.startY); return; }
 
         buzz(10);
 

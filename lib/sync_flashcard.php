@@ -43,6 +43,38 @@ function sync_fc_ordine($v) {
     return $v;
 }
 
+/**
+ * UNISCI E SEPARA DALL'APP (22/12/2026). Come sul sito, una carta che diventa sottocarta (o viceversa) e' una riga nuova:
+ * nasce con «from_uuid», la carta da cui viene, e subito dopo l'app cancella la vecchia. Qui la riga nuova prende le
+ * immagini e gli audio della vecchia e se ne porta via gli esempi, che altrimenti sparirebbero con lei.
+ * from_uuid non e' una colonna: si toglie dal patch PRIMA dei controlli. Se la vecchia non c'e' (piu') non e' un errore.
+ */
+function sync_fc_prendi_origine(array &$patch): ?string {
+    if (!array_key_exists('from_uuid', $patch)) return null;
+    $da = $patch['from_uuid'];
+    unset($patch['from_uuid']);
+    return sync_uuid_valido($da) ? $da : null;
+}
+
+/** $verso: 'figlia' (era una carta, ora e' una sottocarta) o 'carta' (il contrario). $fam: 'study' o 'vocab'. */
+function sync_fc_eredita(string $fam, string $verso, int $uid, string $nuovo, ?string $da): void {
+    if ($da === null) return;
+    [$carte, $figlie, $esempi] = ["fc_{$fam}_cards", "fc_{$fam}_subcards", "fc_{$fam}_examples"];
+    [$tNuova, $tVecchia] = $verso === 'figlia' ? [$figlie, $carte] : [$carte, $figlie];
+    $idNuovo = sync_id_da_uuid($tNuova, $uid, $nuovo);
+    $idVecchio = sync_id_da_uuid($tVecchia, $uid, $da);
+    if ($idNuovo === null || $idVecchio === null) return;
+    $file = $fam === 'vocab' ? ['image'] : ['question_image', 'question_audio', 'answer_image', 'answer_audio'];
+    $pk = fn($t) => $t === $figlie ? 'id_child' : 'id';
+    $riga = sec_one("SELECT " . implode(', ', $file) . " FROM $tVecchia WHERE " . $pk($tVecchia) . " = ?", [$idVecchio]);
+    if ($riga && array_filter($riga)) {
+        sec_q("UPDATE $tNuova SET " . implode(', ', array_map(fn($c) => "$c = ?", $file)) . " WHERE " . $pk($tNuova) . " = ?",
+              array_merge(array_values($riga), [$idNuovo]));
+    }
+    if ($verso === 'figlia') sec_q("UPDATE $esempi SET parent_id = NULL, child_id = ? WHERE parent_id = ?", [$idNuovo, $idVecchio]);
+    else                     sec_q("UPDATE $esempi SET child_id = NULL, parent_id = ? WHERE child_id = ?", [$idNuovo, $idVecchio]);
+}
+
 /** Rifiuta i campi di sola lettura e quelli sconosciuti. Ritorna un esito di errore o null. */
 function sync_fc_controlla(string $tbl, array $patch, bool $creazione): ?array {
     if ($er = sync_controlla_chiavi($tbl, $patch, $creazione)) return $er;
@@ -167,6 +199,7 @@ function sync_fc_carte_applica(int $uid, string $uuid, string $op, array $patch)
         }
         return ['status' => 'applied'];
     }
+    $da = sync_fc_prendi_origine($patch);
     if ($er = sync_fc_controlla('fc_study_cards', $patch, $riga === null)) return $er;
 
     $r = $riga ?: ['category_id' => 0, 'question_desc' => null, 'answer_desc' => null, 'is_father' => 0, 'custom_order' => 0];
@@ -199,6 +232,7 @@ function sync_fc_carte_applica(int $uid, string $uuid, string $op, array $patch)
         sec_q("INSERT INTO fc_study_cards (category_id, question_desc, answer_desc, is_father, custom_order) VALUES (?,?,?,0,?)",
               [$r['category_id'], $r['question_desc'], $r['answer_desc'], $r['custom_order']]);
         unset($GLOBALS['SYNC_UUID_NUOVO']);
+        sync_fc_eredita('study', 'carta', $uid, $uuid, $da);
     } else {
         sec_q("UPDATE fc_study_cards SET category_id = ?, question_desc = ?, answer_desc = ?, custom_order = ? WHERE id = ?",
               [$r['category_id'], $r['question_desc'], $r['answer_desc'], $r['custom_order'], (int)$riga['id']]);
@@ -227,6 +261,7 @@ function sync_fc_figlie_applica(int $uid, string $uuid, string $op, array $patch
         }
         return ['status' => 'applied'];
     }
+    $da = sync_fc_prendi_origine($patch);
     if ($er = sync_fc_controlla('fc_study_subcards', $patch, $riga === null)) return $er;
 
     $r = $riga ?: ['parent_id' => 0, 'question_desc' => null, 'answer_desc' => null, 'custom_order' => 0];
@@ -251,6 +286,7 @@ function sync_fc_figlie_applica(int $uid, string $uuid, string $op, array $patch
         sec_q("INSERT INTO fc_study_subcards (parent_id, question_desc, answer_desc, custom_order) VALUES (?,?,?,?)",
               [$r['parent_id'], $r['question_desc'], $r['answer_desc'], $ordine ?? (int)($m['n'] ?? 1)]);
         unset($GLOBALS['SYNC_UUID_NUOVO']);
+        sync_fc_eredita('study', 'figlia', $uid, $uuid, $da);
         sync_fc_ricalcola_padre((int)$r['parent_id']);
     } else {
         sec_q("UPDATE fc_study_subcards SET question_desc = ?, answer_desc = ?, custom_order = ? WHERE id_child = ?",
