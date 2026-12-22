@@ -131,7 +131,7 @@ function fcr_voce(array $c, string $lato): string {
 
 
 // FETCH DI TUTTI I GAMEPLAYS (Padri e Figli) - Aggiornato su fc_study_plays
-$gameplays = sec_all("SELECT * FROM " . fc_t('plays') . " WHERE game_id = ? ORDER BY position ASC, id ASC", [$game_id]);
+$gameplays = sec_all("SELECT * FROM " . fc_t('plays') . " WHERE game_id = ? AND COALESCE(user_answer, '') <> 'Fuori' ORDER BY position ASC, id ASC", [$game_id]);
 $cards = [];
 $played_items = 0;
 $correct_count = 0;

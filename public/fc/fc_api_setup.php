@@ -88,19 +88,23 @@ $titoli = fc_is_vocab() ? [] : fcv_titoli_studio($uid);
 
 $perLivello = fcv_livelli_vuoti();
 $tenute = [];   // id => il livello da mostrare
+$mostra = [];   // id => la figlia da mostrare nell'anteprima (se la madre non si gioca)
+/* contano le parti con lo stato scelto, come in fc_game_start.php */
+$imp_sel = ($status === '0' || $status === '1') ? fc_insiemi_imparate($uid) : null;
 foreach ($schede as $s) {
     $id = (int)$s['id'];
     $chiavi = isset($titoli['p' . $id]) ? [] : ['p' . $id];
     foreach ($figliDi[$id] ?? [] as $f) $chiavi[] = 'c' . $f;
     $suoi = [];
     foreach ($chiavi as $k) {
+        if ($imp_sel !== null && isset($imp_sel[$k[0]][(int)substr($k, 1)]) !== ($status === '1')) continue;
         $x = $st[$k] ?? ['c' => 0, 'w' => 0, 'u' => ''];
-        $suoi[fcv_livello($x['c'], $x['w'], $x['u'])] = true;
+        $suoi[fcv_livello($x['c'], $x['w'], $x['u'])] ??= $k;
     }
     foreach ($suoi as $lv => $_) $perLivello[$lv]++;
     if (!$livelli) { $tenute[$id] = array_key_first($suoi) ?? 'nuova'; continue; }
-    foreach ($suoi as $lv => $_) {
-        if (isset($livelli[$lv])) { $tenute[$id] = $lv; break; }
+    foreach ($suoi as $lv => $k) {
+        if (isset($livelli[$lv])) { $tenute[$id] = $lv; if ($k[0] === 'c') $mostra[$id] = (int)substr($k, 1); break; }
     }
 }
 
@@ -146,6 +150,21 @@ if ($tenute) {
                         'front' => fcs_testo($r['question_desc']), 'back' => fcs_testo($r['answer_desc']),
                         'meaning' => '', 'example' => []];
         }
+    }
+    /* si gioca solo una figlia: l'anteprima mostra lei, non la madre */
+    if ($figlie = array_intersect_key($mostra, array_flip($scelte))) {
+        $ph = implode(',', array_fill(0, count($figlie), '?'));
+        $campi = fc_is_vocab() ? 'word AS f, translation AS b, meaning AS m' : "question_desc AS f, answer_desc AS b, '' AS m";
+        $testi = [];
+        foreach (sec_all("SELECT id_child, $campi FROM " . fc_t('subcards') . " WHERE id_child IN ($ph)", array_values($figlie)) as $r) $testi[(int)$r['id_child']] = $r;
+        foreach ($carte as &$c) {
+            $r = $testi[$figlie[$c['id']] ?? 0] ?? null;
+            if (!$r) continue;
+            $c['front'] = fc_is_vocab() ? (string)$r['f'] : fcs_testo($r['f']);
+            $c['back'] = fc_is_vocab() ? (string)$r['b'] : fcs_testo($r['b']);
+            $c['meaning'] = (string)($r['m'] ?? ''); $c['example'] = [];
+        }
+        unset($c);
     }
     /* nell'ordine estratto, non in quello del database */
     $pos = array_flip($scelte);

@@ -226,7 +226,7 @@ foreach ($dtq as $row) {
     $gameTimeTotal[$gid] = ($gameTimeTotal[$gid] ?? 0) + $secs;
 }
 $gameCardCount = []; // idpartita => numero di carte giocate
-$gccq = sec_all("SELECT gp.game_id, COUNT(*) AS n FROM fc_study_plays gp JOIN fc_games gm ON gp.game_id = gm.id WHERE gm.user_id = ? GROUP BY gp.game_id", [$current_user_id]);
+$gccq = sec_all("SELECT gp.game_id, COUNT(*) AS n FROM fc_study_plays gp JOIN fc_games gm ON gp.game_id = gm.id WHERE gm.user_id = ? AND COALESCE(gp.user_answer, '') <> 'Fuori' GROUP BY gp.game_id", [$current_user_id]);
 foreach ($gccq as $row) { $gameCardCount[(int)$row['game_id']] = (int)$row['n']; }
 
 // 3) Combiniamo tutto: tempo per categoria/giorno, tempo globale/giorno, e "punti di

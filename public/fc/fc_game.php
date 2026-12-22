@@ -21,6 +21,7 @@ $conn = sec_db();
 require_once __DIR__ . '/fc_examples_box.php';
 require_once __DIR__ . '/../../lib/fc/fc_vocab_gap.php';
 require_once __DIR__ . '/../../lib/fc/fc_vocab_gioco.php';
+require_once __DIR__ . '/../../lib/fc/fc_parti.php';
 require_once __DIR__ . '/../../lib/fc/fc_ai_saved.php';
 
 /**
@@ -376,7 +377,7 @@ if ($azione === 'concludi') {
 
         $empty_positions = [];
     foreach (sec_all("SELECT position FROM " . fc_t('plays') . " WHERE game_id = ? GROUP BY position
-                      HAVING SUM(CASE WHEN user_answer != '' THEN 1 ELSE 0 END) = 0", [$game_id]) as $row) {
+                      HAVING SUM(CASE WHEN user_answer NOT IN ('', 'Fuori') THEN 1 ELSE 0 END) = 0", [$game_id]) as $row) {
         $empty_positions[] = (int)$row['position'];
     }
     if (!empty($empty_positions)) {
@@ -552,7 +553,7 @@ if ($azione === 'grade') {
            calcolato qui non coinciderebbe con $furthest_page piu' sotto. */
         $row_fronte = sec_one(
             "SELECT MAX(position) AS p FROM " . fc_t('plays') . "
-              WHERE game_id = ? AND user_answer <> '' AND user_answer NOT IN ('Titolo', 'Visione')",
+              WHERE game_id = ? AND user_answer <> '' AND user_answer NOT IN ('Titolo', 'Visione', 'Fuori')",
             [$game_id]
         );
         $fronte = ($row_fronte && $row_fronte['p']) ? (int)$row_fronte['p'] : $position;
@@ -759,6 +760,10 @@ if (empty($gameplays)) {
             return $stato_partita === '0' ? $imparata : !$imparata;
         };
         if ($user_answer_iniziale === '' && $e_da_guardare(false, $img_id)) $user_answer_iniziale = 'Visione';
+        /* I LIVELLI SCELTI valgono per ogni parte: quelle di un altro livello
+           non si giocano e non si vedono (fc_parti.php) */
+        $parti_fuori = fc_parti_fuori($game_info, [$img_id]);
+        if (!$e_titolo && isset($parti_fuori['p' . $img_id])) $user_answer_iniziale = FC_FUORI;
 
         sec_q("INSERT IGNORE INTO " . fc_t('plays') . " (game_id, fc_image_id, correct_answer, user_answer, position)
                VALUES (?, ?, ?, ?, ?)", [$game_id, $img_id, $correct_ans, $user_answer_iniziale, $position]);
@@ -776,6 +781,7 @@ if (empty($gameplays)) {
                 }
 
                 if ($child_user_answer_iniziale === '' && $e_da_guardare(true, $c_id)) $child_user_answer_iniziale = 'Visione';
+                if (isset($parti_fuori['c' . $c_id])) $child_user_answer_iniziale = FC_FUORI;
 
                 sec_q("INSERT IGNORE INTO " . fc_t('plays') . " (game_id, fc_child_id, correct_answer, user_answer, position)
                        VALUES (?, ?, ?, ?, ?)", [$game_id, $c_id, $c_ans, $child_user_answer_iniziale, $position]);
@@ -797,6 +803,9 @@ if (empty($gameplays)) {
 
 
 
+
+/* le parti dei livelli non scelti hanno la loro riga ma non si mostrano */
+$gameplays = array_values(array_filter($gameplays, function ($g) { return $g['user_answer'] !== FC_FUORI; }));
 
 // 4. Preparazione Dati Visuali per la Pagina
 
@@ -954,7 +963,7 @@ if (true) { /* lingue e studio */
 // 5. Calcoli Progresso e Statistiche DOPPIA BARRA
 
 /* c2 = carte (parti) giocate: le righe 'Visione' sono parti solo da guardare e non contano */
-$played_data = sec_one("SELECT COUNT(DISTINCT position) AS c, SUM(COALESCE(user_answer, '') <> 'Visione') AS c2 FROM " . fc_t('plays') . " WHERE game_id = ?", [$game_id]);
+$played_data = sec_one("SELECT COUNT(DISTINCT position) AS c, SUM(COALESCE(user_answer, '') NOT IN ('Visione', 'Fuori')) AS c2 FROM " . fc_t('plays') . " WHERE game_id = ?", [$game_id]);
 
 $played_count = $played_data['c'];
 
@@ -1007,6 +1016,8 @@ if ($parent_id > 0) {
                                      WHERE ch.parent_id IN ($restanti)",
                                     [$parent_id, $parent_id, $game_id])['c'] ?? 0);
     $to_play_cards_count = $to_play_count + $figli_restanti;
+    $padri_restanti = array_map('intval', array_column(sec_all($restanti, [$parent_id, $parent_id, $game_id]), 'fc_image_id'));
+    $to_play_cards_count = max(0, $to_play_cards_count - fc_parti_quante_fuori($game_info, $padri_restanti));
 
 } else {
 
@@ -1063,6 +1074,8 @@ if ($parent_id > 0) {
         $to_play_cards_count = $seq_padri + (int)(sec_one("SELECT COUNT(*) AS c FROM " . fc_t('subcards') . " c
                                                         JOIN " . fc_t('cards') . " i ON i.id = c.parent_id AND i.is_father = 1
                                                        WHERE c.parent_id IN ($seq_rest) AND $parte_figlio", [$game_id, $game_id])['c'] ?? 0);
+        $padri_restanti = array_map('intval', array_column(sec_all($seq_rest, [$game_id, $game_id]), 'fc_image_id'));
+        $to_play_cards_count = max(0, $to_play_cards_count - fc_parti_quante_fuori($game_info, $padri_restanti, $status, (int)$user_id));
     }
 
 }
@@ -1112,7 +1125,7 @@ $first_unanswered_card_idx = null;
 $q_hist = sec_all("SELECT g.position, g.fc_image_id, g.fc_child_id, g.user_answer
                    FROM " . fc_t('plays') . " g
                    LEFT JOIN " . fc_t('subcards') . " ch ON ch.id_child = g.fc_child_id
-                   WHERE g.game_id = ?
+                   WHERE g.game_id = ? AND COALESCE(g.user_answer, '') <> 'Fuori'
                    ORDER BY g.position ASC, (g.fc_child_id IS NOT NULL) ASC, ch.custom_order ASC, g.id ASC", [$game_id]);
 
 
@@ -1325,6 +1338,17 @@ foreach (sec_all("SELECT s.position, COUNT(ch.id_child) AS f
                    GROUP BY s.position", [$game_id]) as $r) {
     $pp = (int)$r['position'];
     if (isset($f2_cp[$pp])) $f2_cp[$pp] = 1 + (int)$r['f'];
+}
+/* meno le parti che non si giocheranno (livelli scelti, fc_parti.php) */
+if ($fc_fuori_dopo = fc_parti_fuori($game_info, $padri_restanti ?? [])) {
+    $f2_figlie = fc_parti_figlie($padri_restanti);
+    foreach (sec_all("SELECT position, fc_image_id FROM " . fc_t('sequence') . " WHERE game_id = ?", [$game_id]) as $r) {
+        $pp = (int)$r['position']; $id = (int)$r['fc_image_id'];
+        if (!isset($f2_cp[$pp])) continue;
+        $meno = isset($fc_fuori_dopo['p' . $id]) ? 1 : 0;
+        foreach ($f2_figlie[$id] ?? [] as $f) if (isset($fc_fuori_dopo['c' . $f])) $meno++;
+        $f2_cp[$pp] = max(1, $f2_cp[$pp] - $meno);
+    }
 }
 $f2_conta = [];
 foreach ($q_hist as $h) {

@@ -206,8 +206,10 @@ function sync_fc_partite_applica(int $uid, string $uuid, string $op, array $patc
         $r['type'] = $patch['type'];
     }
     if (array_key_exists('card_status', $patch)) {
-        if (!in_array($patch['card_status'], ['all', '1', '0'], true)) return sync_rifiuto('validation', 'card_status', 'card_status must be all, 1 or 0');
-        $r['card_status'] = $patch['card_status'];
+        // 'fav' = le preferite, 'boss' = gli errori del giro del boss: partite che nascono solo nell'app
+        if (!in_array($patch['card_status'], ['all', '1', '0', 'fav', 'boss'], true)) return sync_rifiuto('validation', 'card_status', 'card_status must be all, 1, 0, fav or boss');
+        // la colonna era di 3 lettere: finche' non si allarga (stessa migrazione di part_levels) 'boss' non ci sta
+        $r['card_status'] = $patch['card_status'] === 'boss' && !sync_colonna_c_e('fc_games', 'part_levels') ? null : $patch['card_status'];
     }
     if (array_key_exists('game_order', $patch)) {
         if (!in_array($patch['game_order'], ['in_order', 'random'], true)) return sync_rifiuto('validation', 'game_order', 'game_order must be in_order or random');
@@ -233,11 +235,19 @@ function sync_fc_partite_applica(int $uid, string $uuid, string $op, array $patc
         }
     }
 
+    // i livelli scelti: la partita gioca solo le parti a quei livelli (fc_parti.php)
+    $livelli = null;
+    if (($patch['part_levels'] ?? null) !== null) {
+        if (!is_string($patch['part_levels']) || !preg_match('/^[a-z_]+(,[a-z_]+)*$/', $patch['part_levels']) || strlen($patch['part_levels']) > 160) return sync_rifiuto('validation', 'part_levels', 'part_levels must be a list of levels');
+        $livelli = $patch['part_levels'];
+    }
+
     if ($riga === null) {
         if ($er = sync_fc2_inserisci('fc_games', $uuid,
             "INSERT INTO fc_games (game_date, score, type, kind, course_id, card_status, game_order, user_id, parent_id, total_father_words, total_words_with_children, max_card_id)
              VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             [$r['game_date'], $r['score'], $r['type'], $kind, $corso, $r['card_status'], $r['game_order'], $uid, $r['parent_id'], $r['total_father_words'], $r['total_words_with_children'], $r['max_card_id']])) return $er;
+        if ($livelli !== null && sync_colonna_c_e('fc_games', 'part_levels')) sec_q("UPDATE fc_games SET part_levels = ? WHERE user_id = ? AND uuid = ?", [$livelli, $uid, $uuid]);
     } else {
         sec_q("UPDATE fc_games SET game_date = ?, score = ?, game_order = ?, total_father_words = ?, total_words_with_children = ?, max_card_id = ? WHERE id = ? AND user_id = ?",
               [$r['game_date'], $r['score'], $r['game_order'], $r['total_father_words'], $r['total_words_with_children'], $r['max_card_id'], (int)$riga['id'], $uid]);
@@ -290,8 +300,8 @@ function sync_fc_risposte_applica(int $uid, string $uuid, string $op, array $pat
         $r['correct_answer'] = $v;
     }
     if (array_key_exists('user_answer', $patch)) {
-        // '' = domanda non ancora risposta; Titolo / Visione = carte da guardare soltanto
-        if (!in_array($patch['user_answer'], ['', 'Correct', 'Wrong', 'Titolo', 'Visione'], true)) return sync_rifiuto('validation', 'user_answer', 'user_answer is not valid');
+        // '' = domanda non ancora risposta; Titolo / Visione = carte da guardare soltanto, Fuori = parte di un livello non scelto
+        if (!in_array($patch['user_answer'], ['', 'Correct', 'Wrong', 'Titolo', 'Visione', 'Fuori'], true)) return sync_rifiuto('validation', 'user_answer', 'user_answer is not valid');
         $r['user_answer'] = $patch['user_answer'];
     }
     if (array_key_exists('play_date', $patch)) {

@@ -31,7 +31,7 @@ function sync_lg_risposte_applica(int $uid, string $uuid, string $op, array $pat
     }
     if (array_key_exists('user_answer', $patch)) {
         // '' = domanda non ancora risposta
-        if (!in_array($patch['user_answer'], ['', 'Correct', 'Wrong'], true)) return sync_rifiuto('validation', 'user_answer', 'user_answer is not valid');
+        if (!in_array($patch['user_answer'], ['', 'Correct', 'Wrong', 'Titolo', 'Visione', 'Fuori'], true)) return sync_rifiuto('validation', 'user_answer', 'user_answer is not valid');
         $r['user_answer'] = $patch['user_answer'];
     }
     if (array_key_exists('play_date', $patch)) {

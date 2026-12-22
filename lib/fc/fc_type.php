@@ -97,9 +97,9 @@ function fc_t(string $nome): string {
    impara, quindi non conta mai come "da imparare".
    ---------------------------------------------------------------------------- */
 
-/** Le due uniche non-risposte che chiudono una posizione senza dare un voto. */
+/** Le non-risposte: chiudono una riga senza dare un voto ('Fuori' = parte di un livello non scelto, fc_parti.php). */
 function fc_senza_voto(?string $risposta): bool {
-    return $risposta === 'Titolo' || $risposta === 'Visione';
+    return $risposta === 'Titolo' || $risposta === 'Visione' || $risposta === 'Fuori';
 }
 
 /**

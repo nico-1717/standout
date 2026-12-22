@@ -129,12 +129,14 @@ $figli = (int)(sec_one("SELECT COUNT(*) AS n FROM " . fc_t('subcards') . " ch
 /* SOLO LE DIFFICILI (?solo=difficili, dal badge "da ripassare" dell'elenco
    dei mazzi e dal tasto nel mazzo) e LIVELLI SCELTI (?livelli=a,b,c, dalla
    pagina di scelta della partita): restano le carte che sono, o hanno una
-   sottocarta che e', a un livello ammesso. "Solo le difficili" ammette da
+   sottocarta che e', a un livello ammesso; di quelle carte si giocano SOLO le
+   parti a quei livelli (fc_parti.php). "Solo le difficili" ammette da
    imparare, difficile e difficilissima (fcv_da_ripassare); i livelli scelti
    ammettono esattamente quelli. Se si danno entrambi vale l'intersezione.
    Con "solo difficili" lo stato delle carte e' sempre "tutte": una carta
    difficile segnata come imparata va ripassata lo stesso. */
 require_once __DIR__ . '/../../lib/fc/fc_vocab_gioco.php';
+require_once __DIR__ . '/../../lib/fc/fc_parti.php';
 $solo_difficili = (($_GET['solo'] ?? '') === 'difficili');
 $livelli_scelti = [];
 foreach (explode(',', (string)($_GET['livelli'] ?? '')) as $lv) {
@@ -142,7 +144,9 @@ foreach (explode(',', (string)($_GET['livelli'] ?? '')) as $lv) {
     if (in_array($lv, FCV_LIVELLI, true)) $livelli_scelti[$lv] = true;
 }
 
+$livelli_partita = [];
 if ($solo_difficili || $livelli_scelti) {
+    if ($solo_difficili) $status = 'all';
     $idsP = array_map(function ($s) { return (int)$s['id']; }, $schede);
     $figliDi = [];
     if ($idsP) {
@@ -158,15 +162,25 @@ if ($solo_difficili || $livelli_scelti) {
         if ($livelli_scelti && !isset($livelli_scelti[$liv])) return false;
         return true;
     };
-    $schede = array_values(array_filter($schede, function ($s) use ($st, $figliDi, $titoli, $ammesso) {
+    foreach (FCV_LIVELLI as $lv) if ($ammesso($lv)) $livelli_partita[$lv] = true;
+    /* la stessa parte deve avere il livello scelto E lo stato scelto: una madre
+       difficile ma gia' imparata non fa uscire la carta in «da imparare» */
+    $imp_sel = ($status === '0' || $status === '1') ? fc_insiemi_imparate($current_user_id) : null;
+    $giocabile = function (string $k) use ($imp_sel, $status): bool {
+        return $imp_sel === null || isset($imp_sel[$k[0]][(int)substr($k, 1)]) === ($status === '1');
+    };
+    $n_parti = 0;
+    $schede = array_values(array_filter($schede, function ($s) use ($st, $figliDi, $titoli, $ammesso, $giocabile, &$n_parti) {
         /* un titolo non ha livello: conta solo per le sue sottocarte */
         $chiavi = isset($titoli['p' . (int)$s['id']]) ? [] : ['p' . (int)$s['id']];
         foreach ($figliDi[(int)$s['id']] ?? [] as $f) $chiavi[] = 'c' . $f;
+        $n = 0;
         foreach ($chiavi as $k) {
             $x = $st[$k] ?? ['c' => 0, 'w' => 0, 'u' => ''];
-            if ($ammesso(fcv_livello($x['c'], $x['w'], $x['u']))) return true;
+            if ($giocabile($k) && $ammesso(fcv_livello($x['c'], $x['w'], $x['u']))) $n++;
         }
-        return false;
+        $n_parti += $n;
+        return $n > 0;
     }));
     if (empty($schede)) {
         if ($solo_difficili) header('Location: ' . fc_url('fc_decks.php', ['nessuna_difficile' => 1]));
@@ -174,9 +188,8 @@ if ($solo_difficili || $livelli_scelti) {
         exit();
     }
     if ($solo_difficili) $order = 'random';
-    /* i figli si ricontano sulle sole carte rimaste */
-    $figli = 0;
-    foreach ($schede as $s) $figli += count($figliDi[(int)$s['id']] ?? []);
+    /* il totale delle carte = le parti che si giocano davvero */
+    $figli = $n_parti - count($schede);
 }
 
 $tot_padri = count($schede);
@@ -188,6 +201,7 @@ sec_q("INSERT INTO fc_games (game_date, score, type, kind, course_id, card_statu
        VALUES (NOW(), 0, ?, ?, ?, ?, ?, ?, ?, ?)",
       [$game_type, fc_tipo(), fc_is_vocab() ? fc_corso_id() : null, $status, $order, $current_user_id, $tot_padri, $tot_padri + $figli]);
 $new_game_id = sec_insert_id();
+fc_parti_scrivi((int)$new_game_id, $livelli_partita);
 
 /* Riferimento per «carte aggiunte durante la partita» (fc_nuove_carte.php). */
 require_once __DIR__ . '/../../lib/fc/fc_nuove_carte.php';

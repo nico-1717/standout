@@ -33,6 +33,12 @@ const SYNC_PULL_BYTE = 1000000;   // peso massimo (in byte di JSON) di una pagin
    PULL: dalla riga del database alla riga sul filo
    --------------------------------------------------------------------- */
 
+/** La colonna esiste gia'? (solo per i campi 'se_colonna' del manifest) */
+function sync_colonna_c_e(string $tbl, string $col): bool {
+    static $c = [];
+    return $c["$tbl.$col"] ??= (bool)sec_one("SHOW COLUMNS FROM `$tbl` LIKE '$col'");
+}
+
 /**
  * La SELECT di lettura di una tabella, costruita dal manifest: i campi sul filo, e per ogni chiave esterna
  * l'uuid della riga puntata (mai il suo id numerico). Una sola fonte: aggiungere una tabella = il manifest.
@@ -40,6 +46,8 @@ const SYNC_PULL_BYTE = 1000000;   // peso massimo (in byte di JSON) di una pagin
 function sync_select_righe(string $tbl): string {
     $sel = ['t.`' . sync_pk($tbl) . '` AS _id', 't.uuid']; $join = []; $i = 0;
     foreach (SYNC_MANIFESTO[$tbl]['campi'] as $nome => $def) {
+        // una colonna di una migrazione non ancora eseguita: il campo non viaggia (il telefono tiene il suo)
+        if (!empty($def['se_colonna']) && !sync_colonna_c_e($tbl, $def['col'] ?? $nome)) continue;
         if (isset($def['sql'])) { $sel[] = $def['sql'] . " AS `$nome`"; continue; }
         $col = $def['col'] ?? $nome;
         if ($def['tipo'] === 'fk') {

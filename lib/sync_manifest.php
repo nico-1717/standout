@@ -15,6 +15,7 @@
      'solo_lettura' => true   il telefono lo riceve ma non lo scrive (lo decide il server)
      'solo_creazione' => true si scrive solo quando la riga nasce
      'sql'   espressione calcolata: finisce nella SELECT cosi' com'e', alias «t» = la tabella (si legge soltanto; scriverla spetta all'applier della tabella, che la traduce: es. max_card_uuid, target_uuid)
+     'se_colonna' => true     la colonna arriva con una migrazione: finche' manca il campo si accetta e si ignora
      'sistema' => true  (su un fk) la riga puntata puo' essere di sistema (user_id 0): vale per tutti
    Di una tabella:
      'sistema' => true          le righe con user_id 0 sono di tutti: arrivano a ogni utente, ma sola lettura
@@ -911,6 +912,7 @@ const SYNC_MANIFESTO = [
             'score'                     => ['tipo' => 'n'],
             'type'                      => ['tipo' => 's', 'solo_creazione' => true],
             'card_status'               => ['tipo' => 's', 'solo_creazione' => true],
+            'part_levels'               => ['tipo' => 's', 'solo_creazione' => true, 'se_colonna' => true],
             'parent_uuid'               => ['tipo' => 'fk', 'col' => 'parent_id', 'tabella' => 'fc_games', 'solo_creazione' => true],
             'total_father_words'        => ['tipo' => 'i'],
             'game_order'                => ['tipo' => 's'],
@@ -931,7 +933,7 @@ const SYNC_MANIFESTO = [
             'updated_at'       => ['tipo' => 's', 'solo_lettura' => true],
         ],
     ],
-    // Le risposte: una per carta (o carta figlia) e posizione della partita. user_answer: Correct | Wrong | Titolo | NULL.
+    // Le risposte: una per carta (o carta figlia) e posizione della partita. user_answer: Correct | Wrong | Titolo | Visione | Fuori | ''.
     'fc_study_plays' => [
         'ordine'           => 222,
         'proprietario'     => 'user_id',

@@ -353,8 +353,10 @@ function fcv_conosciute(int $uid, string $tipo): array {
  * Le statistiche delle carte date: [chiave => ['c' => giuste, 'w' => sbagliate,
  * 'u' => ultime sei risposte]], con chiave "p<id>" per una carta e "c<id>"
  * per una sottocarta. Una query per tipo, non una per carta.
+ * $fino = solo le risposte date fino a quel momento; $tranne = non quelle di
+ * questa partita (i livelli di quando la partita e' cominciata, fc_parti.php).
  */
-function fcv_stats_carte(array $padri, array $figli): array {
+function fcv_stats_carte(array $padri, array $figli, string $fino = '', int $tranne = 0): array {
     $out = [];
     $giri = [['p', 'fc_image_id', array_values(array_unique(array_map('intval', $padri)))],
              ['c', 'fc_child_id', array_values(array_unique(array_map('intval', $figli)))]];
@@ -364,10 +366,12 @@ function fcv_stats_carte(array $padri, array $figli): array {
         $ph = implode(',', array_fill(0, count($ids), '?'));
         /* il ripasso (una partita figlia di un'altra) conta in minuscolo, e pesa meno quanto piu' e' lontano */
         [$profJ, $profE] = fcv_sql_prof('g');
+        $quando = ''; $par = $ids;
+        if ($fino !== '') { $quando = ' AND COALESCE(p.play_date, g.game_date) <= ? AND p.game_id <> ?'; $par[] = $fino; $par[] = $tranne; }
         foreach (sec_all("SELECT p.$col AS id, p.user_answer, $profE AS ripasso
                             FROM " . fc_t('plays') . " p LEFT JOIN fc_games g ON g.id = p.game_id$profJ
-                          WHERE p.$col IN ($ph) AND p.user_answer IN ('Correct', 'Wrong')
-                          ORDER BY p.play_date ASC, p.id ASC", $ids) as $r) {
+                          WHERE p.$col IN ($ph) AND p.user_answer IN ('Correct', 'Wrong')$quando
+                          ORDER BY p.play_date ASC, p.id ASC", $par) as $r) {
             $k = $pre . (int)$r['id'];
             $giusta = $r['user_answer'] === 'Correct';
             $out[$k][$giusta ? 'c' : 'w']++;
