@@ -1880,7 +1880,12 @@ body.is-compact .fc-card.fc-child[data-reorderable="0"] .ct-down{ display:none; 
    a posto una per una. Gli attrezzi restano, in alto a destra, perche' da li'
    la si richiude. */
 body.is-compact .fc-card.is-open > .swipe-content{ position:relative; }
-body.is-compact .fc-card.is-open .fc-compact-tools{ position:absolute; top:10px; right:12px; }
+body.is-compact .fc-card.is-open .fc-compact-tools{ position:absolute; top:15px; right:12px; }
+/* Lo spazio delle frecce nella riga in alto: senza, coprivano il livello
+   ("Tricky", "New"), che sta proprio li' a destra. Dove le frecce non ci sono
+   (ordine diverso da "Posizione") il livello resta sul bordo. */
+body.is-compact .fc-group:not([data-reorderable="0"]) > .fc-card.fc-parent.is-open > .swipe-content > .card-head,
+body.is-compact .fc-card.fc-child.is-open:not([data-reorderable="0"]) > .swipe-content > .card-head{ padding-right:58px; }
 
 
 /* ================================================================
