@@ -126,19 +126,7 @@ if ($tenute) {
         }
         foreach ($righe as $r) {
             $id = (int)$r['id'];
-            $ex = $esempi[$id] ?? null;
-            $pezzi = [];
-            if ($ex && trim((string)$ex['example_text']) !== '') {
-                /* la frase a pezzi: «h» = la parte che la partita nasconde */
-                $testo = (string)$ex['example_text'];
-                $da = 0;
-                foreach (fcv_lacune($testo, (string)$r['word'], $ex['gap_text']) as $l) {
-                    if ($l['da'] > $da) $pezzi[] = ['t' => mb_substr($testo, $da, $l['da'] - $da), 'h' => false];
-                    $pezzi[] = ['t' => mb_substr($testo, $l['da'], $l['a'] - $l['da']), 'h' => true];
-                    $da = $l['a'];
-                }
-                if ($da < mb_strlen($testo)) $pezzi[] = ['t' => mb_substr($testo, $da), 'h' => false];
-            }
+            $pezzi = fcs_esempio($esempi[$id] ?? null, (string)$r['word']);
             $carte[] = ['id' => $id, 'level' => $tenute[$id], 'deck' => $nomi[(int)$r['category_id']] ?? '',
                         'front' => (string)$r['word'], 'back' => (string)$r['translation'],
                         'meaning' => (string)($r['meaning'] ?? ''), 'example' => $pezzi];
@@ -162,13 +150,31 @@ if ($tenute) {
             if (!$r) continue;
             $c['front'] = fc_is_vocab() ? (string)$r['f'] : fcs_testo($r['f']);
             $c['back'] = fc_is_vocab() ? (string)$r['b'] : fcs_testo($r['b']);
-            $c['meaning'] = (string)($r['m'] ?? ''); $c['example'] = [];
+            $c['meaning'] = (string)($r['m'] ?? '');
+            $c['example'] = !fc_is_vocab() ? [] : fcs_esempio(
+                sec_one("SELECT example_text, gap_text FROM fc_vocab_examples WHERE child_id = ? AND example_text <> '' ORDER BY id LIMIT 1", [$figlie[$c['id']]]) ?: null,
+                (string)$r['f']);
         }
         unset($c);
     }
     /* nell'ordine estratto, non in quello del database */
     $pos = array_flip($scelte);
     usort($carte, function ($a, $b) use ($pos) { return $pos[$a['id']] <=> $pos[$b['id']]; });
+}
+
+/** La frase d'esempio a pezzi: «h» = la parte che la partita nasconde. */
+function fcs_esempio(?array $ex, string $parola): array {
+    $testo = (string)($ex['example_text'] ?? '');
+    if (trim($testo) === '') return [];
+    $pezzi = [];
+    $da = 0;
+    foreach (fcv_lacune($testo, $parola, $ex['gap_text'] ?? null) as $l) {
+        if ($l['da'] > $da) $pezzi[] = ['t' => mb_substr($testo, $da, $l['da'] - $da), 'h' => false];
+        $pezzi[] = ['t' => mb_substr($testo, $l['da'], $l['a'] - $l['da']), 'h' => true];
+        $da = $l['a'];
+    }
+    if ($da < mb_strlen($testo)) $pezzi[] = ['t' => mb_substr($testo, $da), 'h' => false];
+    return $pezzi;
 }
 
 /** Il testo semplice di un campo (documento a blocchi di fc_parser.js, o testo), per l'anteprima. */

@@ -307,15 +307,19 @@ $IC_FLAME = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
         lvEl.innerHTML = '<i></i>' + esc(T('fcv.liv_' + c.level));
         var d = dir(), wordSide = VOCAB && (d === 'w2t' || (d === 'mix' && shown % 2 === 1));
         var front = VOCAB ? (wordSide ? c.front : (c.back || c.front)) : c.front;
+        var blank = function (t) { return '_'.repeat(Math.max(3, Math.min(10, t.length))); };
+        /* no translation: the card asks to complete its example, in either direction */
+        var completion = VOCAB && !String(c.back || '').trim() && c.example.length > 0;
+        if (completion) front = c.example.map(function (p) { return p.h ? blank(p.t) : p.t; }).join('');
         var html = '<span class="gs-card-front">' + esc(front) + '</span>';
         if (VOCAB) {
             var open = $('fcvIndiziAperti') && $('fcvIndiziAperti').checked;
             var ex = c.example.map(function (p) {
                 if (!p.h) return esc(p.t);
-                return wordSide ? '<b>' + esc(p.t) + '</b>' : '<span class="gs-gap">' + '_'.repeat(Math.max(3, Math.min(10, p.t.length))) + '</span>';
+                return wordSide ? '<b>' + esc(p.t) + '</b>' : '<span class="gs-gap">' + blank(p.t) + '</span>';
             }).join('');
             if (c.meaning) html += open ? '<span class="gs-card-meaning">' + esc(c.meaning) + '</span>' : '<span class="gs-card-hidden"></span>';
-            if (ex) html += open ? '<span class="gs-card-ex">“' + ex + '”</span>' : '<span class="gs-card-hidden gs-short"></span>';
+            if (ex && !completion) html += open ? '<span class="gs-card-ex">“' + ex + '”</span>' : '<span class="gs-card-hidden gs-short"></span>';
         } else if (!c.front && c.back) {
             html = '<span class="gs-card-front">' + esc(c.back) + '</span>';
         }

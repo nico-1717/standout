@@ -56,6 +56,7 @@ if ((int)$game['user_id'] !== $current_user_id) { die(sec_h(t('fc.res_non_propri
    girate come erano in gioco (il verso e' nel tipo della partita), cosi' il
    riepilogo mostra davanti quello che si e' visto davanti. */
 require_once __DIR__ . '/../../lib/fc/fc_type.php';
+require_once __DIR__ . '/../../lib/fc/fc_vocab_gap.php';
 fc_avvia_da_gioco($game);
 $fc_vocab = fc_is_vocab();
 $fc_verso = $fc_vocab ? fc_verso_da_tipo((string)$game['type']) : 'w2t';
@@ -115,6 +116,10 @@ function fcr_voce(array $c, string $lato): string {
     $testo = trim((string)($c[$lato === 'q' ? 'question_desc' : 'answer_desc'] ?? ''));
     if ($testo === '') return '';
     $chi = (($c['fc_lato_parola'] ?? 'q') === $lato) ? 'learn' : 'known';
+    if ($lato === 'q' && !empty($c['fcv_completa'])) {
+        $chi = 'learn';
+        $testo = preg_replace('/_+/u', trim((string)$c['answer_desc']), $c['fcv_completa'][0]) ?? $testo;
+    }
     return '<button type="button" class="fcr-voce" data-speak="' . $chi . '" data-text="' . sec_h($testo) . '"'
          . ' aria-label="' . sec_h(t('fcv.ascolta')) . '" title="' . sec_h(t('fcv.ascolta')) . '">'
          . '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6"/></svg></button>';
@@ -179,6 +184,14 @@ foreach ($gameplays as $gp) {
         $card = fc_gira_carta($card, fc_verso_posizione($fc_verso, (int)$game_id, (int)$gp['position']));
 
         $card['user_answer'] = $gp['user_answer'] ?? '';
+        /* Senza traduzione la domanda era la frase da completare (fc_game.php):
+           nel resoconto si rilegge quella. La voce dice la frase intera. */
+        if (fc_is_vocab() && $card['user_answer'] !== 'Titolo'
+            && (trim((string)$card['question_desc']) === '' || trim((string)$card['answer_desc']) === '')) {
+            $es = sec_one("SELECT example_text, gap_text FROM " . fc_t('examples') . " WHERE " . ($card['is_child'] ? 'child_id' : 'parent_id')
+                          . " = ? AND example_text IS NOT NULL AND example_text <> '' ORDER BY id LIMIT 1", [(int)($card['is_child'] ? $card['id_child'] : $card['id'])]);
+            if ($es) $card = fcv_completamento($card, [$es['example_text'], $es['gap_text']]);
+        }
 
 
 

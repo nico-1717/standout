@@ -640,8 +640,8 @@
                 + '<span class="fcg-boss-punti">' + lista.map(function (_, j) { return '<i class="' + (j < i ? 'is-fatto' : j === i ? 'is-ora' : '') + '"></i>'; }).join('') + '</span></div>'
                 + '<div class="fcg-boss-carta">'
                 +   '<span class="fcg-boss-dom">' + esc(tr('fcv.boss_domanda', null, 'How do you say it?')) + '</span>'
-                +   '<div class="fcg-boss-trad">' + esc(w.traduzione) + '</div>'
-                +   (w.esempio ? '<div class="fcg-boss-es" lang="">' + w.esempio + '</div>' : '')
+                +   (w.traduzione || !w.esempio ? '<div class="fcg-boss-trad">' + esc(w.traduzione) + '</div>' : '')
+                +   (w.esempio ? '<div class="fcg-boss-es' + (w.traduzione ? '' : ' is-domanda') + '" lang="">' + w.esempio + '</div>' : '')
                 +   '<div class="fcg-boss-parola" aria-live="polite"></div>'
                 + '</div>'
                 + '<div class="fcg-azioni"><button type="button" class="fcg-btn fcg-btn-primo" data-az="mostra">' + esc(tr('fcv.boss_mostra', null, 'Show')) + '</button></div>';

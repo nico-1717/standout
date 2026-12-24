@@ -1350,6 +1350,11 @@ button{ font-family:revert; }
 .fcv-game-line .raw-text{ flex:1; min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .fcv-game-text.is-word{ font-size:28px; font-weight:750; letter-spacing:-.02em; line-height:1.15; }
 .answer-box .fcv-game-text.is-word{ font-size:26px; font-weight:750; }
+/* parola senza traduzione: la domanda e' la frase da completare */
+.fcv-game-text.fcv-completa{ font-size:22px; font-weight:700; letter-spacing:-.01em; line-height:1.45; }
+.card-box.risposta-mostrata .fcv-speak-prima, .card-box.graded .fcv-speak-prima{ display:none; }
+.fcv-speak.fcv-esempio-voce{ width:46px; height:46px; margin-left:0; border-radius:14px; background:var(--blue-soft, rgba(0,122,255,.1)); color:var(--blue, #007AFF); }
+.fcv-speak.fcv-esempio-voce svg{ width:21px; height:21px; }
 .fcv-speak{
     flex:0 0 auto; width:46px; height:46px; border:0; border-radius:14px; cursor:pointer;
     display:flex; align-items:center; justify-content:center;

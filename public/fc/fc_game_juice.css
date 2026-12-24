@@ -281,6 +281,8 @@ html.fcg-finale .fill-pages{
 .fcg-boss-carta.is-vista .fcv-gap-vuoto{ display:none; }
 .fcg-boss-carta.is-vista .fcv-gap-parola{ display:inline-block; animation:fcvRiempi .6s cubic-bezier(.34,1.56,.64,1) .1s both; }
 .fcg-boss-es .fcv-gap-parola{ color:var(--text); }
+/* senza traduzione la domanda e' la frase da completare */
+.fcg-boss-es.is-domanda{ font-size:21px; font-weight:700; line-height:1.48; color:var(--text); }
 .fcg-boss-fine{ text-align:center; padding:10px 0 0; }
 .fcg-boss-medaglia{
     display:inline-flex; width:84px; height:84px; border-radius:50%; align-items:center; justify-content:center;

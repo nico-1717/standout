@@ -151,6 +151,23 @@ function fc_gioco_testo(array $c, string $lato, string $classe = 'fc-text raw-te
         return;
     }
     $parola = ($c['fc_lato_parola'] ?? 'q') === $lato;
+    /* COMPLETAMENTO: senza traduzione la domanda e' l'esempio con la parola
+       nascosta (fcv_completamento). Lo spazio si riempie con la risposta, come
+       negli indizi. Prima della risposta la voce fa una pausa sul vuoto; dopo,
+       il suo tasto lascia il posto a quello che dice la frase intera. */
+    if ($lato === 'q' && !empty($c['fcv_completa'])) {
+        [$testo, $gap] = $c['fcv_completa'];
+        $risposta = trim((string)$c['answer_desc']);
+        $pausa = fcv_lacuna_testo($testo, $risposta, $gap, '…');
+        $intera = preg_replace('/_+/u', $risposta, $testo) ?? $testo;
+        $icona = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6"/></svg>';
+        $nome = ' aria-label="' . sec_h(t('fcv.ascolta')) . '" title="' . sec_h(t('fcv.ascolta')) . '">';
+        echo '<div class="fcv-game-line"><div class="' . $classe . ' fcv-game-text fcv-completa" lang="' . sec_h(fc_corso()['learn_lang']) . '"'
+           . ' data-raw="' . sec_h($pausa) . '" data-lato="learn">' . fcv_lacuna_html($testo, $risposta, $gap) . '</div>'
+           . '<button type="button" class="fcv-speak fcv-speak-prima" data-speak="learn" data-text="' . sec_h($pausa) . '"' . $nome . $icona . '</button>'
+           . '<button type="button" class="fcv-speak fcv-esempio-voce" data-speak="learn" data-text="' . sec_h($intera) . '"' . $nome . $icona . '</button></div>';
+        return;
+    }
     $chi = $parola ? 'learn' : 'known';
     $lingua = $parola ? fc_corso()['learn_lang'] : fc_corso()['known_lang'];
     if ($raw !== '') {
@@ -191,6 +208,7 @@ function fc_gioco_indizi(array $c): void {
     $parola = trim((string)($c[$lato === 'q' ? 'question_desc' : 'answer_desc'] ?? ''));
     $significato = trim((string)($c['meaning'] ?? ''));
     $esempi = array_values(array_filter((array)($c['fcv_esempi'] ?? []), function ($e) { return trim((string)$e[0]) !== ''; }));
+    if (!empty($c['fcv_completa'])) array_shift($esempi); /* il primo e' gia' la domanda */
     if ($significato === '' && !$esempi) return;
     $lingua = sec_h(fc_corso()['learn_lang']);
     $apri = ' data-on-click="this.classList.add(\'is-open\')" data-on-keydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.classList.add(\'is-open\')}" role="button" tabindex="0"';
@@ -223,7 +241,7 @@ function fc_gioco_indizi(array $c): void {
 /** L'etichetta di un lato: "Domanda"/"Risposta", o la lingua con la sua bandiera. */
 function fc_gioco_etichetta(array $c, string $lato): string {
     if (!fc_is_vocab()) return sec_h(t($lato === 'q' ? 'fc.ifc_domanda' : 'fc.ifc_risposta'));
-    $parola = ($c['fc_lato_parola'] ?? 'q') === $lato;
+    $parola = ($c['fc_lato_parola'] ?? 'q') === $lato || !empty($c['fcv_completa']);
     $codice = $parola ? fc_corso()['learn_lang'] : fc_corso()['known_lang'];
     return '<img class="fcv-flag" src="' . sec_h(fc_lingua_bandiera($codice)) . '" alt=""> ' . sec_h(fc_lingua_nome($codice, false));
 }
@@ -898,6 +916,7 @@ foreach ($gameplays as $gp) {
                              [(int)$card['gameplay_idimmagine']]) as $ex) {
                 $card['fcv_esempi'][] = [trim((string)$ex['example_text']), (string)($ex['gap_text'] ?? '')];
             }
+            if (!$card['is_titolo']) $card = fcv_completamento($card, $card['fcv_esempi'][0] ?? null);
         }
 
         
@@ -6618,7 +6637,7 @@ function navigateTo (url, opts) {
                    avvenuto, quindi si vedeva la carta con l'etichetta QUESTION
                    ma senza domanda. Si fa qui, sulla sola anteprima. */
                 try {
-                    anteprima.querySelectorAll('.raw-text').forEach(function (el) {
+                    anteprima.querySelectorAll('.raw-text:not(.fcv-completa)').forEach(function (el) {
                         var grezzo = el.getAttribute('data-raw');
                         if (grezzo !== null && typeof parseTextForPreview === 'function') {
                             el.innerHTML = parseTextForPreview(grezzo);

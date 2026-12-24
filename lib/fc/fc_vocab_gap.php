@@ -297,4 +297,36 @@ function fcv_lacuna_html(string $testo, string $parola, ?string $scelta): string
     return $out . sec_h(mb_substr($testo, $da));
 }
 
+/** La frase in testo semplice con $vuoto al posto delle parti nascoste (gapText nell'app). */
+function fcv_lacuna_testo(string $testo, string $parola, ?string $scelta, string $vuoto = '_____'): string {
+    $out = '';
+    $da = 0;
+    foreach (fcv_lacune($testo, $parola, $scelta) as $l) {
+        $out .= mb_substr($testo, $da, $l['da'] - $da) . $vuoto;
+        $da = $l['a'];
+    }
+    return $out . mb_substr($testo, $da);
+}
+
+/**
+ * COMPLETAMENTO (24/12/2026): una parola senza traduzione ma con un esempio.
+ * Non c'e' niente da tradurre, quindi la domanda e' il primo esempio con la
+ * parola nascosta e la risposta e' la parola, in qualunque verso si giochi.
+ * $card e' gia' girata (fc_gira_carta); $esempio = [testo, gap].
+ * Stessa regola nell'app: PlayView.completion in gameKit.ts.
+ */
+function fcv_completamento(array $card, ?array $esempio): array {
+    $sulla_domanda = ($card['fc_lato_parola'] ?? 'q') === 'q';
+    $parola = trim((string)($card[$sulla_domanda ? 'question_desc' : 'answer_desc'] ?? ''));
+    $traduzione = trim((string)($card[$sulla_domanda ? 'answer_desc' : 'question_desc'] ?? ''));
+    $testo = trim((string)($esempio[0] ?? ''));
+    if ($traduzione !== '' || $parola === '' || $testo === '') return $card;
+    $gap = (string)($esempio[1] ?? '');
+    $card['fcv_completa'] = [$testo, $gap];
+    $card['fc_lato_parola'] = 'a';
+    $card['answer_desc'] = $parola;
+    $card['question_desc'] = fcv_lacuna_testo($testo, $parola, $gap);
+    return $card;
+}
+
 }

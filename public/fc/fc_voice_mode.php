@@ -1388,6 +1388,14 @@ foreach (['it', 'en'] as $vg_l) {
         if (fase === 'boss-q') {
             testo = VOC ? testoPulito(foglio.querySelector('.fcg-boss-trad')) : testoPulito(foglio.querySelector('.fcg-boss-q'));
             lingua = voceLato('known');
+            /* senza traduzione la domanda e' l'esempio: si legge con una pausa sul vuoto */
+            var frase = VOC && !testo ? foglio.querySelector('.fcg-boss-es.is-domanda') : null;
+            if (frase) {
+                frase = frase.cloneNode(true);
+                frase.querySelectorAll('.fcv-gap').forEach(function (g) { g.textContent = '…'; });
+                testo = testoPulito(frase);
+                lingua = voceLato('learn');
+            }
         } else {
             testo = VOC ? testoPulito(foglio.querySelector('.fcg-boss-parola span')) : testoPulito(foglio.querySelector('.fcg-boss-a'));
             lingua = voceLato('learn');
