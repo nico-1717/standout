@@ -46,7 +46,8 @@ function sync_fc_ordine($v) {
 /**
  * UNISCI E SEPARA DALL'APP (22/12/2026). Come sul sito, una carta che diventa sottocarta (o viceversa) e' una riga nuova:
  * nasce con «from_uuid», la carta da cui viene, e subito dopo l'app cancella la vecchia. Qui la riga nuova prende le
- * immagini e gli audio della vecchia e se ne porta via gli esempi, che altrimenti sparirebbero con lei.
+ * immagini e gli audio della vecchia e se ne porta via gli esempi, le risposte date (da cui viene il livello) e la
+ * stella dei preferiti, che altrimenti sparirebbero con lei.
  * from_uuid non e' una colonna: si toglie dal patch PRIMA dei controlli. Se la vecchia non c'e' (piu') non e' un errore.
  */
 function sync_fc_prendi_origine(array &$patch): ?string {
@@ -71,8 +72,10 @@ function sync_fc_eredita(string $fam, string $verso, int $uid, string $nuovo, ?s
         sec_q("UPDATE $tNuova SET " . implode(', ', array_map(fn($c) => "$c = ?", $file)) . " WHERE " . $pk($tNuova) . " = ?",
               array_merge(array_values($riga), [$idNuovo]));
     }
-    if ($verso === 'figlia') sec_q("UPDATE $esempi SET parent_id = NULL, child_id = ? WHERE parent_id = ?", [$idNuovo, $idVecchio]);
-    else                     sec_q("UPDATE $esempi SET child_id = NULL, parent_id = ? WHERE child_id = ?", [$idNuovo, $idVecchio]);
+    foreach ([$esempi => ['parent_id', 'child_id'], "fc_{$fam}_plays" => ['fc_image_id', 'fc_child_id'], "fc_{$fam}_favorites" => ['fc_image_id', 'fc_child_id']] as $t => [$padre, $figlio]) {
+        [$da_, $a_] = $verso === 'figlia' ? [$padre, $figlio] : [$figlio, $padre];
+        sec_q("UPDATE $t SET $da_ = NULL, $a_ = ? WHERE $da_ = ?", [$idNuovo, $idVecchio]);
+    }
 }
 
 /** Rifiuta i campi di sola lettura e quelli sconosciuti. Ritorna un esito di errore o null. */

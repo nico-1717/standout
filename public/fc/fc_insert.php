@@ -178,6 +178,20 @@ if ($modo === 'edit') {
         }
     }
 
+    /* Lingue: gli esempi stanno nei campi della riga, anche quelli gia' salvati
+       (24/12/2026). Tutti con due query; quelli con solo un'immagine o un audio
+       restano al pulsante degli esempi. */
+    $esempiDi = ['parent_id' => [], 'child_id' => []];
+    if (fc_is_vocab() && !empty($padri)) {
+        foreach (['parent_id' => "SELECT id FROM " . fc_t('cards') . " WHERE category_id = ?",
+                  'child_id'  => "SELECT id_child FROM " . fc_t('subcards') . " WHERE parent_id IN (SELECT id FROM " . fc_t('cards') . " WHERE category_id = ?)"] as $col => $quali) {
+            foreach (sec_all("SELECT id, $col AS di, example_text, gap_text FROM " . fc_t('examples') . "
+                              WHERE $col IN ($quali) AND example_text IS NOT NULL AND TRIM(example_text) <> '' ORDER BY id", [$preselected_cat_id]) as $e) {
+                $esempiDi[$col][(int)$e['di']][] = ['id' => (int)$e['id'], 'text' => (string)$e['example_text'], 'gap' => (string)($e['gap_text'] ?? '')];
+            }
+        }
+    }
+
     foreach ($padri as $row) {
         $idPadre = (int)$row['id'];
         /* Nel sottoinsieme si tiene il padre scelto, oppure quello che ha
@@ -188,9 +202,11 @@ if ($modo === 'edit') {
         }
         if ($sottoinsieme && !isset($sottoPadri[$idPadre]) && empty($figliScelti)) continue;
         $row['id_fcimg'] = $row['id'];
+        $row['esempi'] = $esempiDi['parent_id'][$idPadre] ?? [];
         $cards[] = $row;
         foreach ($figliScelti as $child) {
             $child['id_fcimg'] = $child['id'];
+            $child['esempi'] = $esempiDi['child_id'][(int)$child['id']] ?? [];
             $cards[] = $child;
         }
     }
@@ -3064,7 +3080,6 @@ ${T('fc.ibf_es_domanda1')} /bold{${T('fc.ibf_es_importante')}} ${colSepVal} ${T(
         const imp = FC.impara || {}, con = FC.conosce || {};
         const imgUrl = c.qImgUrl || '', imgName = c.qImgName || '';
         const thumb = imgUrl ? `<img src="${escAttr(imgUrl)}">` : ICON_IMG;
-        const conEsempio = !(c.exCount > 0);
         return `
         <div class="fc-field fcv-field">
             <div class="field-label"><img class="fcv-flag" src="${escAttr(imp.bandiera || '')}" alt="">${escAttr(imp.nome || '')}</div>
@@ -3096,11 +3111,11 @@ ${T('fc.ibf_es_domanda1')} /bold{${T('fc.ibf_es_importante')}} ${colSepVal} ${T(
             <label class="fcv-sub" for="n-desc-${rid}">${escAttr(T('fcv.note'))} <span>${escAttr(T('fcv.facoltativo'))}</span></label>
             <textarea class="fcv-in fcv-notes" id="n-desc-${rid}" rows="2" maxlength="3000"
                       placeholder="${escAttr(T('fcv.ph_note'))}">${escAttr(c.n || '')}</textarea>
-            ${conEsempio ? `<div class="fcv-ex-wrap">
+            <div class="fcv-ex-wrap">
                 <label class="fcv-sub" for="e-desc-${rid}">${escAttr(T('fcv.esempio'))} <span>${escAttr(T('fcv.facoltativo'))}</span></label>
-                <div class="fcv-exq-lista">${fcvEsempioHTML(rid, 0, c.ex, c.exGap)}</div>
+                <div class="fcv-exq-lista">${c.esempi && c.esempi.length ? c.esempi.map(function (e, k) { return fcvEsempioHTML(rid, k, e.text, e.gap, e.id); }).join('') : fcvEsempioHTML(rid, 0, c.ex, c.exGap)}</div>
                 <button type="button" class="fcv-exq-add" data-exq-add>+ ${escAttr(T('fcv.esempio_altro'))}</button>
-            </div>` : ''}
+            </div>
         </div>`;
     }
     /* UN ESEMPIO DELLA RIGA
@@ -3108,23 +3123,31 @@ ${T('fc.ibf_es_domanda1')} /bold{${T('fc.ibf_es_importante')}} ${colSepVal} ${T(
        suo testo, la sua parte nascosta (campo nascosto + anteprima + scelta) e,
        dal secondo in poi, il cestino. Il primo tiene gli id di sempre
        (e-desc-<rid>, eg-desc-<rid>...) perche' l'etichetta punta a lui; gli
-       altri aggiungono -<k>. Il resto del codice non cerca per id ma dentro
+       altri aggiungono -<k>. Un esempio gia' salvato porta il suo id
+       (data-exq-id) e resta nel suo campo: si corregge li' e il salvataggio
+       dopo lo aggiorna; il cestino ce l'ha anche se e' il primo. Il resto del codice non cerca per id ma dentro
        .fcv-exq-item, cosi' vale per tutti allo stesso modo. */
-    function fcvEsempioHTML(rid, k, testo, gap){
+    function fcvEsempioHTML(rid, k, testo, gap, id){
         const imp = FC.impara || {};
         const sfx = k ? '-' + k : '';
-        return `<div class="fcv-exq-item" data-exq-k="${k}">
+        return `<div class="fcv-exq-item" data-exq-k="${k}"${id ? ` data-exq-id="${id}" data-exq-era="${escAttr(fcvEsempioFirma(testo, gap))}"` : ''}>
             <div class="fcv-exq-riga">
                 <input type="text" class="fcv-in fcv-example" id="e-desc-${rid}${sfx}" value="${escAttr(testo || '')}"
                        placeholder="${escAttr(T('fcv.esempio_ph'))}" lang="${escAttr(imp.codice || '')}"
                        autocomplete="off" enterkeyhint="next" maxlength="1000">
-                ${k ? `<button type="button" class="fcv-exq-del" data-exq-del
+                ${k || id ? `<button type="button" class="fcv-exq-del" data-exq-del
                                aria-label="${escAttr(T('fcv.esempio_togli'))}" title="${escAttr(T('fcv.esempio_togli'))}">${ICON_TRASH_SM}</button>` : ''}
             </div>
             <input type="hidden" class="fcv-example-gap" id="eg-desc-${rid}${sfx}" value="${escAttr(gap || '')}">
             <div class="fcv-gp-anteprima" id="eg-prev-${rid}${sfx}" hidden></div>
             <div class="fcv-gp-box" id="eg-box-${rid}${sfx}" hidden></div>
         </div>`;
+    }
+
+    /* Testo e parte nascosta di un esempio in una stringa: uguale a data-exq-era = gia' salvato cosi'. */
+    function fcvEsempioFirma(testo, gap){ return String(testo || '').trim() + '\n' + String(gap || ''); }
+    function fcvEsempioOra(item){
+        return fcvEsempioFirma((item.querySelector('.fcv-example') || {}).value, (item.querySelector('.fcv-example-gap') || {}).value);
     }
 
     /* LA PARTE NASCOSTA DELL'ESEMPIO DI UNA RIGA
@@ -3217,62 +3240,75 @@ ${T('fc.ibf_es_domanda1')} /bold{${T('fc.ibf_es_importante')}} ${colSepVal} ${T(
         const item = t.closest('.fcv-exq-item');
         if (!item) return;
         const aveva = (item.querySelector('.fcv-example') || {}).value;
+        const salvato = parseInt(item.dataset.exqId, 10) || 0;
+        /* gia' salvato: si cancella davvero con il prossimo salvataggio */
+        if (salvato) row.exTolti = (row.exTolti || []).concat(salvato);
+        const lista = item.parentElement;
         item.remove();
-        if (aveva && aveva.trim()) onRowChange(row);
+        if (lista && !lista.children.length) lista.insertAdjacentHTML('beforeend', fcvEsempioHTML(row.dataset.rid, 0, '', ''));
+        if (salvato || (aveva && aveva.trim())) onRowChange(row);
     });
-    /* Dopo un salvataggio la zona degli esempi puo' restare aperta (vedi
-       fcvEsempiSalvati) perche' si stava scrivendo li' dentro. Quando il fuoco
-       esce e non c'e' piu' niente da scrivere, ha finito il suo lavoro: resta
-       il pulsante con il conteggio.
-       Il controllo e' RIMANDATO e guarda dove sta il fuoco DOPO: su Safari un
-       pulsante non prende il fuoco al tocco, quindi relatedTarget e' nullo
-       anche quando si sta toccando "+ Altro esempio", e toglierla subito
-       farebbe sparire il pulsante prima del suo click. */
-    document.getElementById('fcRows').addEventListener('focusout', function (e) {
-        const wrap = e.target.closest && e.target.closest('.fcv-ex-wrap[data-resto]');
-        if (!wrap) return;
-        setTimeout(function () {
-            if (!wrap.isConnected || wrap.contains(document.activeElement)) return;
-            const pieno = Array.from(wrap.querySelectorAll('.fcv-example')).some(function (i) { return i.value.trim() !== ''; });
-            if (!pieno) wrap.remove();
-        }, 300);
-    });
-    /* Dopo un salvataggio con esempi: quelli inviati (e rimasti uguali) sono
-       esempi veri e il loro campo non serve piu'. Restano solo i campi toccati
-       DOPO l'invio — il salvataggio automatico parte dopo 1,8 s di quiete, e si
-       puo' essere gia' a meta' del secondo esempio: toglierli farebbe perdere
-       quello che si sta scrivendo.
-       Il campo in cui si sta scrivendo proprio adesso non si toglie: si svuota
-       e resta dov'e', col fuoco (e con la tastiera aperta), pronto per
-       l'esempio dopo. Se non si scriveva li' dentro e non resta niente, la zona
-       sparisce come prima. */
-    function fcvEsempiSalvati(row){
-        const wrap = row.querySelector('.fcv-ex-wrap');
-        if (!wrap) return;
-        const attivo = document.activeElement;
-        const dentro = wrap.contains(attivo);
-        wrap.querySelectorAll('.fcv-exq-item').forEach(function (it) {
-            const inp = it.querySelector('.fcv-example');
-            const salvato = !!inp && it._inviato !== undefined && inp.value.trim() === it._inviato;
-            delete it._inviato;
-            if (!salvato) return;
-            if (inp !== attivo) { it.remove(); return; }
-            inp.value = '';
-            it.querySelector('.fcv-example-gap').value = '';
-            ['.fcv-gp-anteprima', '.fcv-gp-box'].forEach(function (s) {
-                const el = it.querySelector(s);
-                if (el) { el.hidden = true; el.innerHTML = ''; }
-            });
+    /* Dopo un salvataggio gli esempi RESTANO nei loro campi (24/12/2026): prima
+       sparivano, e si correggevano solo dal pulsante. Ogni campo salvato riceve
+       il suo id, uno svuotato lo perde (il server l'ha cancellato). Niente si
+       toglie e niente si ridisegna, quindi chi sta scrivendo tiene il fuoco e la
+       tastiera. Vero se un esempio e' cambiato mentre la richiesta era in viaggio. */
+    function fcvEsempiSalvati(row, ids){
+        const via = row._exVia || [];
+        delete row._exVia;
+        if (row.exTolti) row.exTolti = row.exTolti.filter(function (id) { return via.indexOf(id) === -1; });
+        let daSalvare = !!(row.exTolti && row.exTolti.length);
+        row.querySelectorAll('.fcv-exq-item').forEach(function (it) {
+            if (it._k !== undefined && ids[it._k]) {
+                it.dataset.exqId = ids[it._k];
+                it.dataset.exqEra = it._inviato;
+            } else if (via.indexOf(parseInt(it.dataset.exqId, 10)) !== -1) {
+                delete it.dataset.exqId;
+                delete it.dataset.exqEra;
+            }
+            delete it._k; delete it._inviato;
+            const ora = fcvEsempioOra(it);
+            if (it.dataset.exqId ? ora !== it.dataset.exqEra : ora.trim() !== '') daSalvare = true;
+            /* il primo campo nasce senza cestino: adesso ha qualcosa da togliere */
+            const riga = it.querySelector('.fcv-exq-riga');
+            if (it.dataset.exqId && riga && !riga.querySelector('[data-exq-del]')) {
+                riga.insertAdjacentHTML('beforeend', `<button type="button" class="fcv-exq-del" data-exq-del aria-label="${escAttr(T('fcv.esempio_togli'))}" title="${escAttr(T('fcv.esempio_togli'))}">${ICON_TRASH_SM}</button>`);
+            }
         });
-        const pieno = Array.from(wrap.querySelectorAll('.fcv-example')).some(function (i) { return i.value.trim() !== ''; });
-        if (!pieno && !dentro) { wrap.remove(); return; }
-        wrap.dataset.resto = '1';
-        const lista = wrap.querySelector('.fcv-exq-lista');
-        if (lista && !lista.children.length) {
-            lista.insertAdjacentHTML('beforeend', fcvEsempioHTML(row.dataset.rid, 0, '', ''));
-            if (dentro) lista.querySelector('.fcv-example').focus();
-        }
+        return daSalvare;
     }
+    /* Gli esempi cambiati nella finestra del pulsante "Esempi (n)" arrivano nei
+       campi della riga: quelli toccati qui e non ancora salvati restano. */
+    if (FCV) window.fcOnExamplesCount = function (chipKey) {
+        const chip = document.getElementById('btn-ex-' + chipKey);
+        const row = chip && chip.closest('.fc-row');
+        const lista = row && row.querySelector('.fcv-exq-lista');
+        if (!lista || typeof currentExamplesList === 'undefined') return false;
+        const visti = {};
+        currentExamplesList.forEach(function (e) {
+            const id = parseInt(e.id, 10) || 0, testo = String(e.example_text || ''), gap = String(e.gap_text || '');
+            if (!id || !testo.trim()) return;
+            visti[id] = 1;
+            const it = lista.querySelector('.fcv-exq-item[data-exq-id="' + id + '"]');
+            if (!it) {
+                if ((row.exTolti || []).indexOf(id) !== -1) return;
+                const k = Array.from(lista.children).reduce(function (m, x) { return Math.max(m, (parseInt(x.dataset.exqK, 10) || 0) + 1); }, 1);
+                lista.insertAdjacentHTML('beforeend', fcvEsempioHTML(row.dataset.rid, k, testo, gap, id));
+            } else if (it.dataset.exqEra === fcvEsempioOra(it)) {
+                it.querySelector('.fcv-example').value = testo;
+                it.querySelector('.fcv-example-gap').value = gap;
+                it.dataset.exqEra = fcvEsempioFirma(testo, gap);
+            }
+        });
+        Array.from(lista.children).forEach(function (it) {
+            if (it.dataset.exqId && !visti[it.dataset.exqId]) it.remove();
+            /* il campo vuoto iniziale non serve piu' */
+            else if (!it.dataset.exqId && Object.keys(visti).length && !fcvEsempioOra(it).trim() && !it.contains(document.activeElement)) it.remove();
+        });
+        if (!lista.children.length) lista.insertAdjacentHTML('beforeend', fcvEsempioHTML(row.dataset.rid, 0, '', ''));
+        fcvRigaEsempio(row);
+        return false;
+    };
 
     /* Invio nei campi di una parola: avanti, mai "invia il modulo" (che
        salverebbe e porterebbe via dalla pagina). */
@@ -4021,7 +4057,8 @@ ${T('fc.ibf_es_domanda1')} /bold{${T('fc.ibf_es_importante')}} ${colSepVal} ${T(
                 aImgName: c.answer_image || '',
                 qAudioUrl: c.question_audio ? ('../media/flashcard_audio/' + c.question_audio) : '',
                 aAudioUrl: c.answer_audio ? ('../media/flashcard_audio/' + c.answer_audio) : '',
-                exCount: parseInt(c.ex_count, 10) || 0
+                exCount: parseInt(c.ex_count, 10) || 0,
+                esempi: c.esempi || []
             });
 
             currentRenderIndex++;
@@ -7843,22 +7880,30 @@ ${T('fc.ibf_es_domanda1')} /bold{${T('fc.ibf_es_importante')}} ${colSepVal} ${T(
                 fd.append(`cards[${indiceInvio}][meaning]`, mEl ? mEl.value.trim() : '');
                 const nEl = document.getElementById('n-desc-' + rid);
                 fd.append(`cards[${indiceInvio}][notes]`, nEl ? nEl.value.trim() : '');
-                /* Gli esempi scritti nella riga: uno per campo pieno, in
-                   ordine. Di ognuno si ricorda il testo inviato (_inviato):
-                   alla risposta serve a distinguere i campi salvati da quelli
-                   toccati nel frattempo (vedi fcvEsempiSalvati). */
+                /* Gli esempi della riga: si mandano i nuovi e quelli cambiati
+                   (con il loro id), e gli id di quelli tolti o svuotati. Di
+                   ognuno si ricorda cosa e' partito: alla risposta serve a
+                   sapere cosa e' salvato (vedi fcvEsempiSalvati). */
                 if (row.dataset.status !== 'deleted') {
                     let k = 0;
+                    const tolti = (row.exTolti || []).slice();
                     row.querySelectorAll('.fcv-exq-item').forEach(function (it) {
                         const inp = it.querySelector('.fcv-example');
                         const testo = inp ? inp.value.trim() : '';
-                        if (!testo) return;
+                        const exId = parseInt(it.dataset.exqId, 10) || 0;
+                        delete it._k;
+                        if (!testo) { if (exId) tolti.push(exId); return; }
+                        if (exId && it.dataset.exqEra === fcvEsempioOra(it)) return;
+                        if (exId) fd.append(`cards[${indiceInvio}][examples][${k}][id]`, exId);
                         fd.append(`cards[${indiceInvio}][examples][${k}][text]`, testo);
                         const gEl = it.querySelector('.fcv-example-gap');
                         if (gEl && gEl.value) fd.append(`cards[${indiceInvio}][examples][${k}][gap]`, gEl.value);
-                        it._inviato = testo;
+                        it._inviato = fcvEsempioOra(it);
+                        it._k = k;
                         k++;
                     });
+                    tolti.forEach(function (id) { fd.append(`cards[${indiceInvio}][ex_del][]`, id); });
+                    row._exVia = tolti;
                 }
             }
 
@@ -7981,14 +8026,9 @@ ${T('fc.ibf_es_domanda1')} /bold{${T('fc.ibf_es_importante')}} ${colSepVal} ${T(
 
 
 
-            /* Gli esempi scritti nella riga sono diventati esempi veri: i loro
-               campi spariscono, da qui in poi si gestiscono dal pulsante (info.ex
-               e' quanti ne ha la carta in tutto). Restano solo i campi toccati
-               dopo l'invio — vedi fcvEsempiSalvati.
-               Va fatto PRIMA di segnare la riga pulita: il campo ha appena
-               ricevuto il testo, e il browser, togliendolo, spara un "change"
-               che la rimarcherebbe come modificata. */
-            if (info.ex) fcvEsempiSalvati(row);
+            /* Gli esempi della riga sono esempi veri: i campi restano dove sono e
+               ricevono il loro id (vedi fcvEsempiSalvati). */
+            const exDaSalvare = FCV && fcvEsempiSalvati(row, info.exIds || {});
             const eraNuova = row.dataset.status === 'new' || parseInt(row.dataset.id, 10) !== parseInt(info.id, 10);
 
             row.dataset.id = info.id;
@@ -7997,7 +8037,9 @@ ${T('fc.ibf_es_domanda1')} /bold{${T('fc.ibf_es_importante')}} ${colSepVal} ${T(
 
             row.dataset.status = 'clean';
 
-            if ((eraNuova || info.ex) && !row.esempioIA) aggiornaExChip(row, info.id, info.ex || 0);
+            if ((eraNuova || info.ex !== undefined) && !row.esempioIA) aggiornaExChip(row, info.id, info.ex || 0);
+            /* un esempio toccato mentre la richiesta era in viaggio: va salvato anche lui */
+            if (exDaSalvare) setTimeout(function () { onRowChange(row); }, 0);
 
 
             /* L'esempio generato dall'IA aspettava attaccato alla riga: adesso

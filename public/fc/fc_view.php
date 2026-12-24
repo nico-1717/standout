@@ -438,6 +438,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action'])) {
                    cascata: unire due carte voleva dire perderne gli esempi. */
                 if ($nuovo > 0) {
                     sec_q("UPDATE " . fc_t('examples') . " SET parent_id = NULL, child_id = ? WHERE parent_id = ?", [$nuovo, $child_id]);
+                    /* anche le risposte date (da cui viene il livello) e i preferiti */
+                    foreach (['plays', 'favorites'] as $t) sec_q("UPDATE " . fc_t($t) . " SET fc_image_id = NULL, fc_child_id = ? WHERE fc_image_id = ?", [$nuovo, $child_id]);
                 }
                 sec_q("DELETE FROM " . fc_t('cards') . " WHERE id = ?", [$child_id]);
                 $c_order++;
@@ -495,6 +497,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action'])) {
             /* gli esempi seguono la carta anche nel verso opposto */
             if ($nuovo > 0) {
                 sec_q("UPDATE " . fc_t('examples') . " SET child_id = NULL, parent_id = ? WHERE child_id = ?", [$nuovo, $child_id]);
+                foreach (['plays', 'favorites'] as $t) sec_q("UPDATE " . fc_t($t) . " SET fc_child_id = NULL, fc_image_id = ? WHERE fc_child_id = ?", [$nuovo, $child_id]);
             }
             sec_q("DELETE FROM " . fc_t('subcards') . " WHERE id_child = ?", [$child_id]);
         }

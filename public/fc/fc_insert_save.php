@@ -350,42 +350,69 @@ function fc_ins_contenuto(array $testi, array $all): array {
     return [$cols, $vals];
 }
 
-/* Gli esempi scritti nella riga di una parola: ognuno diventa un esempio vero
-   della carta, uguale a quelli aggiunti dal pulsante. Restituisce 0 se non ne
-   ha aggiunto nessuno; altrimenti QUANTI ne ha la carta adesso, in totale (non
-   solo quelli appena scritti): la pagina lo scrive sul pulsante, e una carta
-   puo' riceverne altri con un secondo salvataggio — il salvataggio automatico
-   parte dopo pochi secondi di quiete, anche se si sta ancora scrivendo il
-   secondo esempio.
-   Arrivano in $c['examples'][k] = [text, gap]. Il formato di prima, un solo
-   example / example_gap, resta accettato: una pagina rimasta aperta da prima
-   del rilascio (il JS e' quello vecchio finche' non si ricarica) manda ancora
-   quello. */
-function fc_esempio_rapido(array $c, int $id, string $tipo): int {
-    if (!fc_is_vocab() || $id <= 0) return 0;
+/* Gli esempi di una riga di parole. Dal 24/12/2026 restano nei loro campi anche
+   dopo il salvataggio, quindi la pagina ne manda tre specie:
+   - $c['examples'][k] = [text, gap] senza id: un esempio nuovo;
+   - $c['examples'][k] = [id, text, gap]: uno gia' salvato, cambiato;
+   - $c['ex_del'][] = id: uno tolto (dal cestino, o svuotando il suo campo).
+   Gli id valgono solo se l'esempio e' di QUESTA carta (il WHERE lo controlla).
+   Restituisce null se non c'era niente da fare; altrimenti 'ids' = [k => id]
+   degli esempi scritti, con cui la pagina continua a lavorare.
+   Il formato di prima, un solo example / example_gap, resta accettato: una
+   pagina rimasta aperta da prima del rilascio manda ancora quello. */
+function fc_esempi_riga(array $c, int $id, string $tipo): ?array {
+    if (!fc_is_vocab() || $id <= 0) return null;
     $voci = [];
     if (isset($c['examples']) && is_array($c['examples'])) {
-        foreach ($c['examples'] as $e) {
-            if (is_array($e)) $voci[] = [$e['text'] ?? '', $e['gap'] ?? ''];
+        /* Venti per carta in un colpo solo: piu' che a sufficienza per una parola,
+           e un tetto a quante query puo' provocare una sola richiesta. */
+        foreach (array_slice($c['examples'], 0, 20, true) as $k => $e) {
+            if (is_array($e)) $voci[(int)$k] = [sec_int($e['id'] ?? 0, 0), sec_str($e['text'] ?? '', 1000), sec_str($e['gap'] ?? '', 1000)];
         }
     } else {
-        $voci[] = [$c['example'] ?? '', $c['example_gap'] ?? ''];
+        $voci[0] = [0, sec_str($c['example'] ?? '', 1000), sec_str($c['example_gap'] ?? '', 1000)];
     }
     $col = $tipo === 'child' ? 'child_id' : 'parent_id';
-    $aggiunti = 0;
-    /* Venti per carta in un colpo solo: piu' che a sufficienza per una parola,
-       e un tetto a quante INSERT puo' provocare una sola richiesta. */
-    foreach (array_slice($voci, 0, 20) as $v) {
-        $testo = sec_str($v[0], 1000);
+    $toccati = false;
+    $ids = [];
+    foreach ($voci as $k => [$ex, $testo, $gap]) {
         if ($testo === '') continue;
         /* La parte da nascondere scelta nella riga (fcvGap.monta); vuota = automatica. */
-        $gap = fcv_gap_pulisci(sec_str($v[1], 1000));
-        sec_q("INSERT INTO " . fc_t('examples') . " ($col, example_text, gap_text) VALUES (?, ?, ?)", [$id, $testo, $gap !== '' ? $gap : null]);
-        $aggiunti++;
+        $gap = fcv_gap_pulisci($gap);
+        $gap = $gap !== '' ? $gap : null;
+        if ($ex > 0 && sec_one("SELECT id FROM " . fc_t('examples') . " WHERE id = ? AND $col = ?", [$ex, $id])) {
+            sec_q("UPDATE " . fc_t('examples') . " SET example_text = ?, gap_text = ? WHERE id = ? AND $col = ?", [$testo, $gap, $ex, $id]);
+        } else {
+            sec_q("INSERT INTO " . fc_t('examples') . " ($col, example_text, gap_text) VALUES (?, ?, ?)", [$id, $testo, $gap]);
+            $ex = sec_insert_id();
+        }
+        $ids[$k] = $ex;
+        $toccati = true;
     }
-    if ($aggiunti === 0) return 0;
-    $tot = sec_one("SELECT COUNT(*) AS n FROM " . fc_t('examples') . " WHERE $col = ?", [$id]);
-    return max($aggiunti, (int)($tot['n'] ?? 0));
+    if (isset($c['ex_del']) && is_array($c['ex_del'])) {
+        foreach (array_slice($c['ex_del'], 0, 50) as $via) {
+            $via = sec_int($via, 0);
+            if ($via <= 0) continue;
+            sec_q("DELETE FROM " . fc_t('examples') . " WHERE id = ? AND $col = ?", [$via, $id]);
+            $toccati = true;
+        }
+    }
+    return $toccati ? ['ids' => $ids] : null;
+}
+
+/* La voce della mappa per una carta salvata. 'ex' = quanti esempi ha adesso in
+   tutto (la pagina lo scrive sul pulsante): si conta solo quando puo' essere
+   cambiato, cioe' con esempi scritti ora o quando la carta ha un id nuovo
+   (agganciata, sganciata: gli esempi l'hanno seguita). */
+function fc_voce_mappa(array $c, int $id, string $tipo): array {
+    $es = fc_esempi_riga($c, $id, $tipo);
+    $voce = ['id' => $id, 'type' => $tipo];
+    if ($es !== null || $id !== sec_int($c['id'] ?? 0, 0)) {
+        $col = $tipo === 'child' ? 'child_id' : 'parent_id';
+        $voce['ex'] = (int)(sec_one("SELECT COUNT(*) AS n FROM " . fc_t('examples') . " WHERE $col = ?", [$id])['n'] ?? 0);
+    }
+    if ($es !== null) $voce['exIds'] = (object)$es['ids'];
+    return $voce;
 }
 
 /* ============================================================
@@ -410,7 +437,7 @@ if ($reordered === 0) {
                     WHERE id_child = ? AND parent_id IN (SELECT id FROM " . fc_t('cards') . " WHERE category_id = ?)",
                   array_merge($valori, [$id, $categoryId]));
         }
-        $mappa[(int)$i] = ['id' => $id, 'type' => $orig_type, 'ex' => fc_esempio_rapido($c, $id, $orig_type)];
+        $mappa[(int)$i] = fc_voce_mappa($c, $id, $orig_type);
     }
     echo json_encode(['success' => true, 'map' => $mappa]);
     exit;
@@ -527,6 +554,20 @@ if ($append || $subset) {
                                          [$categoryId])['m'] ?? 0) + 1;
 }
 
+/* Una carta che cambia livello nasce come riga nuova: si porta dietro le
+   immagini e gli audio che aveva. Prima restavano sulla riga vecchia, che si
+   cancella, e la carta agganciata li perdeva. Quelli caricati o tolti adesso
+   vincono. Va chiamata PRIMA di fc_elimina. */
+function fc_eredita_allegati(array $all, array $c, int $id, bool $daPadre): array {
+    $vecchia = sec_one("SELECT " . implode(', ', array_keys($all)) . " FROM " . fc_t($daPadre ? 'cards' : 'subcards') . " WHERE " . ($daPadre ? 'id' : 'id_child') . " = ?", [$id]);
+    $tolto = ['image' => 'clear_image_q', 'question_image' => 'clear_image_q', 'answer_image' => 'clear_image_a',
+              'question_audio' => 'clear_audio_q', 'answer_audio' => 'clear_audio_a'];
+    foreach ($all as $campo => $nome) {
+        if ($nome === null && empty($c[$tolto[$campo] ?? ''])) $all[$campo] = $vecchia[$campo] ?? null;
+    }
+    return $all;
+}
+
 // --- FASE 1: i padri ---
 foreach ($cards as $i => $c) {
     if (!is_array($c) || (int)($c['is_child'] ?? 0) === 1) continue;
@@ -557,6 +598,7 @@ foreach ($cards as $i => $c) {
         /* Esempi e partite giocate della carta, messi al riparo dalla cascata
            un attimo prima che la vecchia riga sparisca. */
         $al_seguito = $ex_da_promuovere > 0 ? fc_stacca($id, false) : [];
+        if ($ex_da_promuovere > 0) $all = fc_eredita_allegati($all, $c, $id, false);
         if ($orig_type === 'child') fc_elimina('child', $id, $categoryId);
 
         [$cols, $vals] = fc_ins_contenuto($testi, $all);
@@ -590,7 +632,7 @@ foreach ($cards as $i => $c) {
     }
 
     $parent_real_ids[$i] = $real_parent_id;
-    $mappa[(int)$i] = ['id' => $real_parent_id, 'type' => 'parent', 'ex' => fc_esempio_rapido($c, $real_parent_id, 'parent')];
+    $mappa[(int)$i] = fc_voce_mappa($c, $real_parent_id, 'parent');
     $custom_order_parent++;
 }
 
@@ -647,6 +689,7 @@ foreach ($cards as $i => $c) {
                2. Esempi e partite giocate: quelli hanno la cascata, e si
                   staccano un attimo prima (vedi fc_stacca). */
             sec_q("UPDATE " . fc_t('subcards') . " SET parent_id = ? WHERE parent_id = ?", [$real_parent_id, $id]);
+            $all = fc_eredita_allegati($all, $c, $id, true);
             $al_seguito = fc_stacca($id, true);   // si riattaccano dopo l'INSERT, che da' l'id nuovo
             fc_elimina('parent', $id, $categoryId);
         }
@@ -688,7 +731,7 @@ foreach ($cards as $i => $c) {
     }
 
     sec_q("UPDATE " . fc_t('cards') . " SET is_father = 1 WHERE id = ? AND category_id = ?", [$real_parent_id, $categoryId]);
-    $mappa[(int)$i] = ['id' => $id, 'type' => 'child', 'ex' => fc_esempio_rapido($c, $id, 'child')];
+    $mappa[(int)$i] = fc_voce_mappa($c, $id, 'child');
     $custom_order_child[$real_parent_id]++;
 }
 
