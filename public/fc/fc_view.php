@@ -1398,7 +1398,7 @@ if ($ids_array) { /* lingue e studio */
     /* "Piu' difficili prima": una famiglia vale quanto la sua parola piu'
        difficile (padre o sottocarta), e a parita' conta la precisione. */
     if ($sort === 'livello') {
-        $fcv_rango = array_flip(FCV_LIVELLI);
+        $fcv_rango = array_flip(FCV_RANGHI);
         $fcv_peso = function (array $r) use ($fcv_livelli, $fcv_precisione, $fcv_rango, $fcv_titoli) {
             $chiavi = isset($fcv_titoli['p' . (int)$r['id']]) ? [] : ['p' . (int)$r['id']];
             foreach ($r['children'] as $ch) $chiavi[] = 'c' . (int)$ch['id'];

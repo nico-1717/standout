@@ -171,7 +171,8 @@
     /* Dal peggiore al migliore. Le regole sono spiegate in fc_vocab_gioco.php:
        la storia u ha 'C'/'W' per le partite normali e 'c'/'w' per i ripassi,
        e "era difficile" si sa solo ripercorrendola, un passo alla volta. */
-    var LIVELLI = ['difficilissima', 'difficile', 'insidiosa', 'da_imparare', 'nuova', 'in_ripresa', 'sembra_facile', 'facile', 'quasi', 'la_sai'];
+    /* dal peggiore al migliore, come FCV_RANGHI */
+    var LIVELLI = ['difficilissima', 'difficile', 'da_imparare', 'insidiosa', 'nuova', 'in_ripresa', 'sembra_facile', 'facile', 'quasi', 'la_sai'];
     var STORIA = 30;
     /* il peso di una giusta: 'C' partita x1, 'c' ripasso 1 x0.5, 'd' ripasso 2 x0.25... (come FCV_GIUSTE) */
     var GIUSTE = 'Ccdefgh';

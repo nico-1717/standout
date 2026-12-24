@@ -49,8 +49,12 @@ if (!function_exists('fcv_livello')) {
    domanda a cui si risponde (vedi fcv_titoli_studio).
    Gemella di livello() in fc_game_juice.js: se cambia qui va cambiata li'. */
 
-/** Dal peggiore al migliore: per ordinare e per dire se si sale o si scende. */
+/** Tutti i livelli, nell'ordine in cui si mostrano (barre, menu). */
 define('FCV_LIVELLI', ['difficilissima', 'difficile', 'insidiosa', 'da_imparare', 'nuova', 'in_ripresa', 'sembra_facile', 'facile', 'quasi', 'la_sai']);
+/** Dal peggiore al migliore: per dire se si sale o si scende, e per «piu' difficili
+ *  prima». «Da imparare» (mai indovinata) sta SOTTO «insidiosa» (indovinata almeno
+ *  una volta): da imparare -> insidiosa e' una salita (24/12/2026, corretto da Nico). */
+define('FCV_RANGHI', ['difficilissima', 'difficile', 'da_imparare', 'insidiosa', 'nuova', 'in_ripresa', 'sembra_facile', 'facile', 'quasi', 'la_sai']);
 /** Quanta storia si guarda (le ultime N risposte). */
 define('FCV_STORIA', 30);
 /* QUANTO PESA UNA RISPOSTA GIUSTA (16/12/2026, chiesto da Nico): il primo
@@ -64,7 +68,7 @@ define('FCV_GIUSTE', 'Ccdefgh');
 define('FCV_PROF_MAX', 6);
 
 function fcv_livelli_vuoti(): array { return array_fill_keys(FCV_LIVELLI, 0); }
-function fcv_livello_rango(string $l): int { $i = array_search($l, FCV_LIVELLI, true); return $i === false ? 4 : (int)$i; }
+function fcv_livello_rango(string $l): int { $i = array_search($l, FCV_RANGHI, true); return $i === false ? 4 : (int)$i; }
 /** Le carte da ripassare: "solo le difficili", il badge "da ripassare". */
 function fcv_da_ripassare(string $l): bool { return in_array($l, ['difficilissima', 'difficile', 'da_imparare'], true); }
 
@@ -487,6 +491,9 @@ function fcv_padroneggiate(int $user_id, int $course_id): int {
  * Le carte NUOVE (prima = nuova) restano fuori: la prima risposta di una carta
  * succede di continuo e non e' ne' una salita ne' una discesa (come i messaggi
  * a comparsa del gioco). Nello studio i titoli non hanno livello.
+ * Una carta GIUSTA qui non e' mai «scesa» e una SBAGLIATA non e' mai «salita»: i
+ * pochi cambi che lo direbbero (due errori e poi una giusta: da imparare ->
+ * difficile) restano fuori.
  *
  * @return array<string, array{prima:string, dopo:string, su:bool, padre:int, pos:int}>
  *   chiave 'p<id>' per una carta, 'c<id>' per una sottocarta; solo quelle cambiate
@@ -510,7 +517,7 @@ function fcv_livelli_partita(int $gameId, int $uid): array {
     if ($padri) { $dove[] = '(p.fc_child_id IS NULL AND p.fc_image_id IN (' . implode(',', array_fill(0, count($padri), '?')) . '))'; $par = array_merge($par, $padri); }
     if ($figli) { $dove[] = 'p.fc_child_id IN (' . implode(',', array_fill(0, count($figli), '?')) . ')'; $par = array_merge($par, $figli); }
     [$profJ, $profE] = fcv_sql_prof('g');
-    $stato = []; $prima = []; $dopo = []; $chiusa = [];
+    $stato = []; $prima = []; $dopo = []; $chiusa = []; $giusta = [];
     foreach (sec_all("SELECT p.game_id, p.fc_image_id, p.fc_child_id, p.user_answer, $profE AS ripasso
                         FROM $P p JOIN fc_games g ON g.id = p.game_id$profJ
                        WHERE g.user_id = ? AND p.user_answer IN ('Correct', 'Wrong') AND (" . implode(' OR ', $dove) . ")
@@ -524,15 +531,16 @@ function fcv_livelli_partita(int $gameId, int $uid): array {
         if (!$questa && isset($prima[$k])) { $chiusa[$k] = true; continue; }
         $st = fcv_livello_avanza($st, fcv_lettera($r['user_answer'] === 'Correct', (int)$r['ripasso']));
         $stato[$k] = $st;
-        if ($questa) $dopo[$k] = $st['liv'];
+        if ($questa) { $dopo[$k] = $st['liv']; $giusta[$k] = $r['user_answer'] === 'Correct'; }
     }
     $titoli = fc_is_vocab() ? [] : fcv_titoli_studio($uid);
     $out = [];
     foreach ($qui as $k => $q) {
         if (isset($titoli[$k]) || !isset($prima[$k], $dopo[$k])) continue;
         if ($prima[$k] === 'nuova' || $prima[$k] === $dopo[$k]) continue;
-        $out[$k] = ['prima' => $prima[$k], 'dopo' => $dopo[$k],
-                    'su' => fcv_livello_rango($dopo[$k]) > fcv_livello_rango($prima[$k]),
+        $su = fcv_livello_rango($dopo[$k]) > fcv_livello_rango($prima[$k]);
+        if ($su !== $giusta[$k]) continue;
+        $out[$k] = ['prima' => $prima[$k], 'dopo' => $dopo[$k], 'su' => $su,
                     'padre' => $q['padre'], 'pos' => $q['pos']];
     }
     return $out;
