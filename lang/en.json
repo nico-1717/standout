@@ -55,7 +55,9 @@
     "errore": "Error",
     "app_foto_libreria": "Choose from library",
     "app_foto_scatta": "Take a photo",
-    "app_foto_in_invio": "Uploads when online"
+    "app_foto_in_invio": "Uploads when online",
+    "app_foto_carico": "Uploading…",
+    "app_foto_riprovo": "Not uploaded yet, trying again"
   },
   "pomodoro": {
     "aggiungi_durata": "Add a duration",

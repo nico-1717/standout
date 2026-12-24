@@ -55,7 +55,9 @@
     "errore": "Errore",
     "app_foto_libreria": "Scegli dalla libreria",
     "app_foto_scatta": "Scatta una foto",
-    "app_foto_in_invio": "Si carica appena c'è rete"
+    "app_foto_in_invio": "Si carica appena c'è rete",
+    "app_foto_carico": "Caricamento…",
+    "app_foto_riprovo": "Non ancora caricata, riprovo"
   },
   "pomodoro": {
     "aggiungi_durata": "Aggiungi durata",
