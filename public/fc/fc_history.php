@@ -75,7 +75,7 @@ function sfc_partite_utente(int $uid): array {
     $mappa = [];
     foreach (sec_all("SELECT id, parent_id, game_date, card_status, score, game_order, total_father_words
                         FROM fc_games
-                       WHERE user_id = ? AND " . fc_sql_partite() . "
+                       WHERE user_id = ? AND " . fc_sql_partite() . " AND " . fc_sql_giocate() . "
                        ORDER BY game_date DESC, id DESC", [$uid]) as $g) {
         $mappa[(int)$g['id']] = $g;
     }
@@ -350,7 +350,7 @@ function sfc_pulisci_vuote(int $uid): void {
 function sfc_attivita(int $uid, string $da, string $a): array {
     $sql = "SELECT DATE(gp.play_date) AS d, COUNT(*) AS n
               FROM " . fc_t('plays') . " gp JOIN fc_games g ON g.id = gp.game_id
-             WHERE g.user_id = ? AND " . fc_sql_partite('g') . "
+             WHERE g.user_id = ? AND " . fc_sql_partite('g') . " AND " . fc_sql_giocate('g') . "
                AND gp.user_answer IN ('Correct', 'Wrong') AND gp.play_date IS NOT NULL";
     $par = [$uid];
     if ($da !== '') { $sql .= " AND gp.play_date >= ?"; $par[] = $da . ' 00:00:00'; }
@@ -645,7 +645,7 @@ if ($ajax === 'materie') {
                  LEFT JOIN " . fc_t('cards') . " i ON i.id = gp.fc_image_id
                  LEFT JOIN " . fc_t('subcards') . " ch ON ch.id_child = gp.fc_child_id
                  LEFT JOIN " . fc_t('cards') . " ip ON ip.id = ch.parent_id
-                WHERE g.user_id = ? AND " . fc_sql_partite('g') . " AND gp.user_answer IN ('Correct', 'Wrong')";
+                WHERE g.user_id = ? AND " . fc_sql_partite('g') . " AND " . fc_sql_giocate('g') . " AND gp.user_answer IN ('Correct', 'Wrong')";
 
     $risposte_partita = [];
     foreach (sec_all("SELECT gp.game_id, COALESCE(i.category_id, ip.category_id) AS cat,

@@ -505,7 +505,7 @@ if ($all_categories) {
                                WHERE p.game_id = g.id AND p.user_answer IN ('Correct', 'Wrong')) AS fatta
                         FROM fc_games g
                        JOIN " . fc_t('game_decks') . " gd ON gd.game_id = g.id
-                      WHERE g.user_id = ? AND " . fc_sql_partite('g'),
+                      WHERE g.user_id = ? AND " . fc_sql_partite('g') . " AND " . fc_sql_giocate('g'),
                      [(int)$current_user_id]) as $r) {
         $mid = (int)$r['cid'];
         if (!isset($all_categories[$mid])) continue;

@@ -1433,7 +1433,7 @@ if ($categoryID != 0) {
     $ph = implode(',', array_fill(0, count($fcg_ramo), '?'));
     $fcg_n_partite = (int)(sec_one("SELECT COUNT(DISTINCT g.id) AS n FROM fc_games g
                                      JOIN " . fc_t('game_decks') . " gd ON gd.game_id = g.id
-                                    WHERE g.user_id = ? AND (g.parent_id IS NULL OR g.parent_id = 0) AND gd.fc_category_id IN ($ph)",
+                                    WHERE g.user_id = ? AND " . fc_sql_giocate('g') . " AND (g.parent_id IS NULL OR g.parent_id = 0) AND gd.fc_category_id IN ($ph)",
                                    array_merge([$current_user_id], array_keys($fcg_ramo)))['n'] ?? 0);
 }
 

@@ -378,7 +378,7 @@ $fcr_confronto = null;
 if ($game_id === $fcr_radice && $fcr_mazzi && $played_items > 0) {
     $fcr_set = array_map('intval', array_column($fcr_mazzi, 'id')); sort($fcr_set);
     $fcr_prima = sec_all("SELECT g.id FROM fc_games g
-                           WHERE g.user_id = ? AND " . fc_sql_partite('g') . " AND (g.parent_id IS NULL OR g.parent_id = 0)
+                           WHERE g.user_id = ? AND " . fc_sql_partite('g') . " AND " . fc_sql_giocate('g') . " AND (g.parent_id IS NULL OR g.parent_id = 0)
                              AND g.id <> ? AND g.game_date < ?
                            ORDER BY g.game_date DESC, g.id DESC LIMIT 200",
                          [$current_user_id, $game_id, (string)($fcr_tutte[$game_id]['game_date'] ?? date('Y-m-d H:i:s'))]);

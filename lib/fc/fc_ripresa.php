@@ -59,7 +59,7 @@ function fc_partita_in_sospeso(int $uid, string $kind): ?array {
     $kind = $kind === 'vocab' ? 'vocab' : 'study';
     $t = FC_TABELLE[$kind];
     $cand = sec_all("SELECT id, game_date, course_id FROM fc_games
-                      WHERE user_id = ? AND kind = ? AND game_date >= (NOW() - INTERVAL 30 DAY)
+                      WHERE user_id = ? AND kind = ? AND COALESCE(card_status, '') <> 'boss' AND game_date >= (NOW() - INTERVAL 30 DAY)
                       ORDER BY game_date DESC, id DESC LIMIT 12", [$uid, $kind], 'is');
     foreach ($cand as $g) {
         $id = (int)$g['id'];

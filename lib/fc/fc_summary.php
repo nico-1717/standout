@@ -187,7 +187,7 @@ function fc_riepilogo(int $uid): array {
     ksort($imparateGiorni);
 
     $ultima = sec_one("SELECT id, kind, course_id, game_date, score FROM fc_games
-                        WHERE user_id = ? ORDER BY game_date DESC, id DESC LIMIT 1", [$uid], 'i');
+                        WHERE user_id = ? AND COALESCE(card_status, '') <> 'boss' ORDER BY game_date DESC, id DESC LIMIT 1", [$uid], 'i');
 
     return [
         'serie' => $serie['attuale'], 'record' => $serie['record'],

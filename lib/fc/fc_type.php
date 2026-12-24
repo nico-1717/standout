@@ -255,6 +255,18 @@ function fc_sql_partite(string $alias = ''): string {
         : "{$a}kind = 'study'";
 }
 
+/**
+ * Le sole partite GIOCATE (24/12/2026, Nico: due partite mai viste nello
+ * Storico). Gli errori del round del boss dell'app stanno in una riga di
+ * fc_games loro (card_status 'boss'): servono ai livelli delle carte, ma non
+ * sono partite. Chi elenca, conta o confronta partite passa da qui; chi legge
+ * le risposte per i livelli le vuole tutte.
+ */
+function fc_sql_giocate(string $alias = ''): string {
+    $a = $alias !== '' ? $alias . '.' : '';
+    return "COALESCE({$a}card_status, '') <> 'boss'";
+}
+
 /** Il mazzo e' dell'utente E (per le lingue) del corso corrente. */
 function fc_mazzo_mio(int $deckId, int $userId): bool {
     if ($deckId <= 0 || $userId <= 0) return false;

@@ -379,7 +379,7 @@ $neverTried = max(0, $totalCards - $learntCards - $attemptedNotLearnt);
 // ==========================================
 $scoreTrend = [];
 /* Solo le partite di studio: le statistiche delle lingue avranno la loro pagina. */
-$sq = sec_all("SELECT game_date, score, type FROM fc_games WHERE user_id = ? AND kind = 'study' AND score IS NOT NULL ORDER BY game_date ASC", [$current_user_id]);
+$sq = sec_all("SELECT game_date, score, type FROM fc_games WHERE user_id = ? AND kind = 'study' AND COALESCE(card_status, '') <> 'boss' AND score IS NOT NULL ORDER BY game_date ASC", [$current_user_id]);
 foreach ($sq as $row) {
     $scoreTrend[] = ['date' => $row['game_date'], 'score' => (float)$row['score'], 'type' => $row['type'], 'cat' => null];
 }
