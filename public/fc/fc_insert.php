@@ -3518,6 +3518,8 @@ ${T('fc.ibf_es_domanda1')} /bold{${T('fc.ibf_es_importante')}} ${colSepVal} ${T(
                     <button type="button" class="ns-add-kid" data-on-click="addKidFrom(this)">
                         ${isChild ? ICON_SIBLING + T('fc.ifc_aggiungi_fratello') : ICON_KID + T('fc.ifc_aggiungi_figlio')}
                     </button>
+                    <button type="button" class="ns-add-kid fc-lega" data-on-click="swipeJoinRow(this)">${ICON_LINK}${T('fc.ibf_rendi_figlio')}</button>
+                    <button type="button" class="ns-add-kid fc-slega" data-on-click="swipeUnjoinRow(this)">${ICON_UNLINK}${T('fc.ibf_sgancia')}</button>
                     ${FCV ? '' : `<button type="button" class="ns-add-kid btn-ia-riga" data-on-click="if(window.FCAIP) FCAIP.apriMigliora(this)">
                         ${ICON_MAGIC}<span class="btn-ia-riga-testo">${aVuotaAllaNascita ? T('fc.ibfai_sec_ia_titolo') : T('fc.ibfai_migliora_con_ia_btn')}</span>
                     </button>`}

@@ -1922,6 +1922,11 @@
 /* Una carta segnata per l'eliminazione non ha piu' niente da offrire. */
 .fc-row.is-deleted .swipe-actions,
 .fc-row.is-deleted .ns-row-foot { display:none; }
+/* agganciare e sganciare senza dover scoprire lo swipe: una riga padre si aggancia
+   solo se nella pagina c'e' un altro padre, una figlia si sgancia */
+.fc-row.is-child .fc-lega, .fc-row:not(.is-child) .fc-slega{ display:none; }
+#fcRows:not(:has(.fc-row:not(.is-child, .is-deleted, [data-status="deleted"]) ~ .fc-row:not(.is-child, .is-deleted, [data-status="deleted"]))) .fc-lega{ display:none; }
+body.selecting-mode .fc-lega, body.selecting-mode .fc-slega{ visibility:hidden; }
 
 .fc-row.is-deleted .fc-row-content {
     background: color-mix(in srgb, var(--surface), var(--red) 11%);

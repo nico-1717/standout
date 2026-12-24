@@ -445,8 +445,9 @@ require_once __DIR__ . '/../../lib/fc/fc_vocab_gioco.php';
 require_once __DIR__ . '/../../lib/fc/fc_conoscenza.php';
 $fcm_stat = [];   // id mazzo => ['partite' => [id => true], 'ultima' => 'Y-m-d H:i:s', 'liv' => [livello => n]]
 /* pt/ris: i punti delle carte e quante risposte hanno, per la vista "conoscenza"
-   (fc_conoscenza.php); ls: il punteggio dell'ultima partita */
-$fcm_vuota = function () { return ['partite' => [], 'ultima' => null, 'ls' => null, 'liv' => fcv_livelli_vuoti(), 'sai' => 0, 'pt' => 0.0, 'ris' => 0]; };
+   (fc_conoscenza.php); pb: gli stessi punti senza i ritardi; rit: quante carte
+   hanno il ripasso in ritardo; ls: il punteggio dell'ultima partita */
+$fcm_vuota = function () { return ['partite' => [], 'ultima' => null, 'ls' => null, 'liv' => fcv_livelli_vuoti(), 'sai' => 0, 'pt' => 0.0, 'pb' => 0, 'rit' => 0, 'ris' => 0]; };
 if ($all_categories) {
     [$fcmW, $fcmP] = fc_filtro_corso('cc');
     /* di che mazzo e' ogni carta e ogni sottocarta */
@@ -491,7 +492,10 @@ if ($all_categories) {
         $st = $fcm_carte[$k] ?? ['c' => 0, 'w' => 0, 'u' => ''];
         $liv = fcv_livello($st['c'], $st['w'], $st['u']);
         $fcm_stat[$mid]['liv'][$liv]++;
-        $fcm_stat[$mid]['pt'] += fck_punti($liv, fck_giorni_da($st['d'] ?? null));
+        $gg = fck_giorni_da($st['d'] ?? null);
+        $fcm_stat[$mid]['pt'] += fck_punti($liv, $gg);
+        $fcm_stat[$mid]['pb'] += FCK_PUNTI[$liv] ?? 0;
+        if (fck_in_ritardo($liv, $gg)) $fcm_stat[$mid]['rit']++;
         $fcm_stat[$mid]['ris'] += $st['c'] + $st['w'];
         /* "le sai": col tastino o al livello la_sai, come in fcv_conosciute */
         if (fcv_e_saputa($liv, $st['c'] + $st['w']) || isset($fcm_tastino[$k])) $fcm_stat[$mid]['sai']++;
@@ -529,6 +533,8 @@ if ($all_categories) {
             foreach ($s['liv'] as $l => $n) $tot['liv'][$l] += $n;
             $tot['sai'] += $s['sai'];
             $tot['pt'] += $s['pt'];
+            $tot['pb'] += $s['pb'];
+            $tot['rit'] += $s['rit'];
             $tot['ris'] += $s['ris'];
         }
         return $tot;
@@ -582,12 +588,16 @@ function fcm_numeri(int $id): array {
 
 /** I numeri della vista "conoscenza" (fc_conoscenza.php): punteggio e fascia
     (null se nessuna carta ha una risposta), se e' pallido, i quattro gruppi,
-    da quanti giorni non si gioca, l'ultimo punteggio, quante carte. */
+    da quanti giorni non si gioca, l'ultimo punteggio, quante carte. Per la
+    finestra che spiega il punteggio: b = quanto valgono i livelli da soli
+    (senza ritardi), rt = quante carte hanno il ripasso in ritardo. */
 function fcm_conoscenza(?array $s, int $carte): array {
     $giocato = $s && $s['ris'] > 0 && $carte > 0;
     $punti = $giocato ? (int)round($s['pt'] / $carte) : null;
     return [
         's'  => $punti,
+        'b'  => $giocato ? (int)round($s['pb'] / $carte) : null,
+        'rt' => $giocato ? $s['rit'] : 0,
         'f'  => $punti === null ? 'none' : fck_fascia($punti),
         'p'  => $giocato && $s['ris'] < $carte,
         'gr' => fck_gruppi($s ? $s['liv'] : []),
@@ -607,21 +617,23 @@ function fcm_kv_html(array $k): string {
         if ($k['ls'] !== null) $pezzi[] = t('fc.kv_ultimo', ['n' => $k['ls']]);
         if ($k['gg'] !== null) $pezzi[] = $k['gg'] === 0 ? t('fc.kv_oggi') : t($k['gg'] === 1 ? 'fc.kv_giorni_1' : 'fc.kv_giorni', ['n' => $k['gg']]);
     } else {
-        $pezzi = [t('fc.dk_mai_giocato'), t($k['n'] === 1 ? 'fc.kv_carte_1' : 'fc.kv_carte', ['n' => $k['n']])];
+        $pezzi = [t('fc.dk_mai_giocato')];
     }
-    $out = '<span class="cs-kv"><span class="kv-riga">' . sec_h(implode(' · ', $pezzi)) . '</span><span class="kv-barra">';
+    $out = '<span class="cs-kv"><span class="kv-riga">' . sec_h(implode(' · ', $pezzi)) . '</span><button type="button" class="kv-tocca" title="' . sec_h(t('fc.kv_livelli_apri')) . '"><span class="kv-barra">';
     foreach ($k['gr'] as $g => $n) if ($n > 0) $out .= '<i class="kv-' . $g . '" style="flex:' . (int)$n . '"></i>';
     $out .= '</span><span class="kv-gruppi">';
     foreach ($k['gr'] as $g => $n) {
         if ($n <= 0) continue;
         $out .= '<span><i class="kv-' . $g . '"></i>' . sec_h(t('fc.kv_g_' . $g)) . ' ' . (int)round($n / $k['n'] * 100) . '%</span>';
     }
-    return $out . '</span></span>';
+    return $out . '</span></button></span>';
 }
 
-/** Il quadratino col punteggio, a destra della riga (vista "conoscenza"). */
+/** Il quadratino col punteggio, a destra della riga (vista "conoscenza"), e
+    sotto quante carte ha. Toccarlo spiega il punteggio (apriConoscenza). */
 function fcm_kv_punteggio(array $k): string {
-    return '<span class="kv-score" title="' . sec_h(t('fc.kv_punteggio_titolo')) . '"><b>' . ($k['s'] === null ? '—' : (int)$k['s']) . '</b><small>' . sec_h(t('fc.kv_punteggio')) . '</small></span>';
+    return '<span class="kv-lato"><button type="button" class="kv-score" title="' . sec_h(t('fc.kv_punteggio_titolo')) . '"><b>' . ($k['s'] === null ? '—' : (int)$k['s']) . '</b><small>' . sec_h(t('fc.kv_punteggio')) . '</small></button>'
+         . '<span class="kv-n">' . sec_h(t($k['n'] === 1 ? 'fc.kv_carte_1' : 'fc.kv_carte', ['n' => $k['n']])) . '</span></span>';
 }
 
 /** Il mazzo e tutti i suoi sottomazzi: per avviare una partita sul ramo. */
@@ -1874,6 +1886,14 @@ function renderCatRow($id, $level, $all_cats, $cats_by_parent, $archPane = false
 
 
 
+<!-- SHEET: vista "conoscenza", carte per livello e spiegazione del punteggio -->
+<div id="sheetKv" class="modal-overlay">
+    <div class="sheet-panel">
+        <div id="kvCorpo"></div>
+        <button type="button" class="btn btn-cancel" style="width:100%;" data-on-click="chiudiModals()"><?php te('comune.chiudi'); ?></button>
+    </div>
+</div>
+
 <!-- SHEET: Colore cartella -->
 
 <div id="sheetColor" class="modal-overlay">
@@ -2008,7 +2028,7 @@ function renderCatRow($id, $level, $all_cats, $cats_by_parent, $archPane = false
 
 
 
-<?php echo standout_i18n_json(['comune', 'fc', 'vocab']); ?>
+<?php echo standout_i18n_json(['comune', 'fc', 'vocab', 'fcv']); ?>
 <script nonce="<?php echo sec_nonce(); ?>">
 var CAT_DATA = <?php echo json_encode($catJs, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 /* Il disegno di ogni icona dei mazzi (fc_icone.php), per la griglia e il foglio. */
@@ -2395,7 +2415,7 @@ function apriAggiungiFiglio(parentId, parentName, parentColor) {
        fcm_kv_punteggio (PHP), che il CSS mostra solo con l'occhio acceso. */
     function kvPunteggio(k){
         if (!k) return '';
-        return '<span class="kv-score" title="' + esc(T('fc.kv_punteggio_titolo')) + '"><b>' + (k.s === null ? '—' : k.s) + '</b><small>' + esc(T('fc.kv_punteggio')) + '</small></span>';
+        return '<button type="button" class="kv-score" title="' + esc(T('fc.kv_punteggio_titolo')) + '"><b>' + (k.s === null ? '—' : k.s) + '</b><small>' + esc(T('fc.kv_punteggio')) + '</small></button>';
     }
     function kvParti(k){
         if (!k || k.n <= 0) return '';
@@ -2405,8 +2425,10 @@ function apriAggiungiFiglio(parentId, parentName, parentColor) {
             if (k.ls !== null) pezzi.push(T('fc.kv_ultimo', { n: k.ls }));
             if (k.gg !== null) pezzi.push(k.gg === 0 ? T('fc.kv_oggi') : T(k.gg === 1 ? 'fc.kv_giorni_1' : 'fc.kv_giorni', { n: k.gg }));
         } else {
-            pezzi = [T('fc.dk_mai_giocato'), T(k.n === 1 ? 'fc.kv_carte_1' : 'fc.kv_carte', { n: k.n })];
+            pezzi = [T('fc.dk_mai_giocato')];
         }
+        /* nel riquadro sotto il punteggio non c'e' posto: quante carte lo dice la riga */
+        pezzi.unshift(kvCarte(k.n));
         var barra = '', gruppi = '';
         ['hard', 'learning', 'known', 'fresh'].forEach(function(g){
             var n = k.gr[g] || 0;
@@ -2414,8 +2436,61 @@ function apriAggiungiFiglio(parentId, parentName, parentColor) {
             barra += '<i class="kv-' + g + '" style="flex:' + n + '"></i>';
             gruppi += '<span><i class="kv-' + g + '"></i>' + esc(T('fc.kv_g_' + g)) + ' ' + Math.round(n / k.n * 100) + '%</span>';
         });
-        return '<span class="cs-kv"><span class="kv-riga">' + esc(pezzi.join(' · ')) + '</span><span class="kv-barra">' + barra + '</span><span class="kv-gruppi">' + gruppi + '</span></span>';
+        return '<span class="cs-kv"><span class="kv-riga">' + esc(pezzi.join(' · ')) + '</span><button type="button" class="kv-tocca" title="' + esc(T('fc.kv_livelli_apri')) + '"><span class="kv-barra">' + barra + '</span><span class="kv-gruppi">' + gruppi + '</span></button></span>';
     }
+    function kvCarte(n){ return T(n === 1 ? 'fc.kv_carte_1' : 'fc.kv_carte', { n: n }); }
+
+    /* ---------- Le due finestre della vista "conoscenza" (24/12/2026) ----------
+       Un tocco sulla barra: quante carte per ogni livello. Un tocco sul
+       punteggio: quanto varrebbe con i ripassi in pari, quanto si e' perso per
+       il ritardo, e qualche numero. Nell'app: KnowledgeSheets.tsx. */
+    var KV_LIVELLI = ['difficilissima', 'difficile', 'insidiosa', 'da_imparare', 'in_ripresa', 'sembra_facile', 'facile', 'quasi', 'la_sai', 'nuova'];
+    function kvTesta(c, k){
+        return '<div class="kvs-testa"><h3>' + esc(c.n) + '</h3><span>' + esc(kvCarte(k.n)) + '</span></div>';
+    }
+    function kvLivelli(c){
+        var l = c.st.l || {}, max = Math.max.apply(null, KV_LIVELLI.map(function(x){ return l[x] || 0; }).concat(1));
+        return kvTesta(c, c.st.kv) + KV_LIVELLI.map(function(x){
+            var n = l[x] || 0;
+            return '<div class="kvs-liv' + (n ? '' : ' is-zero') + '"><i class="kvs-punto cs-' + x + '"></i><span class="kvs-nome">' + esc(T('fcv.liv_' + x)) + '</span>'
+                 + '<span class="kvs-asta">' + (n ? '<i class="cs-' + x + '" style="width:' + (n / max * 100).toFixed(1) + '%"></i>' : '') + '</span><b>' + n + '</b></div>';
+        }).join('');
+    }
+    /* la frase in cima: prima il ritardo, se pesa, poi la fascia (knowledgeHeadline nell'app) */
+    function kvFrase(k){
+        if (k.s === null) return 'none';
+        if (k.b - k.s >= 10) return k.b >= 50 ? 'ripassa' : 'ritardo';
+        return k.f;
+    }
+    function kvSpiega(c){
+        var k = c.st.kv, giocata = k.s !== null;
+        var riga = function(t, v, cls){ return '<div class="kvs-riga' + (cls || '') + '"><span>' + esc(t) + '</span><b>' + v + '</b></div>'; };
+        var num = function(v, t){ return '<div class="kvs-num"><b>' + esc(v) + '</b><span>' + esc(t) + '</span></div>'; };
+        return kvTesta(c, k)
+             + '<div class="kvs-cima"><span class="kvs-voto">' + (giocata ? k.s : '—') + '</span><p>' + esc(T('fc.kv_t_' + kvFrase(k))) + '</p></div>'
+             + (giocata ? riga(T('fc.kv_vale'), k.b) + riga(T('fc.kv_persi'), k.b > k.s ? '−' + (k.b - k.s) : '0', k.b > k.s ? ' is-perso' : '') + riga(T('fc.kv_totale'), k.s, ' is-tot') : '')
+             + '<div class="kvs-numeri">'
+             + (giocata ? num(T('fc.kv_n_di', { n: k.rt, tot: k.n }), T('fc.kv_st_ripassa')) : '')
+             + (k.gg !== null ? num(T(k.gg === 0 ? 'fc.kv_gg_0' : k.gg === 1 ? 'fc.kv_gg_1' : 'fc.kv_gg', { n: k.gg }), T('fc.kv_st_quando')) : '')
+             + num(String(k.g), T(k.g === 1 ? 'fc.kv_st_partite_1' : 'fc.kv_st_partite'))
+             + (k.ls !== null ? num(k.ls + '%', T('fc.kv_st_ultima')) : '')
+             + '</div>'
+             + (k.p ? '<p class="kvs-nota">' + esc(T('fc.kv_spiega_pallido')) + '</p>' : '')
+             + '<p class="kvs-nota">' + esc(T('fc.kv_spiega')) + '</p>';
+    }
+    /* Vero se il tocco era sulla barra o sul punteggio, e la finestra si e' aperta. */
+    function apriConoscenza(e, id){
+        var punti = e.target.closest('.kv-score');
+        if (!punti && !e.target.closest('.kv-tocca')) return false;
+        var c = CAT_BY_ID[id], k = c && c.st && c.st.kv;
+        if (!k) return false;
+        var corpo = document.getElementById('kvCorpo');
+        corpo.className = 'kv-' + k.f;
+        corpo.innerHTML = punti ? kvSpiega(c) : kvLivelli(c);
+        openSheet(document.getElementById('sheetKv'));
+        return true;
+    }
+    document.getElementById('sheetKv').addEventListener('click', function(e){ if (e.target === this) chiudiModals(); });
     var SVG_APRI     = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
 
     function disegnaGriglia(){
@@ -2481,6 +2556,7 @@ function apriAggiungiFiglio(parentId, parentName, parentColor) {
            mostrare qui). */
         if (e.target.closest('.fc-subcat-go, .cs-badge-rip')) return;
         e.preventDefault();
+        if (apriConoscenza(e, id)) return;
         if (parseInt(card.dataset.subs, 10) > 0) {
             gridPercorso.push(id);
             disegnaGriglia();
@@ -3399,6 +3475,7 @@ function fcCatRowNavigate(e, el){
     }
     if (el.classList.contains('swiped-open') || el.classList.contains('swiped-open-l')) { chiudiTuttiSwipe(); return; }
     if (document.querySelector('.cat-row-main.swiped-open, .cat-row-main.swiped-open-l')) { chiudiTuttiSwipe(); return; }
+    if (row && apriConoscenza(e, parseInt(row.dataset.id, 10))) return;
     var link = el.getAttribute('data-cat-link');
     if (!link) return;
     /* Si ricorda quale categoria si sta per aprire: se poi si torna qui

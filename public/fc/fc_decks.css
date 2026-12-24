@@ -1174,16 +1174,16 @@ body.fc-vocab .hdr-play-btn{ box-shadow:0 2px 6px rgba(255,149,0,.3), 0 10px 22p
     margin-left:4px; background:var(--surface-2); }
 .cs-barra i{ display:block; height:100%; min-width:2px; }
 /* i colori dei livelli: gli stessi della pastiglia sulla carta (fc_game_juice.css) */
-.cs-barra .cs-la_sai{ background:#E0A800; }
-.cs-barra .cs-quasi{ background:var(--green, #34C759); }
-.cs-barra .cs-sembra_facile{ background:#00C7BE; }
-.cs-barra .cs-facile{ background:#2FD39B; }
-.cs-barra .cs-in_ripresa{ background:var(--purple, #AF52DE); }
-.cs-barra .cs-da_imparare{ background:#5E5CE6; }
-.cs-barra .cs-insidiosa{ background:var(--orange, #FF9500); }
-.cs-barra .cs-difficile{ background:var(--red, #FF3B30); }
-.cs-barra .cs-difficilissima{ background:#C9003B; }
-.cs-barra .cs-nuova{ background:color-mix(in srgb, #32ADE6 45%, var(--surface-2)); }
+.cs-barra .cs-la_sai, .kvs-liv .cs-la_sai{ background:#E0A800; }
+.cs-barra .cs-quasi, .kvs-liv .cs-quasi{ background:var(--green, #34C759); }
+.cs-barra .cs-sembra_facile, .kvs-liv .cs-sembra_facile{ background:#00C7BE; }
+.cs-barra .cs-facile, .kvs-liv .cs-facile{ background:#2FD39B; }
+.cs-barra .cs-in_ripresa, .kvs-liv .cs-in_ripresa{ background:var(--purple, #AF52DE); }
+.cs-barra .cs-da_imparare, .kvs-liv .cs-da_imparare{ background:#5E5CE6; }
+.cs-barra .cs-insidiosa, .kvs-liv .cs-insidiosa{ background:var(--orange, #FF9500); }
+.cs-barra .cs-difficile, .kvs-liv .cs-difficile{ background:var(--red, #FF3B30); }
+.cs-barra .cs-difficilissima, .kvs-liv .cs-difficilissima{ background:#C9003B; }
+.cs-barra .cs-nuova, .kvs-liv .cs-nuova{ background:color-mix(in srgb, #32ADE6 45%, var(--surface-2)); }
 /* barra + percentuale occupano una riga intera sotto partite e data */
 .cat-stats .cs-livelli{ flex:0 0 100%; display:flex; align-items:center; gap:8px; }
 .cat-stats .cs-livelli .cs-barra{ flex:1; width:auto; max-width:150px; margin-left:0; }
@@ -1290,10 +1290,10 @@ body.fc-vocab .hdr-play-btn{ box-shadow:0 2px 6px rgba(255,149,0,.3), 0 10px 22p
     .kv-weak{ --kv-ink:#FF6B61; }
 }
 
-.cs-kv, .kv-score{ display:none; }
+.cs-kv, .kv-score, .kv-n{ display:none; }
 body.fc-kv .cs-kv{ display:flex; flex-direction:column; gap:6px; margin-top:3px; min-width:0; width:100%; }
 body.fc-kv .cat-name-wrap{ flex:1; min-width:0; }
-body.fc-kv .kv-score{ display:flex; }
+body.fc-kv .kv-score, body.fc-kv .kv-n{ display:flex; }
 body.fc-kv .cat-stats, body.fc-kv .cat-badge, body.fc-kv .sc-livelli, body.fc-kv .fc-subcat-meta{ display:none; }
 
 body.fc-kv .cat-row:not(.kv-none) .cat-row-main{
@@ -1321,6 +1321,13 @@ body.fc-kv .fc-subcat-card.kv-pallido{ background-color:color-mix(in srgb, var(-
 .kv-known{ background:#30D158; }
 .kv-fresh{ background:#8E8E93; }
 
+/* la barra con i gruppi e il punteggio si toccano (apriConoscenza) */
+.kv-tocca, .kv-score{ appearance:none; -webkit-appearance:none; border:0; padding:0; margin:0; background:none; font:inherit; color:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.kv-tocca{ display:flex; flex-direction:column; gap:6px; width:100%; min-width:0; text-align:left; padding:5px 0; margin:-5px 0; }
+.kv-tocca:active, .kv-score:active{ opacity:.6; }
+.sel-mode .kv-tocca, .sel-mode .kv-score{ opacity:1; }
+.kv-lato{ flex-shrink:0; display:flex; flex-direction:column; align-items:center; gap:4px; }
+.kv-n{ font-size:11px; font-weight:700; color:var(--text-2); font-variant-numeric:tabular-nums; white-space:nowrap; line-height:1.1; }
 .kv-score{ flex-shrink:0; width:52px; height:52px; border-radius:14px; flex-direction:column;
     align-items:center; justify-content:center; color:var(--kv-ink);
     background:color-mix(in srgb, var(--kv) 22%, transparent); }
@@ -1336,3 +1343,31 @@ body.fc-kv .fc-subcat-card.kv-pallido{ background-color:color-mix(in srgb, var(-
 .fc-subcat-card .kv-score b{ font-size:16px; }
 .fc-subcat-card .kv-score small{ display:none; }
 .fc-subcat-card .cs-kv .kv-gruppi{ font-size:10.5px; gap:3px 8px; }
+
+/* le due finestre: carte per livello, spiegazione del punteggio */
+.kvs-testa{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin:4px 0 10px; }
+.kvs-testa h3{ margin:0; font-size:19px; font-weight:800; letter-spacing:-.01em; overflow-wrap:anywhere; }
+.kvs-testa span{ flex-shrink:0; font-size:15px; font-weight:700; color:var(--text-2); font-variant-numeric:tabular-nums; }
+#kvCorpo{ margin-bottom:18px; }
+.kvs-liv{ display:flex; align-items:center; gap:10px; padding:7px 0; font-size:15px; }
+.kvs-punto{ width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+.kvs-nome{ width:112px; flex-shrink:0; }
+.kvs-asta{ flex:1; height:6px; border-radius:99px; background:var(--surface-2); overflow:hidden; }
+.kvs-asta i{ display:block; height:100%; border-radius:99px; min-width:4px; }
+.kvs-liv b{ min-width:26px; text-align:right; font-weight:750; font-variant-numeric:tabular-nums; }
+.kvs-liv.is-zero{ color:var(--text-3); }
+.kvs-liv.is-zero .kvs-punto{ opacity:.4; }
+.kvs-cima{ display:flex; align-items:center; gap:14px; margin:4px 0 12px; }
+.kvs-cima p{ margin:0; font-size:17px; font-weight:750; line-height:1.3; }
+.kvs-voto{ flex-shrink:0; width:60px; height:60px; border-radius:16px; display:flex; align-items:center; justify-content:center;
+    font-size:25px; font-weight:800; font-variant-numeric:tabular-nums; color:var(--kv-ink, var(--text-2)); background:color-mix(in srgb, var(--kv, #8E8E93) 22%, transparent); }
+.kvs-riga{ display:flex; justify-content:space-between; gap:12px; padding:9px 0; font-size:15px; border-top:.5px solid var(--hairline-2); }
+.kvs-riga span{ color:var(--text-2); }
+.kvs-riga b{ font-weight:750; font-variant-numeric:tabular-nums; }
+.kvs-riga.is-perso b{ color:var(--red, #FF3B30); }
+.kvs-riga.is-tot span{ color:var(--text); font-weight:750; }
+.kvs-numeri{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin:8px 0 12px; }
+.kvs-num{ background:var(--surface-2); border-radius:14px; padding:11px 13px; }
+.kvs-num b{ display:block; font-size:18px; font-weight:800; font-variant-numeric:tabular-nums; }
+.kvs-num span{ font-size:12.5px; color:var(--text-2); }
+.kvs-nota{ margin:0 0 8px; font-size:13px; line-height:1.45; color:var(--text-2); }

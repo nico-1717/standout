@@ -56,6 +56,11 @@ function fck_punti(string $livello, ?int $giorni): float {
     return $punti * max(0.25, pow(0.5, $ritardo / (3 * $giro)));
 }
 
+/** Il ripasso di questa carta e' in ritardo (i suoi punti stanno calando)? */
+function fck_in_ritardo(string $livello, ?int $giorni): bool {
+    return (FCK_PUNTI[$livello] ?? 0) > 0 && $giorni !== null && $giorni > (FCK_GIORNI[$livello] ?? 1);
+}
+
 /** La fascia di un punteggio. */
 function fck_fascia(int $punteggio): string {
     foreach (FCK_FASCE as $min => $nome) if ($punteggio >= $min) return $nome;
