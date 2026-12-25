@@ -44,6 +44,51 @@ function fc_ripresa_posizione(int $gameId, string $kind): ?int {
 }
 
 /* ----------------------------------------------------------------------------
+   I POSTI VUOTI (25/12/2026)
+   Unire o eliminare una carta la toglie dalla sequenza delle partite gia'
+   iniziate: al suo posto resta un buco. Prima, arrivati al buco, la partita
+   credeva di essere alla fine e mostrava i risultati (e poi nello Storico
+   restava «da finire»). Un buco si salta; se e' gia' passato conta come fatto,
+   cosi' i numeri arrivano fino in fondo.
+   ---------------------------------------------------------------------------- */
+
+/** Le posizioni che esistono davvero: in sequenza, o con almeno una risposta. */
+function fc_posti_sql(string $kind): string {
+    $t = FC_TABELLE[$kind === 'vocab' ? 'vocab' : 'study'];
+    return "(SELECT position FROM {$t['sequence']} WHERE game_id = ? UNION SELECT position FROM {$t['plays']} WHERE game_id = ?)";
+}
+
+/** La prima posizione che esiste da $pos in avanti (o da $pos all'indietro). */
+function fc_posto_vicino(int $gameId, string $kind, int $pos, bool $indietro = false): ?int {
+    $r = sec_one('SELECT ' . ($indietro ? 'MAX' : 'MIN') . '(position) AS p FROM ' . fc_posti_sql($kind) . ' u WHERE position ' . ($indietro ? '<=' : '>=') . ' ?',
+                 [$gameId, $gameId, $pos]);
+    return ($r && (int)$r['p'] > 0) ? (int)$r['p'] : null;
+}
+
+/**
+ * Per ogni partita: 'ultima' = l'ultima posizione che esiste (il totale),
+ * 'saltati' = i buchi gia' passati.
+ * @param int[] $ids
+ * @return array<int, array{ultima:int, saltati:int}>
+ */
+function fc_posti(array $ids, string $kind): array {
+    if (!$ids) return [];
+    $t = FC_TABELLE[$kind === 'vocab' ? 'vocab' : 'study'];
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $out = [];
+    foreach (sec_all("SELECT u.game_id, MAX(u.position) AS ultima, COALESCE(MAX(f.fronte), 0) - COALESCE(SUM(u.position <= f.fronte), 0) AS saltati
+                        FROM (SELECT game_id, position FROM {$t['sequence']} WHERE game_id IN ($ph)
+                              UNION SELECT game_id, position FROM {$t['plays']} WHERE game_id IN ($ph)) u
+                        LEFT JOIN (SELECT game_id, MAX(position) AS fronte FROM {$t['plays']}
+                                    WHERE game_id IN ($ph) AND COALESCE(user_answer, '') <> '' GROUP BY game_id) f ON f.game_id = u.game_id
+                       WHERE u.position > 0
+                       GROUP BY u.game_id", array_merge($ids, $ids, $ids)) as $r) {
+        $out[(int)$r['game_id']] = ['ultima' => (int)$r['ultima'], 'saltati' => max(0, (int)$r['saltati'])];
+    }
+    return $out;
+}
+
+/* ----------------------------------------------------------------------------
    LA PARTITA LASCIATA A META' (una per tipo: studio, lingue)
    Serve alla Home e alla pagina principale delle flashcard: «Continua» e
    «Gioca» devono apparire per lo studio E per le lingue, ciascuno con la sua
@@ -70,6 +115,8 @@ function fc_partita_in_sospeso(int $uid, string $kind): ?array {
         /* posizioni chiuse: hanno righe e nessuna ancora da rispondere */
         $chiuse = (int)(sec_one("SELECT COUNT(*) AS n FROM (SELECT position FROM {$t['plays']} WHERE game_id = ?
                                   GROUP BY position HAVING SUM(COALESCE(user_answer, '') = '') = 0) q", [$id], 'i')['n'] ?? 0);
+        $posti = fc_posti([$id], $kind)[$id] ?? null;
+        if ($posti) { $totale = $posti['ultima']; $chiuse += $posti['saltati']; }
         $pos = fc_ripresa_posizione($id, $kind);
         if ($pos === null || $chiuse >= $totale) continue;
         $mazzo = sec_one("SELECT d.name FROM {$t['game_decks']} gd JOIN {$t['decks']} d ON d.id = gd.fc_category_id

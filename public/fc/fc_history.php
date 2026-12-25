@@ -102,7 +102,7 @@ function sfc_aggregati(array $ids): array {
     $agg = [];
     foreach ($ids as $id) {
         $agg[$id] = ['ok' => 0, 'ko' => 0, 'aperte' => 0, 'pend' => 0, 'prima_vuota' => 0, 'max_pos' => 0,
-                     'ultima_giocata' => '', 'seq' => 0, 'secondi' => 0, 'sessioni' => 0, 'ultima_sessione' => '',
+                     'ultima_giocata' => '', 'seq' => 0, 'saltati' => 0, 'secondi' => 0, 'sessioni' => 0, 'ultima_sessione' => '',
                      'cats' => []];
     }
     foreach (array_chunk($ids, 500) as $blocco) {
@@ -134,6 +134,12 @@ function sfc_aggregati(array $ids): array {
                            WHERE game_id IN ($ph) GROUP BY game_id", $blocco) as $r) {
             $agg[(int)$r['game_id']]['seq'] = (int)$r['n'];
         }
+        /* le carte unite o eliminate dopo l'avvio lasciano un buco nella
+           sequenza: il totale arriva all'ultima posizione, i buchi passati
+           contano come fatti (fc_posti, fc_ripresa.php) */
+        foreach (fc_posti($blocco, fc_is_vocab() ? 'vocab' : 'study') as $g => $p) {
+            if ($agg[$g]['seq'] > 0) { $agg[$g]['seq'] = $p['ultima']; $agg[$g]['saltati'] = $p['saltati']; }
+        }
 
         foreach (sec_all("SELECT game_id, SUM(duration_seconds) AS s, COUNT(*) AS n, MAX(updated_at) AS u
                             FROM fc_game_durations WHERE game_id IN ($ph) GROUP BY game_id", $blocco) as $r) {
@@ -158,7 +164,7 @@ function sfc_aggregati(array $ids): array {
 /* Una partita come la legge la pagina. */
 function sfc_riga(array $g, array $a): array {
     $seq = $a['seq'];
-    $chiuse = max(0, $a['aperte'] - $a['pend']);
+    $chiuse = max(0, $a['aperte'] - $a['pend']) + $a['saltati'];
 
     if ($seq > 0) {
         $totale = $seq;

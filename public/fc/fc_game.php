@@ -429,6 +429,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_GET['nc']) && !isset($_GET[
     }
 }
 
+/* Una carta unita o eliminata a partita iniziata lascia un buco nella sequenza:
+   si mostra direttamente la prima carta che c'e' dopo (senza rimando, cosi' vale
+   anche per il precaricamento). Vedi fc_posti() in fc_ripresa.php. */
+require_once __DIR__ . '/../../lib/fc/fc_ripresa.php';
+$fc_genere = $fc_vocab ? 'vocab' : 'study';
+$position = fc_posto_vicino((int)$game_id, $fc_genere, (int)$position) ?? $position;
+
 $row_unanswered = sec_one("SELECT MIN(position) AS min_p FROM " . fc_t('plays') . " WHERE game_id = ? AND user_answer = ''", [$game_id]);
 $first_unanswered = $row_unanswered ? $row_unanswered['min_p'] : null;
 
@@ -729,7 +736,6 @@ if (empty($gameplays)) {
            o un salto a mano), si va li' invece che ai risultati: li' si
            tornerebbe in loop ogni volta. Solo se e' DIETRO a quella chiesta,
            cosi' il rimando non puo' ripetersi. */
-        require_once __DIR__ . '/../../lib/fc/fc_ripresa.php';
         $da_fare = fc_ripresa_posizione((int)$game_id, fc_is_vocab() ? 'vocab' : 'study');
         if ($da_fare !== null && $da_fare < $position) {
             header("Location: fc_game.php?game_id=$game_id&position=$da_fare&status=$status&order=$order_param");
@@ -1102,6 +1108,15 @@ if ($parent_id > 0) {
 
 
 $total_words = $played_count + $to_play_count;
+
+/* fino all'ultima posizione che esiste, e i buchi gia' passati sono fatti */
+$fc_posti_ora = fc_posti([(int)$game_id], $fc_genere)[(int)$game_id] ?? null;
+if ($fc_posti_ora && sec_one("SELECT 1 AS x FROM " . fc_t('sequence') . " WHERE game_id = ? LIMIT 1", [$game_id])) {
+    $total_words = $fc_posti_ora['ultima'];
+    $answered_pages_count += $fc_posti_ora['saltati'];
+}
+$pos_prima = $position > 1 ? fc_posto_vicino((int)$game_id, $fc_genere, (int)$position - 1, true) : null;
+$pos_dopo = fc_posto_vicino((int)$game_id, $fc_genere, (int)$position + 1);
 
 if ($total_words == 0) $total_words = 1;
 
@@ -1622,13 +1637,13 @@ $fc_imp = fc_impostazioni((int)$current_user_id);
 
          data-pos="<?php echo (int)($position); ?>"
 
-         data-can-back="<?php echo ($position > 1) ? '1' : '0'; ?>"
+         data-can-back="<?php echo $pos_prima !== null ? '1' : '0'; ?>"
 
-         data-back-url="fc_game.php?game_id=<?php echo (int)($game_id); ?>&position=<?php echo (int)($position-1); ?>&status=<?php echo sec_h($status); ?>&order=<?php echo sec_h($order_param); ?>"
+         data-back-url="fc_game.php?game_id=<?php echo (int)($game_id); ?>&position=<?php echo (int)$pos_prima; ?>&status=<?php echo sec_h($status); ?>&order=<?php echo sec_h($order_param); ?>"
 
-         data-can-forward="<?php echo ($position < $max_position_generated || ($all_answered && $position < $total_words)) ? '1' : '0'; ?>"
+         data-can-forward="<?php echo ($position < $max_position_generated || ($all_answered && $pos_dopo !== null)) ? '1' : '0'; ?>"
 
-         data-forward-url="fc_game.php?game_id=<?php echo (int)($game_id); ?>&position=<?php echo (int)($position+1); ?>&status=<?php echo sec_h($status); ?>&order=<?php echo sec_h($order_param); ?>"
+         data-forward-url="fc_game.php?game_id=<?php echo (int)($game_id); ?>&position=<?php echo (int)($pos_dopo ?? $position + 1); ?>&status=<?php echo sec_h($status); ?>&order=<?php echo sec_h($order_param); ?>"
 
          data-ripasso-salta="<?php echo $fc_padre_saltato_id > 0 ? '1' : '0'; ?>"
          data-ripasso="<?php echo (int)($game_info['parent_id'] ?? 0) > 0 ? '1' : '0'; ?>"
@@ -2414,9 +2429,9 @@ $fc_imp = fc_impostazioni((int)$current_user_id);
 
                 <div class="nav-row">
 
-                    <?php if ($position > 1): ?>
+                    <?php if ($pos_prima !== null): ?>
 
-                        <a href="fc_game.php?game_id=<?php echo (int)($game_id); ?>&position=<?php echo (int)($position-1); ?>&status=<?php echo sec_h($status); ?>&order=<?php echo sec_h($order_param); ?>" class="nav-btn action-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg> <?php te('comune.indietro'); ?></a>
+                        <a href="fc_game.php?game_id=<?php echo (int)($game_id); ?>&position=<?php echo (int)$pos_prima; ?>&status=<?php echo sec_h($status); ?>&order=<?php echo sec_h($order_param); ?>" class="nav-btn action-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg> <?php te('comune.indietro'); ?></a>
 
                     <?php endif; ?>
 
@@ -2427,11 +2442,11 @@ $fc_imp = fc_impostazioni((int)$current_user_id);
                              a saltarla, e la posizione resterebbe indietro. */ ?>
                     <?php if ($all_answered && $position < $max_position_generated): ?>
 
-                        <a href="fc_game.php?game_id=<?php echo (int)($game_id); ?>&position=<?php echo (int)($position+1); ?>&status=<?php echo sec_h($status); ?>&order=<?php echo sec_h($order_param); ?>" class="nav-btn nav-fwd action-btn"><?php te('fc.gm_avanti'); ?> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></a>
+                        <a href="fc_game.php?game_id=<?php echo (int)($game_id); ?>&position=<?php echo (int)($pos_dopo ?? $position + 1); ?>&status=<?php echo sec_h($status); ?>&order=<?php echo sec_h($order_param); ?>" class="nav-btn nav-fwd action-btn"><?php te('fc.gm_avanti'); ?> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></a>
 
-                    <?php elseif ($all_answered && $position < $total_words): ?>
+                    <?php elseif ($all_answered && $pos_dopo !== null): ?>
 
-                        <a href="fc_game.php?game_id=<?php echo (int)($game_id); ?>&position=<?php echo (int)($position+1); ?>&status=<?php echo sec_h($status); ?>&order=<?php echo sec_h($order_param); ?>" class="nav-btn nav-fwd action-btn"><?php te('fc.gm_avanti'); ?> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></a>
+                        <a href="fc_game.php?game_id=<?php echo (int)($game_id); ?>&position=<?php echo (int)($pos_dopo ?? $position + 1); ?>&status=<?php echo sec_h($status); ?>&order=<?php echo sec_h($order_param); ?>" class="nav-btn nav-fwd action-btn"><?php te('fc.gm_avanti'); ?> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></a>
 
                     <?php endif; ?>
 

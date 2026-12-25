@@ -449,6 +449,12 @@ $fcr_lv_giu = count($fcr_livelli) - $fcr_lv_su;
    fc_game.php rimandava qui e «Continua partita» sembrava rotto. */
 require_once __DIR__ . '/../../lib/fc/fc_ripresa.php';
 $resume_position = fc_ripresa_posizione((int)$game_id, fc_is_vocab() ? 'vocab' : 'study');
+/* con i posti vuoti delle carte unite o eliminate a partita iniziata, come nello Storico (fc_posti) */
+$fcr_posti = fc_posti([(int)$game_id], fc_is_vocab() ? 'vocab' : 'study')[(int)$game_id] ?? null;
+if ($fcr_posti && sec_one("SELECT 1 AS x FROM " . fc_t('sequence') . " WHERE game_id = ? LIMIT 1", [$game_id])) {
+    $total_pages = $fcr_posti['ultima'];
+    $played_positions_count += $fcr_posti['saltati'];
+}
 ?>
 
 
