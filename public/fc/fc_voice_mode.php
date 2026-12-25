@@ -209,6 +209,19 @@ foreach (['it', 'en'] as $vg_l) {
 ?>
 <script type="application/json" id="vg-comandi"><?php echo json_encode(['lingua_sito' => standout_lingua(), 'comandi' => $vg_comandi, 'vocab' => fc_is_vocab(), 'lettura' => (fc_is_vocab() && isset($vg_lettura)) ? $vg_lettura : '1100'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
 
+<?php
+/* Le parole che SUONANO come la risposta («were» per «where», «chin» per
+   «shin»): solo se si studia l'inglese. Vedi fc_sounds.js. */
+$vg_suoni = fc_is_vocab() && strpos((string)(fc_corso()['learn_lang'] ?? ''), 'en') === 0;
+if ($vg_suoni):
+    $vg_nel_corso = 'JOIN fc_vocab_decks d ON d.id = c.category_id WHERE d.user_id = ? AND d.course_id = ?';
+    $vg_altre = array_column(sec_all("SELECT c.word AS word FROM fc_vocab_cards c $vg_nel_corso
+                                      UNION SELECT s.word FROM fc_vocab_subcards s JOIN fc_vocab_cards c ON c.id = s.parent_id $vg_nel_corso",
+        [(int)$user_id, fc_corso_id(), (int)$user_id, fc_corso_id()]), 'word');
+?>
+<script src="<?php echo PWA_BASE; ?>fc/fc_sounds.js?v=<?php echo @filemtime(__DIR__ . '/fc_sounds.js') ?: 1; ?>"></script>
+<script type="application/json" id="vg-suoni"><?php echo json_encode(['url' => PWA_BASE . 'fc/fc_sounds.json?v=' . (@filemtime(__DIR__ . '/fc_sounds.json') ?: 1), 'altre' => $vg_altre], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
+<?php endif; ?>
 <script nonce="<?php echo sec_nonce(); ?>">
 (function () {
     'use strict';
@@ -884,9 +897,11 @@ foreach (['it', 'en'] as $vg_l) {
     }
 
     var risposteAttese = [];
+    var attesaDaStudiare = false;   // la risposta e' nella lingua che si studia (il lato «learn»)
     function leggiRispostaAttesa(card, idx) {
         var r = testoDi('#ans-section-' + idx + ' .raw-text');
         risposteAttese = r ? variantiRisposta(r.testo) : [];
+        attesaDaStudiare = !!r && r.lato === 'learn';
         return r;
     }
 
@@ -894,7 +909,7 @@ foreach (['it', 'en'] as $vg_l) {
        lettera sbagliata cambia la parola), le altre con un po' di tolleranza:
        il riconoscitore scrive "gif up" per "give up". Si guardano anche
        finestre di parole dentro una frase piu' lunga ("uhm give up now"). */
-    function eRispostaGiusta(trascritto) {
+    function eRispostaGiusta(trascritto, modo) {
         var t = normRisp(trascritto);
         if (!t || !risposteAttese.length) return false;
         var parole = t.split(' ');
@@ -907,7 +922,28 @@ foreach (['it', 'en'] as $vg_l) {
             }
             if (n === 1 && v.length > 4 && similarity(t, v) >= soglia) return true;
         }
-        return false;
+        return suonaGiusta(t, modo);
+    }
+
+    /* In inglese tante parole suonano quasi uguali, e il microfono ne scrive
+       una per l'altra: «were» o «wear» per «where», «chin» o «hi» per «shin».
+       Qui si confronta il SUONO (fc_sounds.js). Le altre parole del corso
+       contano per quello che sono: detto «chin», se «chin» e' un'altra carta,
+       non e' «shin». Il dizionario si scarica quando si accende il microfono. */
+    var SUONI = null, ALTRE = {};
+    try { SUONI = JSON.parse(document.getElementById('vg-suoni').textContent); } catch (e) { SUONI = null; }
+    if (SUONI) (SUONI.altre || []).forEach(function (w) { variantiRisposta(w).forEach(function (v) { ALTRE[v] = true; }); });
+    function caricaSuoni() {
+        if (!SUONI || !window.fcSuoni || window.fcSuoni.pronto() || SUONI.chiesto) return;
+        SUONI.chiesto = true;
+        fetch(SUONI.url).then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+            .then(function (d) { window.fcSuoni.carica(d); }).catch(function () { SUONI.chiesto = false; });
+    }
+    function suonaGiusta(t, modo) {
+        if (!SUONI || !attesaDaStudiare || !window.fcSuoni || !window.fcSuoni.pronto()) return false;
+        /* «right» o «wrong» detti prima della risposta non fanno niente: valgono solo se la risposta suona identica */
+        var comando = COMMANDS.corretto.concat(COMMANDS.errato).some(function (f) { return normalize(f) === t; });
+        return window.fcSuoni.eLaRisposta(t, risposteAttese, comando ? 'stretto' : modo, ALTRE);
     }
 
     function annullaAutoVoto() {
@@ -951,12 +987,12 @@ foreach (['it', 'en'] as $vg_l) {
 
     /* Una trascrizione (provvisoria o finale, con le sue alternative): se e'
        la risposta giusta, la carta va avanti da sola. */
-    function provaRispostaParola(res) {
-        if (VOC && VG.phase === 'boss-q') return provaBoss(res);
+    function provaRispostaParola(res, modo) {
+        if (VOC && VG.phase === 'boss-q') return provaBoss(res, modo);
         if (!VOC || VG.phase !== 'question' || autoVotoTimer) return false;
         for (var a = 0; a < res.length; a++) {
             if (eEco(res[a].transcript)) continue;
-            if (eRispostaGiusta(res[a].transcript)) { rispostaDettaGiusta(); return true; }
+            if (eRispostaGiusta(res[a].transcript, modo)) { rispostaDettaGiusta(); return true; }
         }
         return false;
     }
@@ -1439,11 +1475,11 @@ foreach (['it', 'en'] as $vg_l) {
     }
     /* Nelle parole, la parola giusta detta davanti al boss vale «risposta» +
        «corretto»: si apre, si lascia un attimo per vederla e si va avanti. */
-    function provaBoss(res) {
+    function provaBoss(res, modo) {
         if (!risposteAttese.length) return false;
         for (var a = 0; a < res.length; a++) {
             if (eEco(res[a].transcript)) continue;
-            if (!eRispostaGiusta(res[a].transcript)) continue;
+            if (!eRispostaGiusta(res[a].transcript, modo)) continue;
             var mio = ++bossAutoTok;
             bossAutoFino = Date.now() + PAUSA_AUTO_MS + 400;
             showCaption('✓ ' + res[a].transcript, 'recognized');
@@ -1478,6 +1514,7 @@ foreach (['it', 'en'] as $vg_l) {
                 VG.phase = 'boss-q';
                 stopTuttoIlParlato();
                 risposteAttese = VOC ? variantiRisposta(d.attesa) : [];
+                attesaDaStudiare = VOC;
                 if (VOC && recognition) {
                     var vl = voceLato('learn');
                     if (recognition.lang !== vl) { recognition.lang = vl; if (isRecognizing) { try { recognition.abort(); } catch (er) {} } }
@@ -1890,6 +1927,15 @@ foreach (['it', 'en'] as $vg_l) {
     function votoAutomaticoInArrivo() {
         return VG.phase === 'auto-ok' || (VG.phase === 'boss-a' && Date.now() < bossAutoFino);
     }
+    /* La frase finale arriva tardi: se le parole non cambiano per un attimo, la
+       persona ha gia' finito, e si guarda subito anche chi ci va vicino. */
+    var silenzioTimer = null;
+    function aspettaSilenzio(i, res) {
+        silenzioTimer = setTimeout(function () {
+            if (!VG.active || !rispostaCoperta() || risultatiGiaUsati[i]) return;
+            if (provaRispostaParola(res, 'finita')) risultatiGiaUsati[i] = true;
+        }, 650);
+    }
     function eseguiComando(best) {
         /* Mentre arriva il «corretto» automatico, «sbagliato» conta solo detto
            esatto: i suoni simili sono la lettura della risposta. */
@@ -1946,6 +1992,7 @@ foreach (['it', 'en'] as $vg_l) {
                riconoscimento largo dipende da cosa c'e' sullo schermo (domanda
                o risposta), e la carta si puo' aprire anche con un tocco. */
             sincronizzaFase();
+            clearTimeout(silenzioTimer);
             var larghi = intentiLoose();
             // Mentre una voce-file (Piper/server) parla dalle casse, il microfono
             // può sentire NOI: alziamo l'asticella dei comandi (accettiamo solo
@@ -1961,7 +2008,11 @@ foreach (['it', 'en'] as $vg_l) {
                 /* Nelle parole la risposta detta giusta viene PRIMA dei
                    comandi: se la parola da indovinare fosse «password» (o
                    «answer») non deve essere scambiata per un comando. */
-                if (VOC && provaRispostaParola(res)) { risultatiGiaUsati[i] = true; continue; }
+                /* «stretto» se nella frase c'e' anche la voce che legge la carta,
+                   «finita» quando la persona ha smesso di parlare. */
+                var modo = frasiConLettura[i] ? 'stretto' : (res.isFinal ? 'finita' : 'subito');
+                if (VOC && provaRispostaParola(res, modo)) { risultatiGiaUsati[i] = true; continue; }
+                if (VOC && modo === 'subito') aspettaSilenzio(i, res);
                 if (res.isFinal) {
                     var best = null;
                     for (var a = 0; a < res.length; a++) {
@@ -2120,6 +2171,7 @@ foreach (['it', 'en'] as $vg_l) {
         VG.pendingGrade = false;
         VG.shouldListen = true; 
 
+        caricaSuoni();
         acquireEchoCancelledStream();
 
         if (typeof ttsSettings !== 'undefined') {
