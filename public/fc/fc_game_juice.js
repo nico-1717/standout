@@ -398,20 +398,49 @@
             S.serie = Math.min(S.serie, dopo);
         }
         disegnaSerie(true);
+        livelloRifatto(card, giusta);
         salva();
+    }
+
+    /* le statistiche di una carta con una risposta in piu'.
+       in un ripasso la risposta si scrive in minuscolo, come fa il server: la giusta
+       dice anche a che ripasso (pesa meno), la sbagliata e' sempre 'w' */
+    function conRisposta(s, giusta) {
+        var prof = DATI ? Math.min(6, Number(DATI.prof || (DATI.ripasso ? 1 : 0))) : 0;
+        var lettera = giusta ? GIUSTE.charAt(prof) : (prof > 0 ? 'w' : 'W');
+        return { c: s.c + (giusta ? 1 : 0), w: s.w + (giusta ? 0 : 1), u: (String(s.u || '') + lettera).slice(-STORIA), k: s.k };
+    }
+
+    /* Una carta gia' risposta a cui si cambia il verdetto: il livello si rifa' da
+       quello che aveva prima della risposta (data-fcv-prima, fc_game.php). */
+    function livelloRifatto(card, giusta) {
+        var p = null;
+        try { p = card && JSON.parse(card.getAttribute('data-fcv-prima') || 'null'); } catch (e) {}
+        if (!p) return;
+        var n = conRisposta(p, giusta), vecchie = statsDi(card);
+        n.k = vecchie ? vecchie.k : undefined;
+        card.setAttribute('data-fcv-stats', JSON.stringify(n));
+        livelloSullaCarta(card);
+        rigaCambio(card, livello(p.c, p.w, p.u), livello(n.c, n.w, n.u));
+    }
+    /* «Facile → Insidiosa» sotto il verdetto (la disegna anche il server, fc_game.php);
+       finche' la carta non e' fra quelle gia' risposte il CSS la tiene nascosta */
+    function rigaCambio(card, da, a) {
+        var riga = card.querySelector(':scope > .fcg-liv-cambio');
+        if (!riga) { riga = el('div', 'fcg-liv-cambio'); card.appendChild(riga); }
+        riga.hidden = da === a;
+        riga.innerHTML = badgeHtml(da) + '<span class="fcg-toast-arr">→</span>' + badgeHtml(a);
     }
 
     function livelloDopoVoto(card, giusta) {
         var s = card && statsDi(card);
         if (!s) return;
         var prima = livello(s.c, s.w, s.u);
-        /* in un ripasso la risposta si scrive in minuscolo, come fa il server: la giusta
-           dice anche a che ripasso (pesa meno), la sbagliata e' sempre 'w' */
-        var prof = DATI ? Math.min(6, Number(DATI.prof || (DATI.ripasso ? 1 : 0))) : 0;
-        var lettera = giusta ? GIUSTE.charAt(prof) : (prof > 0 ? 'w' : 'W');
-        var n = { c: s.c + (giusta ? 1 : 0), w: s.w + (giusta ? 0 : 1), u: (String(s.u || '') + lettera).slice(-STORIA), k: s.k };
+        var n = conRisposta(s, giusta);
         var dopo = livello(n.c, n.w, n.u);
         card.setAttribute('data-fcv-stats', JSON.stringify(n));
+        card.setAttribute('data-fcv-prima', JSON.stringify(s));
+        rigaCambio(card, prima, dopo);
         livelloSullaCarta(card);   // il chip sulla carta segue subito il nuovo livello
         if (dopo === prima) return;
         var giu = dopo === 'difficile' || dopo === 'difficilissima';

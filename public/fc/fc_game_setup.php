@@ -174,8 +174,9 @@ $IC_FLAME = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 
     <?php /* Le piastrelle: accese = arancioni. «Solo difficili» sceglie i livelli
              da ripassare (gli stessi di «solo le difficili» nel mazzo). */ ?>
-    <div class="gs-tiles<?php echo $fc_vocab ? '' : ' gs-tiles-2'; ?>">
+    <div class="gs-tiles<?php echo $fc_vocab ? ' gs-tiles-2' : ''; ?>">
         <label class="gs-tile"><input type="checkbox" id="gsShuffle"<?php echo $fc_vocab ? ' checked' : ''; ?>><span><?php echo $IC_SHUFFLE; ?><?php te('fc.cg_mescola'); ?></span></label>
+        <label class="gs-tile"><input type="checkbox" id="gsKids"><span><?php echo $IC_SHUFFLE; ?><?php te('fc.cg_mescola_figlie'); ?></span></label>
         <?php if ($fc_vocab): ?>
         <label class="gs-tile" title="<?php echo sec_h(t('fcv.indizi_aperti') . ' — ' . t('fcv.indizi_aperti_sub')); ?>"><input type="checkbox" id="fcvIndiziAperti"<?php echo $fc_indizi ? ' checked' : ''; ?>><span><?php echo $IC_BULB; ?><?php te('fc.cg_indizi'); ?></span></label>
         <?php endif; ?>
@@ -335,6 +336,7 @@ $IC_FLAME = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
         if (dir()) q += '&dir=' + encodeURIComponent(dir());
         var lv = levels();
         if (lv.length) q += '&livelli=' + encodeURIComponent(lv.join(','));
+        if ($('gsKids').checked) q += '&figlie=1';
         return fcUrl(q);
     }
 
@@ -370,6 +372,12 @@ $IC_FLAME = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
     }
     document.querySelectorAll('input[name="game_status"], input[name="game_level"]').forEach(function (r) { r.addEventListener('change', refresh); });
     $('gsShuffle').addEventListener('change', function () { if (data && data.total) $('gsPlay').href = startUrl(); paintOrderNote(); });
+    /* le sottocarte mescolate: la scelta resta per la prossima partita (questo browser) */
+    try { $('gsKids').checked = localStorage.getItem('fc_mescola_figlie') === '1'; } catch (e) {}
+    $('gsKids').addEventListener('change', function () {
+        try { localStorage.setItem('fc_mescola_figlie', this.checked ? '1' : '0'); } catch (e) {}
+        if (data && data.total) $('gsPlay').href = startUrl();
+    });
     $('gsHard').addEventListener('change', function () {
         var on = this.checked;
         document.querySelectorAll('input[name="game_level"]').forEach(function (x) { x.checked = on && HARD.indexOf(x.value) >= 0; });

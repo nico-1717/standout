@@ -101,6 +101,9 @@ sec_q("INSERT INTO fc_games (game_date, score, type, kind, course_id, card_statu
        VALUES (NOW(), 0, ?, ?, ?, ?, 'random', ?, ?, ?, ?)",
       [$type, fc_tipo(), fc_is_vocab() ? fc_corso_id() : null, $card_status, $current_user_id, $parent_id, $tot_padri, $tot_carte]);
 $new_game_id = sec_insert_id();
+/* le sottocarte mescolate come nella partita di origine (con un ordine nuovo) */
+require_once __DIR__ . '/../../lib/fc/fc_parti.php';
+fc_figlie_scrivi((int)$new_game_id, !empty(sec_one("SELECT * FROM fc_games WHERE id = ?", [$parent_id])['shuffle_children']));
 
 sec_q("INSERT INTO fc_game_durations (game_id, start_time, duration_seconds, updated_at)
        VALUES (?, NOW(), 0, NOW())", [$new_game_id]);

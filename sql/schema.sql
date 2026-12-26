@@ -181,6 +181,7 @@ CREATE TABLE `fc_games` (
   `course_id` int UNSIGNED DEFAULT NULL,
   `card_status` varchar(10) DEFAULT NULL,
   `part_levels` varchar(160) DEFAULT NULL COMMENT 'Livelli scelti, separati da virgole: si giocano solo le parti a quei livelli (NULL = tutti)',
+  `shuffle_children` tinyint NOT NULL DEFAULT '0' COMMENT '1 = anche le sottocarte in ordine casuale (la carta madre resta prima)',
   `user_id` int DEFAULT NULL,
   `parent_id` int DEFAULT NULL,
   `total_father_words` int DEFAULT '0',

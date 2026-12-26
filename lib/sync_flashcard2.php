@@ -136,7 +136,7 @@ function sync_fc_esempi_applica(int $uid, string $uuid, string $op, array $patch
     if ($er = sync_fc_controlla('fc_study_examples', $patch, $riga === null)) return $er;
     $testo = $riga ? $riga['example_text'] : null;
     if (array_key_exists('example_text', $patch)) {
-        $testo = sync_fc_testo($patch['example_text'], 2000, true);
+        $testo = sync_fc_testo_righe($patch['example_text'], 2000, true);
         if ($testo === false) return sync_rifiuto('validation', 'example_text', 'example_text must be text');
     }
     if ($riga) {
@@ -242,12 +242,20 @@ function sync_fc_partite_applica(int $uid, string $uuid, string $op, array $patc
         $livelli = $patch['part_levels'];
     }
 
+    // anche le figlie mescolate (fc_parti.php): si sceglie quando la partita nasce
+    $figlie = null;
+    if (($patch['shuffle_children'] ?? null) !== null) {
+        $figlie = sync_fc2_intero($patch['shuffle_children'], 0, 1);
+        if ($figlie === null) return sync_rifiuto('validation', 'shuffle_children', 'shuffle_children must be 0 or 1');
+    }
+
     if ($riga === null) {
         if ($er = sync_fc2_inserisci('fc_games', $uuid,
             "INSERT INTO fc_games (game_date, score, type, kind, course_id, card_status, game_order, user_id, parent_id, total_father_words, total_words_with_children, max_card_id)
              VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             [$r['game_date'], $r['score'], $r['type'], $kind, $corso, $r['card_status'], $r['game_order'], $uid, $r['parent_id'], $r['total_father_words'], $r['total_words_with_children'], $r['max_card_id']])) return $er;
         if ($livelli !== null && sync_colonna_c_e('fc_games', 'part_levels')) sec_q("UPDATE fc_games SET part_levels = ? WHERE user_id = ? AND uuid = ?", [$livelli, $uid, $uuid]);
+        if ($figlie && sync_colonna_c_e('fc_games', 'shuffle_children')) sec_q("UPDATE fc_games SET shuffle_children = 1 WHERE user_id = ? AND uuid = ?", [$uid, $uuid]);
     } else {
         sec_q("UPDATE fc_games SET game_date = ?, score = ?, game_order = ?, total_father_words = ?, total_words_with_children = ?, max_card_id = ? WHERE id = ? AND user_id = ?",
               [$r['game_date'], $r['score'], $r['game_order'], $r['total_father_words'], $r['total_words_with_children'], $r['max_card_id'], (int)$riga['id'], $uid]);
@@ -478,7 +486,7 @@ function sync_fc_bozze_applica(int $uid, string $uuid, string $op, array $patch)
         $set['front'] = $f;
     }
     if (array_key_exists('back', $patch)) {
-        $b = sync_fc_testo($patch['back'], 2000, true);
+        $b = sync_fc_testo_righe($patch['back'], 2000, true);
         if ($b === false) return sync_rifiuto('validation', 'back', 'back must be text');
         $set['back'] = $b ?? '';
     }

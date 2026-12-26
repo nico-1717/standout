@@ -28,6 +28,15 @@ function sync_fc_testo($v, int $max, bool $nullo) {
     return ($s === '' && $nullo) ? null : $s;
 }
 
+/** Come sync_fc_testo, ma per i testi che vanno a capo (note, esempi, retro di una
+ *  carta rapida): sul sito passano da sec_text(), qui prima perdevano gli a capo. */
+function sync_fc_testo_righe($v, int $max, bool $nullo) {
+    if ($v === null) return $nullo ? null : false;
+    if (!is_string($v)) return false;
+    $s = sec_text($v, $max);
+    return ($s === '' && $nullo) ? null : $s;
+}
+
 /** Un documento di carta (JSON del sito o testo): non si tocca, ma ha un tetto di dimensione. */
 function sync_fc_documento($v) {
     if ($v === null || $v === '') return null;
@@ -165,7 +174,7 @@ function sync_fc_mazzi_applica(int $uid, string $uuid, string $op, array $patch)
         else $r['icon'] = $patch['icon'];
     }
     if (array_key_exists('notes', $patch)) {
-        $v = sync_fc_testo($patch['notes'], 20000, true);
+        $v = sync_fc_testo_righe($patch['notes'], 20000, true);
         if ($v === false) return sync_rifiuto('validation', 'notes', 'notes must be text');
         $r['notes'] = $v;
     }

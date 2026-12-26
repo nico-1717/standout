@@ -46,6 +46,27 @@ function fc_parti_scrivi(int $gameId, array $livelli): void {
     sec_q("UPDATE fc_games SET part_levels = ? WHERE id = ?", [implode(',', array_keys($livelli)), $gameId]);
 }
 
+/* LE FIGLIE MESCOLATE (26/12/2026): «Mescola sottocarte» nella nuova partita.
+   La madre resta prima; le figlie vengono in un ordine a caso che pero' e' sempre
+   lo stesso dentro la partita (tornare indietro o riaprirla non le rimescola) e
+   uguale nell'app: lo SHA1 di uuid della partita + uuid della figlia. */
+function fc_figlie_attiva(): bool {
+    static $ok = null;
+    if ($ok === null) $ok = (bool)sec_one("SHOW COLUMNS FROM fc_games LIKE 'shuffle_children'");
+    return $ok;
+}
+
+function fc_figlie_scrivi(int $gameId, bool $mescola): void {
+    if ($mescola && fc_figlie_attiva()) sec_q("UPDATE fc_games SET shuffle_children = 1 WHERE id = ?", [$gameId]);
+}
+
+/** Il pezzo di ORDER BY delle figlie ($ch = l'alias della tabella delle figlie). */
+function fc_figlie_ordine(?array $game, string $ch = 'ch'): string {
+    $u = (string)($game['uuid'] ?? '');
+    if (empty($game['shuffle_children']) || !preg_match('/^[0-9a-f-]{36}$/i', $u)) return "$ch.custom_order ASC";
+    return "SHA1(LOWER(CONCAT('$u', $ch.uuid))) ASC";
+}
+
 /** Le figlie di ogni madre vera (is_father = 1): [id => [id_child, ...]]. */
 function fc_parti_figlie(array $padri): array {
     $out = [];

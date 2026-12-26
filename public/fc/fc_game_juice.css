@@ -36,6 +36,12 @@ html.fcg-finale .fill-pages{
     display:flex; align-items:center; justify-content:center; pointer-events:none;
 }
 .fcg-liv-riga .fcg-liv{ order:0; }
+/* piu' carte in pagina: «Concetto principale» sotto il livello, non dietro (come nell'app) */
+.card-box .fcg-liv-riga ~ .card-title{ margin-top:38px; padding-left:0; padding-right:0; min-height:0; }
+/* una carta gia' risposta: il livello di prima -> quello di adesso, sotto il verdetto */
+.fcg-liv-cambio{ display:flex; align-items:center; justify-content:center; gap:6px; margin-top:12px; }
+.fcg-liv-cambio[hidden], .card-box:not(.graded) .fcg-liv-cambio{ display:none; }
+.fcg-liv-cambio .fcg-liv{ order:0; }
 .fcg-liv b{ font-weight:800; }
 .fcg-liv-nuova{ --c:#64D2FF; }
 .fcg-liv-da_imparare{ --c:#5E5CE6; }

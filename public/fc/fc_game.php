@@ -705,13 +705,16 @@ if ($chrono_last) {
 
 // 3. Recupero o Generazione delle carte per questa Pagina (Position)
 
+/* le figlie nel loro ordine, o mescolate se la partita e' nata cosi' */
+$fc_ordine_figlie = fc_figlie_ordine($game_info);
+
 $gameplays = sec_all("SELECT g.* FROM " . fc_t('plays') . " g
                       LEFT JOIN " . fc_t('subcards') . " ch ON ch.id_child = g.fc_child_id
                       WHERE g.game_id = ? AND g.position = ?
                       /* Il padre (fc_child_id NULL) sempre per primo, poi i figli nel
                          loro ordine: senza ORDER BY l'ordine lo decideva il database,
                          ed e' cosi' che il concetto principale finiva in fondo. */
-                      ORDER BY (g.fc_child_id IS NOT NULL) ASC, ch.custom_order ASC, g.id ASC",
+                      ORDER BY (g.fc_child_id IS NOT NULL) ASC, " . $fc_ordine_figlie . ", g.id ASC",
                      [$game_id, $position]);
 
 if (empty($gameplays)) {
@@ -821,7 +824,7 @@ if (empty($gameplays)) {
                       /* Il padre (fc_child_id NULL) sempre per primo, poi i figli nel
                          loro ordine: senza ORDER BY l'ordine lo decideva il database,
                          ed e' cosi' che il concetto principale finiva in fondo. */
-                      ORDER BY (g.fc_child_id IS NOT NULL) ASC, ch.custom_order ASC, g.id ASC",
+                      ORDER BY (g.fc_child_id IS NOT NULL) ASC, " . $fc_ordine_figlie . ", g.id ASC",
                      [$game_id, $position]);
 }
 
@@ -965,6 +968,15 @@ if (true) { /* lingue e studio */
         if ($cc['is_child']) $fcg_figli[] = (int)$cc['gameplay_idimmagine']; else $fcg_padri[] = (int)$cc['gameplay_idimmagine'];
     }
     $fcg_stats = fcv_stats_carte($fcg_padri, $fcg_figli);
+    /* Una carta GIA' risposta mostra il livello che ha preso con quella risposta e,
+       se e' cambiato, da dove veniva (26/12/2026). */
+    $fcg_risposte = [];
+    foreach ($cards_to_show as $cc) {
+        if (!empty($cc['is_titolo']) || !empty($cc['ereditata']) || !in_array($cc['user_answer'], ['Correct', 'Wrong'], true)) continue;
+        $fcg_risposte[($cc['is_child'] ? 'c' : 'p') . (int)$cc['gameplay_idimmagine']] = true;
+    }
+    $fcg_cambi = fcv_stats_risposte(array_keys($fcg_risposte), (int)$game_id);
+    foreach ($fcg_cambi as $k_c => $v_c) $fcg_stats[$k_c] = $v_c['dopo'];
     $fcg_serie = fcv_serie_partita($game_id);
     $fcg_fronte = (int)(sec_one("SELECT MAX(position) AS p FROM " . fc_t('plays') . "
                                   WHERE game_id = ? AND user_answer IN ('Correct', 'Wrong')", [$game_id])['p'] ?? 0);
@@ -1160,7 +1172,7 @@ $q_hist = sec_all("SELECT g.position, g.fc_image_id, g.fc_child_id, g.user_answe
                    FROM " . fc_t('plays') . " g
                    LEFT JOIN " . fc_t('subcards') . " ch ON ch.id_child = g.fc_child_id
                    WHERE g.game_id = ? AND COALESCE(g.user_answer, '') <> 'Fuori'
-                   ORDER BY g.position ASC, (g.fc_child_id IS NOT NULL) ASC, ch.custom_order ASC, g.id ASC", [$game_id]);
+                   ORDER BY g.position ASC, (g.fc_child_id IS NOT NULL) ASC, " . $fc_ordine_figlie . ", g.id ASC", [$game_id]);
 
 
 
@@ -2208,7 +2220,7 @@ $fc_imp = fc_impostazioni((int)$current_user_id);
                      data-card-index="<?php echo (int)($card_index_map[$position . ':' . ($c['is_child'] ? 'c' : 'p') . $c['gameplay_idimmagine']] ?? $position); ?>"
 
                      data-qaudio="<?php echo sec_h($c['question_audio']); ?>" data-aaudio="<?php echo sec_h($c['answer_audio']); ?>"
-                     <?php /* il titolo di un gruppo non ha livello: senza data-fcv-stats il gioco non gli disegna niente */ if (empty($c['is_titolo'])): $fcg_k = ($c['is_child'] ? 'c' : 'p') . (int)$c['gameplay_idimmagine']; ?>data-fcv-stats="<?php echo sec_h(json_encode(($fcg_stats[$fcg_k] ?? ['c' => 0, 'w' => 0, 'u' => '']) + ['k' => $fcg_k])); ?>"<?php endif; ?>
+                     <?php /* il titolo di un gruppo non ha livello: senza data-fcv-stats il gioco non gli disegna niente */ if (empty($c['is_titolo'])): $fcg_k = ($c['is_child'] ? 'c' : 'p') . (int)$c['gameplay_idimmagine']; ?>data-fcv-stats="<?php echo sec_h(json_encode(($fcg_stats[$fcg_k] ?? ['c' => 0, 'w' => 0, 'u' => '']) + ['k' => $fcg_k])); ?>"<?php if (isset($fcg_cambi[$fcg_k])): ?> data-fcv-prima="<?php echo sec_h(json_encode($fcg_cambi[$fcg_k]['prima'])); ?>"<?php endif; ?><?php endif; ?>
 
                      <?php if (!$is_graded): ?>
 
@@ -2420,6 +2432,20 @@ $fc_imp = fc_impostazioni((int)$current_user_id);
                     <?php endif; ?>
 
                     <?php endif; /* lingue / studio */ ?>
+
+                    <?php /* CARTA GIA' RISPOSTA: se il livello e' cambiato, da dove a dove
+                             (fc_game_juice.js lo riscrive quando si cambia il verdetto) */
+                    if ($is_graded && empty($c['is_titolo']) && isset($fcg_cambi[$fcg_k])):
+                        $lv_c = [];
+                        foreach (['prima', 'dopo'] as $q_c) { $x_c = $fcg_cambi[$fcg_k][$q_c]; $lv_c[$q_c] = fcv_livello((int)$x_c['c'], (int)$x_c['w'], (string)$x_c['u']); } ?>
+                    <div class="fcg-liv-cambio"<?php echo $lv_c['prima'] === $lv_c['dopo'] ? ' hidden' : ''; ?>><?php
+                        foreach (['prima', 'dopo'] as $q_c) {
+                            if ($q_c === 'dopo') echo '<span class="fcg-toast-arr">&rarr;</span>';
+                            echo '<span class="fcg-liv fcg-liv-' . sec_h($lv_c[$q_c]) . '">'
+                               . ($lv_c[$q_c] === 'la_sai' ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2.5 2.9 6.2 6.8.8-5 4.7 1.3 6.7L12 17.6l-6 3.3 1.3-6.7-5-4.7 6.8-.8Z"/></svg>' : '<i></i>')
+                               . '<b>' . sec_h(t('fcv.liv_' . $lv_c[$q_c])) . '</b></span>';
+                        } ?></div>
+                    <?php endif; ?>
 
                 </div>
 

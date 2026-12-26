@@ -132,6 +132,7 @@ body{ padding-bottom:calc(110px + var(--safe-bottom)); }
     background:var(--surface); color:var(--text-2); font-size:13px; font-weight:800; box-shadow:var(--shadow-card);
     transition:background .2s, color .2s, transform .15s var(--spring);
 }
+.gs-tile span{ text-align:center; line-height:1.15; padding:0 6px; }
 .gs-tile svg{ width:19px; height:19px; flex-shrink:0; }
 .gs-tile-hard svg{ color:var(--red); }
 .gs-tile:active span{ transform:scale(.95); }

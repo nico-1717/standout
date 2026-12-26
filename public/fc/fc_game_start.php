@@ -202,6 +202,7 @@ sec_q("INSERT INTO fc_games (game_date, score, type, kind, course_id, card_statu
       [$game_type, fc_tipo(), fc_is_vocab() ? fc_corso_id() : null, $status, $order, $current_user_id, $tot_padri, $tot_padri + $figli]);
 $new_game_id = sec_insert_id();
 fc_parti_scrivi((int)$new_game_id, $livelli_partita);
+fc_figlie_scrivi((int)$new_game_id, ($_GET['figlie'] ?? '') === '1');
 
 /* Riferimento per «carte aggiunte durante la partita» (fc_nuove_carte.php). */
 require_once __DIR__ . '/../../lib/fc/fc_nuove_carte.php';

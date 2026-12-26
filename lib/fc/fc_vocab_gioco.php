@@ -386,6 +386,39 @@ function fcv_stats_carte(array $padri, array $figli, string $fino = '', int $tra
 }
 
 /**
+ * Le statistiche delle carte date ('p<id>' / 'c<id>') subito PRIMA e subito DOPO la
+ * loro risposta in questa partita: [chiave => ['prima' => stats, 'dopo' => stats]],
+ * nella forma di fcv_stats_carte(). Le risposte date dopo, altrove, non contano: la
+ * carta gia' risposta dice com'e' andata qui.
+ */
+function fcv_stats_risposte(array $chiavi, int $game_id): array {
+    $out = [];
+    foreach (['p' => 'fc_image_id', 'c' => 'fc_child_id'] as $pre => $col) {
+        $ids = [];
+        foreach ($chiavi as $k) if ($k[0] === $pre) $ids[] = (int)substr($k, 1);
+        if (!$ids) continue;
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        [$profJ, $profE] = fcv_sql_prof('g');
+        $st = [];
+        foreach (sec_all("SELECT p.$col AS id, p.game_id, p.user_answer, $profE AS ripasso
+                            FROM " . fc_t('plays') . " p LEFT JOIN fc_games g ON g.id = p.game_id$profJ
+                          WHERE p.$col IN ($ph) AND p.user_answer IN ('Correct', 'Wrong')
+                          ORDER BY p.play_date ASC, p.id ASC", $ids) as $r) {
+            $k = $pre . (int)$r['id'];
+            if (isset($out[$k])) continue;
+            $prima = $st[$k] ?? ['c' => 0, 'w' => 0, 'u' => ''];
+            $giusta = $r['user_answer'] === 'Correct';
+            $dopo = $prima;
+            $dopo[$giusta ? 'c' : 'w']++;
+            $dopo['u'] = substr($dopo['u'] . fcv_lettera($giusta, (int)$r['ripasso']), -FCV_STORIA);
+            if ((int)$r['game_id'] === $game_id) $out[$k] = ['prima' => $prima, 'dopo' => $dopo];
+            else $st[$k] = $dopo;
+        }
+    }
+    return $out;
+}
+
+/**
  * La serie di una partita: quante risposte giuste di fila adesso, la serie
  * piu' lunga della partita e quante risposte in tutto.
  */

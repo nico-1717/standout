@@ -205,7 +205,7 @@ function sync_lingue_mazzi_applica(int $uid, string $uuid, string $op, array $pa
         else $r['icon'] = $patch['icon'];
     }
     if (array_key_exists('notes', $patch)) {
-        $v = sync_fc_testo($patch['notes'], 20000, true);
+        $v = sync_fc_testo_righe($patch['notes'], 20000, true);
         if ($v === false) return sync_rifiuto('validation', 'notes', 'notes must be text');
         $r['notes'] = $v;
     }
@@ -237,7 +237,7 @@ function sync_lingue_testi(array $patch, bool $figlia, array $r): array {
     foreach ($max as $c => $m) {
         if (!array_key_exists($c, $patch)) continue;
         $nullo = ($c === 'meaning' || $c === 'notes' || (!$figlia && $c === 'translation'));
-        $v = sync_fc_testo($patch[$c], $m, $nullo);
+        $v = $c === 'notes' ? sync_fc_testo_righe($patch[$c], $m, $nullo) : sync_fc_testo($patch[$c], $m, $nullo);
         if ($v === false) return [$r, sync_rifiuto('validation', $c, "$c must be text")];
         if ($c === 'word' && $v === '') return [$r, sync_rifiuto('validation', 'word', 'word cannot be empty')];
         if ($c === 'translation' && $figlia && $v === null) $v = '';
@@ -359,7 +359,7 @@ function sync_lingue_esempi_applica(int $uid, string $uuid, string $op, array $p
     if ($er = sync_fc_controlla('fc_vocab_examples', $patch, $riga === null)) return $er;
     $testo = $riga ? $riga['example_text'] : null; $gap = $riga ? $riga['gap_text'] : null;
     if (array_key_exists('example_text', $patch)) {
-        $testo = sync_fc_testo($patch['example_text'], 1000, true);
+        $testo = sync_fc_testo_righe($patch['example_text'], 1000, true);
         if ($testo === false) return sync_rifiuto('validation', 'example_text', 'example_text must be text');
     }
     if (array_key_exists('gap_text', $patch)) {

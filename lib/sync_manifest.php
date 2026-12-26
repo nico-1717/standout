@@ -913,6 +913,7 @@ const SYNC_MANIFESTO = [
             'type'                      => ['tipo' => 's', 'solo_creazione' => true],
             'card_status'               => ['tipo' => 's', 'solo_creazione' => true],
             'part_levels'               => ['tipo' => 's', 'solo_creazione' => true, 'se_colonna' => true],
+            'shuffle_children'          => ['tipo' => 'i', 'solo_creazione' => true, 'se_colonna' => true],
             'parent_uuid'               => ['tipo' => 'fk', 'col' => 'parent_id', 'tabella' => 'fc_games', 'solo_creazione' => true],
             'total_father_words'        => ['tipo' => 'i'],
             'game_order'                => ['tipo' => 's'],
