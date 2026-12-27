@@ -67,331 +67,272 @@ input, textarea {
 body.pausa-mode{ --pomo-live: var(--pausa-accent); }
 button{ font-family:inherit; cursor:pointer; }
 
-/* ---- alone ambientale che segue il colore del progetto ---- */
-body::before{
-    content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
-    background:
-        radial-gradient(88% 52% at 50% -4%, color-mix(in srgb, var(--pomo-live) 22%, transparent) 0%, transparent 60%),
-        radial-gradient(70% 44% at 50% 104%, color-mix(in srgb, var(--pomo-live) 11%, transparent) 0%, transparent 66%);
-    opacity:.85;
+/* ==========================================================================
+   LA PAGINA
+   Una schermata sola, piena del colore del progetto. Le tinte (--pp-a, -b, -c e quella delle scritte
+   piccole) le calcola tinte() in pomodoro_pagina_logica.js, cosi' il testo si legge con qualunque colore:
+   per questo la pagina e' uguale nel tema chiaro e in quello scuro. Cosa si vede lo dicono data-phase e
+   data-vista sul body.
+   ========================================================================== */
+@property --pp-a{ syntax:'<color>'; inherits:true; initial-value:#68686B; }
+@property --pp-b{ syntax:'<color>'; inherits:true; initial-value:#464649; }
+@property --pp-c{ syntax:'<color>'; inherits:true; initial-value:#212122; }
+body{ background:linear-gradient(165deg, var(--pp-a) 0%, var(--pp-b) 55%, var(--pp-c) 100%); transition:--pp-a .6s, --pp-b .6s, --pp-c .6s; --pp-tenue:#E8E8E9; --pp-velo-b:rgba(255,255,255,.18); }
+body[data-phase="completed"]{ --pp-a:#000 !important; --pp-b:#000 !important; --pp-c:#000 !important; }
+
+.pp{ position:absolute; inset:0; display:flex; flex-direction:column; color:#fff; max-width:560px; margin:0 auto; overflow-y:auto; overscroll-behavior:none; scrollbar-width:none; }
+.pp::-webkit-scrollbar{ display:none; }
+.pp button{ -webkit-tap-highlight-color:transparent; }
+.pp button:focus-visible, .pp-foglio :focus-visible{ outline:2.5px solid #fff; outline-offset:2px; }
+.pp h1, .pp h2, .pp p, .pp ul{ margin:0; padding:0; }
+
+/* il menu chiuso lascia intravedere la sua ombra: sul colore pieno si vede */
+body:not(:has(.sb-scrim.sb-visible)) .sidebar{ box-shadow:none; }
+
+/* ---- in alto ---- */
+.pp-top{ position:relative; z-index:5; display:flex; align-items:center; gap:2px; padding:calc(var(--safe-top) + 12px) 14px 4px 22px; flex-shrink:0; }
+.pp-modo{ display:flex; gap:20px; margin-right:auto; }
+.pp-modo button{ border:0; background:none; padding:0; min-height:44px; color:var(--pp-tenue); font-size:16px; font-weight:600; transition:color .2s; }
+.pp-modo button.active{ color:#fff; font-weight:800; }
+.pp-ic{ width:42px; height:44px; padding:0; border:0; border-radius:14px; background:none; color:#fff; display:grid; place-items:center; flex-shrink:0; transition:transform .2s var(--spring), opacity .4s; }
+.pp-ic svg{ width:21px; height:21px; display:block; }
+.pp-ic:active{ transform:scale(.88); }
+#ppVista{ display:none; }
+body:is([data-phase="running"],[data-phase="paused_task"]) #ppVista{ display:grid; }
+body:not([data-phase="idle"]) :is(.pp-modo, .pp-fermo){ visibility:hidden; pointer-events:none; }
+body:not([data-phase="idle"]) .pp-fermo, body[data-phase="completed"] .pp-top .pp-ic{ display:none; }
+
+/* ---- in mezzo ---- */
+.pp-mezzo{ flex:1 0 auto; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8px 22px; min-height:0; }
+body:not([data-phase="idle"]) .pp-mezzo{ padding-bottom:calc(100px + var(--safe-bottom)); }
+.pp-chi, .pp-chi > div{ display:flex; justify-content:center; max-width:100%; }
+.pp-chi .ps-trigger.ps-trigger-pill{ width:auto !important; max-width:100% !important; min-height:44px; padding:2px 10px !important; margin:0 !important; border:0 !important; background:none !important; box-shadow:none !important; color:#fff !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
+.pp-chi .ps-trigger::before{ display:none !important; }
+#ps-trigger-text-pomo{ display:flex; flex-direction:column; align-items:center; gap:3px; min-width:0; }
+.pp-nome{ display:flex; align-items:center; gap:7px; max-width:min(84vw, 460px); color:#fff; font-size:20px; font-weight:800; letter-spacing:-.02em; line-height:1.2; }
+.pp-nome svg{ width:15px; height:15px; flex-shrink:0; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
+.pp-via{ max-width:min(84vw, 460px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--pp-tenue); font-size:13.5px; font-weight:600; }
+.pp-pausa-t{ display:none; font-size:20px; font-weight:800; letter-spacing:-.02em; }
+
+.pp-quadro{ display:flex; flex-direction:column; align-items:center; width:100%; }
+.pp-grande, .pp-anello, .pp-cless{ display:none; }
+body[data-vista="tempo"] .pp-grande{ display:flex; }
+body[data-vista="cerchio"] .pp-anello{ display:block; }
+body[data-vista="clessidra"] .pp-cless{ display:flex; }
+
+.pp-grande{ flex-direction:column; align-items:center; margin-top:12px; }
+#ppGrande{ border:0; background:none; padding:0 6px; color:#fff; font-size:min(27vw, 118px); font-weight:700; letter-spacing:-.06em; line-height:1.05; font-variant-numeric:tabular-nums; transition:transform .25s var(--spring); }
+#ppGrande[data-n="6"]{ font-size:min(23vw, 104px); }
+#ppGrande[data-n="7"]{ font-size:min(20vw, 94px); }
+#ppGrande[data-n="8"]{ font-size:min(18vw, 84px); }
+#ppGrande:disabled{ opacity:1; cursor:default; }
+body[data-phase="idle"] #ppGrande:active{ transform:scale(.97); }
+.pp-sotto{ min-height:19px; color:var(--pp-tenue); font-size:14.5px; font-weight:600; font-variant-numeric:tabular-nums; }
+.pp-filo{ display:none; width:min(66vw, 300px); height:4px; margin:20px 0 14px; border-radius:2px; background:rgba(255,255,255,.24); overflow:hidden; }
+.pp-filo i{ display:block; height:100%; border-radius:2px; background:#fff; transition:width .3s linear; }
+body:not([data-phase="idle"]) .pp-filo{ display:block; }
+
+.pp-anello{ position:relative; width:min(74vw, 290px, 40vh); aspect-ratio:1; margin-top:28px; container-type:inline-size; }
+.pp-anello svg{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+.pp-anello circle{ fill:none; stroke-width:5.2; }
+.pp-anello .p{ stroke:rgba(255,255,255,.22); }
+.pp-anello .v{ stroke:#fff; stroke-linecap:round; transition:stroke-dashoffset .3s linear, stroke .3s; }
+body[data-phase="paused_task"] .pp-anello .v{ stroke:rgba(255,255,255,.5); }
+.pp-anello > div{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; }
+#ringTime{ font-size:23cqw; font-weight:700; letter-spacing:-.04em; line-height:1.05; font-variant-numeric:tabular-nums; }
+#ringTime[data-n="7"], #ringTime[data-n="8"]{ font-size:18.5cqw; }
+#ringSub{ color:var(--pp-tenue); font-size:14.5px; font-weight:600; font-variant-numeric:tabular-nums; }
+
+/* la clessidra non dice il tempo: solo la sabbia */
+.pp-cless{ justify-content:center; margin-top:24px; }
+.pp .clessidra-wrap{ --cl-glass:rgba(255,255,255,.55); --cl-sand:#fff; width:min(50vw, 210px, 27vh); margin:0; filter:none; }
+.pp .clessidra-grain{ filter:none; }
+
+/* ---- la pausa ---- */
+body.pausa-mode{ --text:#fff; --pausa-accent:#9BEAF7; }
+body.pausa-mode .pp-chi{ display:none; }
+body.pausa-mode .pp-pausa-t{ display:block; }
+body.pausa-mode .pp-anello{ width:min(64vw, 250px, 34vh); margin-top:20px; }
+.pp .pausa-scena{ margin:22px 0 0; max-width:320px; }
+.pp-consiglio{ display:none; color:var(--pp-tenue); font-size:15.5px; font-weight:600; line-height:1.4; text-align:center; text-wrap:balance; }
+body.pausa-mode .pp-consiglio{ display:block; margin-top:14px; }
+
+/* ---- i tasti ---- */
+.pp-tasti{ display:none; justify-content:center; margin-top:30px; transition:opacity .5s; }
+body[data-phase="idle"] .pp-tasti.idle, body.pausa-mode .pp-tasti.pausa{ display:flex; flex-direction:column; align-items:center; gap:4px; margin-top:18px; }
+body[data-phase="running"] .pp-tasti.running, body[data-phase="paused_task"] .pp-tasti.paused_task{ display:flex; gap:18px; }
+.pp-via, .pp-link{ border:0; }
+button.pp-via{ min-width:180px; min-height:54px; padding:0 28px; border-radius:27px; background:#fff; color:var(--pp-scritta, #3A3A3C); font-size:17px; font-weight:800; letter-spacing:-.01em; transition:transform .2s var(--spring); }
+button.pp-via:active, .pp-tondo:active{ transform:scale(.95); }
+.pp-link{ min-height:44px; padding:0 16px; background:none; color:var(--pp-tenue); font-size:14.5px; font-weight:600; }
+.pp-tondo{ width:64px; height:64px; padding:0; border:0; border-radius:50%; background:var(--pp-velo-b); color:#fff; display:grid; place-items:center; transition:transform .2s var(--spring), background-color .2s; }
+.pp-tondo svg{ width:22px; height:22px; }
+.pp-tondo.pieno{ background:#fff; color:var(--pp-scritta, #3A3A3C); }
+.pp-tocca{ display:none; margin-top:-46px !important; min-height:46px; color:var(--pp-tenue); font-size:13.5px; font-weight:600; opacity:0; transition:opacity .5s; pointer-events:none; }
+body[data-phase="running"][data-vista="tempo"] .pp-tocca{ display:block; }
+body.pp-quieto .pp-tocca{ opacity:1; }
+body.pp-quieto .pp-tasti, body.pp-quieto .pp-top{ opacity:0; }
+.pp-top{ transition:opacity .5s; }
+
+/* ---- la pausa dimenticata ---- */
+.pp-dim{ display:none; width:100%; max-width:380px; margin-top:22px; flex-direction:column; }
+body.pp-dimenticata .pp-dim{ display:flex; }
+body.pp-dimenticata .pp-tasti, body.pp-dimenticata #ppVista{ display:none !important; }
+body.pp-dimenticata .pp-anello{ width:min(56vw, 210px, 26vh); margin-top:14px; }
+body.pp-dimenticata .pp .clessidra-wrap{ width:min(34vw, 130px, 17vh); }
+body.pp-dimenticata #ppGrande{ font-size:min(19vw, 84px); }
+.pp-dim h2{ font-size:21px; font-weight:800; letter-spacing:-.02em; text-align:center; }
+.pp-dim p{ margin:3px 0 12px; color:var(--pp-tenue); font-size:14.5px; font-weight:600; text-align:center; }
+.pp-dim button{ display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:1px; min-height:62px; padding:6px 0; border:0; border-top:1px solid var(--pp-velo-b); background:none; color:#fff; text-align:left; }
+.pp-dim button b{ font-size:16.5px; font-weight:700; }
+.pp-dim button small{ color:var(--pp-tenue); font-size:13px; font-weight:600; }
+
+/* ---- in basso: da riprendere, e oggi ---- */
+.pp-basso{ display:none; flex-shrink:0; padding:4px 24px calc(92px + var(--safe-bottom)); }
+body[data-phase="idle"] .pp-basso{ display:block; }
+#ppRecenti{ list-style:none; }
+#ppRecenti li{ display:flex; align-items:center; gap:12px; }
+#ppRecenti li + li{ border-top:1px solid var(--pp-velo-b); }
+.pp-rec{ flex:1; min-width:0; min-height:54px; display:flex; align-items:center; gap:10px; padding:0; border:0; background:none; color:#fff; text-align:left; }
+.pp-rec i, .pp-fine .chi i{ width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+.pp-rec b{ font-size:16px; font-weight:700; flex-shrink:0; max-width:70%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pp-rec span{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--pp-tenue); font-size:12.5px; font-weight:600; }
+#ppRecenti em{ font-style:normal; font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; }
+.pp-vai{ position:relative; width:38px; height:38px; padding:0; border:0; border-radius:50%; background:var(--pp-velo-b); color:#fff; display:grid; place-items:center; flex-shrink:0; }
+.pp-vai::after{ content:""; position:absolute; inset:-8px -4px; }
+.pp-vai svg{ width:15px; height:15px; fill:currentColor; }
+.pp-vai:active{ transform:scale(.9); }
+.pp-oggi{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:9px 0; width:100%; margin-top:10px; padding:8px 0; border:0; background:none; color:var(--pp-tenue); font-size:14px; font-weight:600; }
+.pp-oggi b{ color:#fff; font-size:15px; font-weight:800; font-variant-numeric:tabular-nums; }
+.pp-riga-oggi{ position:relative; width:100%; height:6px; border-radius:3px; background:rgba(255,255,255,.28); }
+.pp-riga-oggi i{ position:absolute; top:0; bottom:0; border-radius:3px; }
+.pp-riga-oggi u{ position:absolute; top:-4px; width:2px; height:14px; margin-left:-1px; border-radius:1px; background:#fff; }
+
+/* ---- la schermata finale ---- */
+.pp-fine{ display:none; }
+body[data-phase="completed"] .pp-mezzo{ display:none; }
+body[data-phase="completed"] .pp-fine{ flex:1 0 auto; display:flex; flex-direction:column; align-items:center; padding:6px 24px calc(92px + var(--safe-bottom)); }
+.pp-fine .t{ color:#A1A1A8; font-size:16px; font-weight:700; }
+.pp-fine .n{ font-size:min(23.5vw, 96px); font-weight:700; letter-spacing:-.05em; line-height:1.05; font-variant-numeric:tabular-nums; }
+.pp-fine .chi{ display:flex; align-items:center; gap:8px; max-width:100%; font-size:16px; }
+.pp-fine .chi i{ background:var(--pp-punto); }
+.pp-fine .chi b{ font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pp-fine .chi span{ color:#A1A1A8; font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; flex-shrink:0; }
+.pp-fine .extra{ display:flex; flex-direction:column; align-items:center; gap:3px; margin:auto 0; padding:14px 18px; border:0; border-radius:20px; background:none; color:#C7C7CC; font-size:14px; font-weight:600; transition:transform .2s var(--spring); }
+.pp-fine .extra:active{ transform:scale(.96); }
+.pp-fine .extra b{ color:color-mix(in srgb, var(--pp-punto) 78%, #fff); font-size:34px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
+.pp-fine .conti{ width:100%; margin-bottom:20px; }
+.pp-fine .conti p{ display:flex; align-items:center; justify-content:space-between; gap:14px; min-height:48px; font-size:15.5px; font-weight:600; color:#C7C7CC; }
+.pp-fine .conti p + p{ border-top:1px solid rgba(255,255,255,.12); }
+.pp-fine .conti span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pp-fine .conti b{ color:#fff; font-size:16px; font-weight:800; font-variant-numeric:tabular-nums; flex-shrink:0; }
+.pp-fine .pausa{ width:100%; min-height:54px; border:0; border-radius:27px; background:#40C8E0; color:#00343D; font-size:17px; font-weight:800; transition:transform .2s var(--spring); }
+.pp-fine .pausa:active{ transform:scale(.98); }
+.pp-fine .chiudi{ width:100%; min-height:48px; border:0; background:none; color:#64B0FF; font-size:16px; font-weight:700; }
+
+/* ---- schermi bassi: tutto si stringe, i tasti restano dentro ---- */
+@media (max-height:700px){
+    .pp-top{ padding-top:calc(var(--safe-top) + 4px); }
+    #ppGrande{ font-size:min(22vw, 84px); }
+    .pp-basso{ padding-bottom:calc(80px + var(--safe-bottom)); }
+    .pp-rec{ min-height:46px; }
+    .pp .pausa-scena{ max-width:230px; margin-top:10px; }
+    .pp-anello{ margin-top:16px; }
 }
-@media (prefers-color-scheme: dark){ body::before{ opacity:.5; } }
-
-/* ---- header ---- */
-.app-header{ position:sticky; top:0; z-index:100; padding:calc(var(--safe-top) + 11px) 16px 11px; background:var(--header-glass);
-    -webkit-backdrop-filter:saturate(180%) blur(24px); backdrop-filter:saturate(180%) blur(24px); border-bottom:.5px solid var(--hairline);
-    display:flex; align-items:center; justify-content:space-between; }
-/* 21px come il titolo di Voti (scelta di Nico, 28/10/2026): prima 19px. */
-.hdr-title{ font-size:21px; font-weight:800; letter-spacing:-.5px; }
-.hdr-history-btn{ display:inline-flex; align-items:center; gap:6px; background:var(--surface-2); border:none; border-radius:999px; padding:8px 14px;
-    color:var(--text); font-weight:700; font-size:13px; letter-spacing:-.1px; box-shadow:inset 0 0 0 .5px var(--hairline);
-    transition:transform .2s var(--spring), background-color .2s; }
-.hdr-history-btn:active{ transform:scale(.94); background:var(--surface-3); }
-
-.page{ position:relative; z-index:1; max-width:520px; margin:0 auto; padding:6px 20px calc(96px + var(--safe-bottom)); display:flex; flex-direction:column; align-items:center; }
-
-/* Su schermi bassi il cerchio e i margini si stringono invece di far
-   ricomparire lo scorrimento: meglio un timer un po' piu' piccolo che un tasto
-   di partenza tagliato fuori dallo schermo. */
-@media (max-height: 740px){
-    .ring-wrap{ width:min(58vw, 232px); height:min(58vw, 232px); margin:6px 0 0; }
-    .mode-switch{ margin:8px 0 6px; }
-    .pomo-project-row{ margin:4px 0 8px; }
-    .pomo-actions{ margin-top:10px; }
-    .page{ padding-bottom:calc(84px + var(--safe-bottom)); }
+/* computer: niente barra in basso, piu' aria */
+@media (min-width:900px){
+    .pp{ max-width:620px; }
+    .pp-basso, body[data-phase="completed"] .pp-fine{ padding-bottom:36px; }
+    body:not([data-phase="idle"]) .pp-mezzo{ padding-bottom:60px; }
+    #ppGrande{ font-size:min(15vw, 22vh, 168px); }
+    #ppGrande[data-n="7"], #ppGrande[data-n="8"]{ font-size:min(13vw, 19vh, 140px); }
+    .pp-anello{ width:min(44vh, 380px); }
+    .pp .clessidra-wrap{ width:min(30vh, 260px); }
 }
 
-/* ---- mode switch (segmented control con thumb scorrevole) ---- */
-.mode-switch{ position:relative; display:flex; background:var(--surface-2); border-radius:15px; padding:3px; margin:14px 0 8px;
-    box-shadow:inset 0 0 0 .5px var(--hairline); transition:opacity .35s, filter .35s; }
-.mode-switch button{ position:relative; z-index:1; flex:1; min-width:110px; border:none; background:none; padding:9px 18px; border-radius:12px;
-    font-weight:600; font-size:14px; letter-spacing:-.2px; color:var(--text-2); transition:color .3s var(--spring); }
-.mode-switch button.active{ color:#fff; font-weight:700; }
-@supports selector(:has(*)){
-    .mode-switch::before{ content:""; position:absolute; z-index:0; top:3px; bottom:3px; left:3px; width:calc(50% - 3px); border-radius:12px;
-        background:var(--pomo-live); box-shadow:var(--btn-hl), 0 5px 14px -5px color-mix(in srgb, var(--pomo-live) 75%, transparent);
-        transition:transform .48s var(--spring), background-color .35s var(--ease-out); }
-    .mode-switch:has(button:nth-of-type(2).active)::before{ transform:translateX(100%); }
-}
-@supports not selector(:has(*)){
-    .mode-switch button.active{ background:var(--pomo-live); box-shadow:var(--btn-hl); }
-}
-body.pomo-locked .mode-switch{ opacity:.4; filter:saturate(.55); pointer-events:none; }
+/* ==========================================================================
+   I FOGLI (durata, anello, ho iniziato prima, obiettivo): come il popup di modifica dello storico
+   ========================================================================== */
+.pp-velo{ position:fixed; inset:0; z-index:9700; display:flex; align-items:flex-end; justify-content:center; background:rgba(0,0,0,.55); opacity:0; visibility:hidden; transition:opacity .25s, visibility 0s .25s;
+    --f:#fff; --t:#1C1C1E; --t2:#515157; --t3:#6A6A70; --c:#EFEFF2; --l:rgba(0,0,0,.12); --blu:#0063CC; --pausa:#0F7386; }
+@media (prefers-color-scheme:dark){ .pp-velo{ --f:#232326; --t:#F5F5F7; --t2:#C7C7CC; --t3:#A1A1A8; --c:#3A3A3C; --l:rgba(255,255,255,.12); --blu:#64B0FF; --pausa:#11606F; } }
+.pp-velo.show{ opacity:1; visibility:visible; transition:opacity .25s; }
+.pp-foglio{ position:relative; width:100%; max-width:520px; max-height:94%; box-sizing:border-box; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; padding:26px 20px calc(22px + var(--safe-bottom)); border-radius:26px 26px 0 0; background:var(--f); color:var(--t); transform:translateY(100%); transition:transform .4s var(--spring); }
+.pp-velo.show .pp-foglio{ transform:none; }
+.pp-foglio button{ font-family:inherit; color:inherit; -webkit-tap-highlight-color:transparent; }
+.pp-foglio :focus-visible{ outline-color:var(--blu); }
+.pp-presa{ position:absolute; top:9px; left:50%; width:38px; height:5px; margin-left:-19px; border-radius:3px; background:var(--l); }
+.pp-testa{ display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px; }
+.pp-testa b{ font-size:17px; font-weight:800; text-align:center; }
+.pp-testa button{ min-height:44px; border:0; background:none; padding:0 2px; font-size:16px; }
+.pp-testa .sx{ justify-self:start; color:var(--t2); font-weight:600; }
+.pp-testa .dx{ justify-self:end; color:var(--blu); font-weight:700; }
+.pp-et{ display:flex; justify-content:space-between; align-items:baseline; margin:14px 0 8px; color:var(--t3); font-size:13.5px; font-weight:700; }
+.pp-et small{ font-size:12.5px; font-weight:600; }
+.pp-griglia{ display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:8px; }
+.pp-griglia.quattro{ grid-template-columns:repeat(4, minmax(0,1fr)); }
+.pp-cella{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; min-height:44px; padding:2px; border:0; border-radius:13px; background:var(--c); font-size:16.5px; font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:manipulation; transition:transform .15s, background-color .2s; }
+.pp-cella:active{ transform:scale(.95); }
+.pp-cella.due{ min-height:52px; }
+.pp-cella small{ color:var(--t3); font-size:12px; font-weight:600; }
+.pp-cella.on{ background:var(--pp-a); color:#fff; font-weight:800; }
+.pp-cella.on.pausa{ background:var(--pausa); }
+.pp-cella.on small{ color:#fff; }
+.pp-cella.piu{ background:none; border:1px dashed var(--t3); color:var(--blu); }
+.pp-cella.piu svg{ width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; }
+.pp-riga{ display:flex; align-items:center; gap:12px; min-height:60px; }
+.pp-riga + .pp-riga, .pp-riga.su{ border-top:1px solid var(--l); }
+.pp-riga.su{ margin-top:16px; min-height:54px; }
+.pp-riga > div{ flex:1; min-width:0; }
+.pp-riga b{ display:block; font-size:16px; font-weight:600; overflow:hidden; text-overflow:ellipsis; }
+.pp-riga small{ color:var(--t3); font-size:13px; font-weight:600; }
+.pp-int{ position:relative; width:46px; height:28px; padding:0; border:0; border-radius:14px; background:#8E8E93; flex-shrink:0; transition:background-color .2s; }
+.pp-int::after{ content:""; position:absolute; inset:-9px -6px; }
+.pp-int i{ position:absolute; top:2px; left:2px; width:24px; height:24px; border-radius:50%; background:#fff; transition:transform .25s var(--spring); }
+.pp-int[aria-checked="true"]{ background:#248A3D; }
+.pp-int[aria-checked="true"] i{ transform:translateX(18px); }
+.pp-passi{ display:flex; align-items:center; gap:8px; }
+.pp-passi b{ min-width:62px; font-size:17px; font-weight:800; text-align:center; font-variant-numeric:tabular-nums; }
+.pp-cinque{ position:relative; width:42px; height:42px; padding:0; border:1px solid var(--l); border-radius:50%; background:none; font-size:15px; font-weight:700; color:var(--t2); }
+.pp-cinque:disabled{ opacity:.35; }
+.pp-cinque:active{ transform:scale(.92); }
+.pp-ora{ border:0; background:none; color:var(--blu); font:inherit; font-size:16px; font-weight:700; min-height:44px; text-align:right; }
+.pp-nota{ margin:12px 0 4px; color:var(--t3); font-size:14px; font-weight:600; line-height:1.4; text-align:center; }
+.pp-giro{ position:relative; width:250px; height:250px; margin:16px auto 0; border-radius:50%; touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; --v:color-mix(in srgb, var(--pp-punto) 88%, #000); }
+@media (prefers-color-scheme:dark){ .pp-giro{ --v:var(--pp-punto); } }
+.pp-giro.pausa{ --v:#1E9DB4; }
+.pp-giro:active{ cursor:grabbing; }
+.pp-giro svg{ display:block; width:100%; height:100%; overflow:visible; }
+.pp-giro line{ stroke:var(--t2); stroke-width:2; stroke-linecap:round; }
+.pp-giro line.t{ stroke:var(--t3); opacity:.6; }
+.pp-giro circle{ fill:none; stroke-width:7; }
+.pp-giro .p{ stroke:var(--c); }
+.pp-giro .v{ stroke:var(--v); stroke-linecap:round; }
+.pp-giro .m{ fill:#fff; stroke:rgba(0,0,0,.18); stroke-width:1; filter:drop-shadow(0 2px 5px rgba(0,0,0,.3)); }
+.pp-giro > div{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; pointer-events:none; }
+.pp-giro b{ font-size:48px; font-weight:700; letter-spacing:-.04em; line-height:1.05; font-variant-numeric:tabular-nums; }
+.pp-giro span{ color:var(--t3); font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; }
+.pp-togli{ display:block; min-height:48px; margin:6px auto 0; padding:0 18px; border:0; background:none; color:#C9302C !important; font-size:15.5px; font-weight:700; }
+@media (prefers-color-scheme:dark){ .pp-togli{ color:#FF6961 !important; } }
+.pp-prima{ padding:18px 0 8px; text-align:center; }
+.pp-prima > b{ display:block; font-size:42px; font-weight:700; letter-spacing:-.035em; }
+.pp-prima > div{ display:flex; align-items:center; justify-content:center; gap:12px; margin-top:12px; }
+.pp-prima span{ min-width:116px; color:var(--t2); font-size:16px; font-weight:600; font-variant-numeric:tabular-nums; }
+@media (min-width:700px){ .pp-velo{ align-items:center; } .pp-foglio{ border-radius:26px; transform:translateY(24px); padding-top:18px; } .pp-presa{ display:none; } }
 
-/* ---- selettore progetto sopra al timer (pillola) ---- */
-.pomo-project-row{ margin:6px 0 14px; width:100%; }
-.pomo-project-row > div{ display:flex !important; justify-content:center !important; width:100% !important; }
-/* l'aspetto a pillola (vetro, ombra, punto colorato, freccia nascosta) arriva
-   ora direttamente da .ps-trigger-pill in project_selector.php: qui restringiamo
-   solo la larghezza al contenuto e la centriamo, che è specifico di questa pagina */
-.pomo-project-row button{ width:auto !important; max-width:100% !important; margin:0 auto !important; }
-
-/* Il tag del progetto collegato: titolo sopra, da dove viene sotto in piccolo.
-   Il titolo è bianco, e perché il bianco si legga la pillola si riempie del
-   colore del progetto — lo stesso dell'anello, quindi il collegamento fra le
-   due cose si vede senza doverlo spiegare. Il fondo colorato c'è solo quando
-   un progetto è davvero collegato (la classe la mette il JS): con il
-   segnaposto "nessun progetto" la pillola resta di vetro com'era. */
-.pomo-project-row.pomo-ha-progetto button{
-    background:var(--pomo-live) !important;
-    box-shadow:var(--btn-hl), 0 8px 22px -10px color-mix(in srgb, var(--pomo-live) 85%, transparent) !important;
-    padding-top:8px !important; padding-bottom:8px !important;
-    justify-content:center !important; text-align:center !important;
-}
-/* Quello che scentrava il testo: `.ps-trigger::before` di project_selector.php,
-   il puntino del colore del progetto largo 11px più il suo spazio. Non è un
-   figlio del tasto ma uno pseudo-elemento, quindi dal JavaScript non si tocca
-   e va spento da qui. Solo a progetto collegato: sul fondo pieno il puntino
-   sarebbe dello stesso colore dello sfondo, cioè invisibile e basta — mentre
-   con il segnaposto "nessun progetto" la pillola resta di vetro e il puntino
-   serve ancora. */
-.pomo-project-row.pomo-ha-progetto .ps-trigger::before{ display:none !important; }
-.pomo-project-row #ps-trigger-text-pomo{
-    display:flex; flex-direction:column; align-items:center; gap:1px; min-width:0; text-align:center;
-}
-.pomo-project-row .pomo-pill-leaf{
-    color:#fff; font-weight:800; font-size:15px; letter-spacing:-.2px;
-    max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-}
-/* gli antenati restano più chiari come prima: qui "più chiaro" vuol dire
-   bianco smorzato, perché sotto c'è il colore pieno e non più il vetro */
-.pomo-project-row .pomo-pill-anc{
-    color:rgba(255,255,255,.72); font-weight:600; font-size:11px;
-    max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-}
-.pomo-project-row .pomo-pill-sep{ color:rgba(255,255,255,.5); }
-
-/* ---- display switch (cerchio/clessidra) ---- */
-.display-switch{ position:absolute; z-index: 10; left:18px; top:calc(var(--safe-top) + 66px); width:38px; height:38px; border-radius:50%;
-    background:color-mix(in srgb, var(--surface) 80%, transparent);
-    -webkit-backdrop-filter:blur(18px) saturate(180%); backdrop-filter:blur(18px) saturate(180%);
-    border:none; color:var(--text-2); display:flex; align-items:center; justify-content:center;
-    box-shadow:inset 0 0 0 .5px var(--hairline), 0 5px 16px -6px rgba(0,0,0,.22);
-    transition:transform .45s var(--pop), color .25s, background-color .25s; }
-.display-switch:active{ transform:scale(.84) rotate(-18deg); color:var(--pomo-live); }
-
-/* ---- etichetta di stato ---- */
-.pomo-status-label{ display:inline-flex; align-items:center; gap:7px; min-height:20px; margin-bottom:4px;
-    font-size:11.5px; font-weight:700; letter-spacing:.7px; text-transform:uppercase; color:var(--text-2); text-align:center;
-    transition:color .3s; }
-.pomo-status-label::before{ content:""; width:6px; height:6px; border-radius:50%; background:var(--pomo-live); flex-shrink:0;
-    opacity:0; transform:scale(.3); transition:opacity .4s, transform .4s var(--pop); }
-body[data-phase="running"] .pomo-status-label::before,
-body[data-phase="pausa_running"] .pomo-status-label::before{ opacity:1; transform:none; animation:statusDot 2.4s ease-in-out infinite; }
-body[data-phase="paused_task"] .pomo-status-label::before,
-body[data-phase="completed"] .pomo-status-label::before,
-body[data-phase="pausa_done"] .pomo-status-label::before{ opacity:.55; transform:none; }
-@keyframes statusDot{ 0%,100%{ box-shadow:0 0 0 0 color-mix(in srgb, var(--pomo-live) 55%, transparent); } 70%,100%{ box-shadow:0 0 0 7px transparent; } }
-
-/* ---- senza rete: le azioni in coda ----
-   Il quadrante resta vivo (il tempo scorre davvero, anche senza rete) ma un
-   filo sbiadito, come gli eventi del planner non ancora confermati; sotto
-   la scritta di stato una pastiglia con un giro che gira. Quando l'ultima
-   azione arriva al server tutto si riaccende piano. */
-.ring-wrap{ transition:opacity .5s var(--ease-out), filter .5s var(--ease-out); }
-.pomo-status-label{ transition:color .3s, opacity .5s var(--ease-out); }
-/* la clessidra ha gia' la sua transizione (il rimbalzo al tocco): si aggiunge, non si sostituisce */
-body .glass-wrap{ transition:transform .3s var(--spring), opacity .5s var(--ease-out), filter .5s var(--ease-out); }
-body.pomo-attesa .ring-wrap, body.pomo-attesa .glass-wrap{ opacity:.62; filter:saturate(.5); }
-body.pomo-attesa .pomo-status-label{ opacity:.7; }
-.pomo-coda{ display:inline-flex; align-items:center; gap:7px; height:26px; padding:0 11px 0 8px; margin:2px 0 0;
-    border-radius:99px; font-size:12px; font-weight:650; color:var(--text-2);
-    background:color-mix(in srgb, var(--surface) 82%, transparent);
-    box-shadow:inset 0 0 0 .5px var(--hairline);
+/* ---- senza rete: le azioni in coda ---- */
+.pomo-coda{ display:inline-flex; align-items:center; gap:7px; height:26px; padding:0 11px 0 8px; margin:14px 0 0;
+    border-radius:99px; font-size:12px; font-weight:650; color:#fff;
+    background:rgba(0,0,0,.28);
+    
     opacity:0; transform:translateY(-4px) scale(.96); transition:opacity .3s, transform .35s var(--pop); }
 .pomo-coda[hidden]{ display:none; }
 .pomo-coda.is-aperta{ opacity:1; transform:none; }
-.pomo-coda.is-offline{ color:#B4645F; }
-@media (prefers-color-scheme: dark){ .pomo-coda.is-offline{ color:#E59A93; } }
 .pomo-coda-giro{ width:12px; height:12px; border-radius:50%; flex-shrink:0;
     border:2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color:currentColor;
     animation:pomoCodaGiro .9s linear infinite; }
 @keyframes pomoCodaGiro{ to{ transform:rotate(360deg); } }
 @media (prefers-reduced-motion: reduce){ .pomo-coda-giro{ animation-duration:2.4s; } }
-
-/* ---- cerchio ---- */
-.ring-wrap{ position:relative; width:min(78vw, 300px); height:min(78vw, 300px); margin:14px 0 2px; display:flex; align-items:center; justify-content:center; }
-.ring-halo{ position:absolute; inset:-16%; border-radius:50%; pointer-events:none; z-index:0;
-    background:radial-gradient(closest-side, color-mix(in srgb, var(--pomo-live) 30%, transparent), color-mix(in srgb, var(--pomo-live) 7%, transparent) 58%, transparent 76%);
-    opacity:0; transform:scale(.88); transition:opacity .8s var(--ease-out), transform .8s var(--ease-out); }
-body[data-phase="running"] .ring-halo,
-body[data-phase="completed"] .ring-halo,
-body[data-phase="pausa_running"] .ring-halo,
-body[data-phase="pausa_done"] .ring-halo{ animation:haloBreathe 5.4s ease-in-out infinite; }
-body[data-phase="paused_task"] .ring-halo{ opacity:.4; transform:scale(.97); }
-@keyframes haloBreathe{ 0%,100%{ opacity:.7; transform:scale(.95); } 50%{ opacity:1; transform:scale(1.04); } }
-
-.ring-face{ position:absolute; inset:9.5%; border-radius:50%; z-index:0; pointer-events:none;
-    background:radial-gradient(120% 120% at 50% 0%, color-mix(in srgb, var(--pomo-live) 9%, var(--surface)) 0%, var(--surface) 66%);
-    box-shadow:0 22px 44px -24px rgba(0,0,0,.4), inset 0 .5px 0 rgba(255,255,255,.7), inset 0 0 0 .5px var(--hairline); }
-@media (prefers-color-scheme: dark){
-    .ring-face{ box-shadow:0 26px 54px -22px rgba(0,0,0,.9), inset 0 .5px 0 rgba(255,255,255,.06), inset 0 0 0 .5px rgba(255,255,255,.05); }
-}
-.ring-wrap svg{ position:absolute; inset:0; width:100%; height:100%; transform:rotate(-90deg); overflow:visible; z-index:1; }
-/* Barra sottile: era 12, ora 5.5. Il pallino della scintilla (r 3.6) resta
-   appena piu' largo della barra, cosi' si legge come punta e non come nodo. */
-.ring-track{ fill:none; stroke:var(--track); stroke-width:5.5; }
-.ring-progress{ fill:none; stroke:var(--pomo-live); stroke-width:5.5; stroke-linecap:round;
-    transition:stroke-dashoffset .3s linear, stroke .45s var(--ease-out);
-    filter:drop-shadow(0 0 8px color-mix(in srgb, var(--pomo-live) 55%, transparent)); }
-
-/* La scintilla in punta alla barra. Posizione e scie le calcola il JS a ogni
-   fotogramma (vedi il commento nel blocco "LA SCINTILLA" dentro pomodoro.php):
-   qui restano solo i colori e le misure. */
-.ring-spark{ transition:opacity .4s var(--ease-out); }
-.ring-spark.is-off{ opacity:0; }
-
-/* Il pallino sta fermo e non pulsa. È più largo della barra (raggio 6,4 contro
-   i 2,75 di mezzo spessore) e più chiaro del suo colore: sembra la stessa
-   brace vista attraverso un vetro. Due parti soltanto: l'alone che scalda
-   intorno e il corpo schiarito col bordo del colore pieno. */
-.ring-spark-halo{ fill:color-mix(in srgb, var(--pomo-live) 26%, transparent); }
-.ring-spark-core{ fill:color-mix(in srgb, var(--pomo-live) 42%, #fff);
-    stroke:color-mix(in srgb, var(--pomo-live) 82%, #fff); stroke-width:1.4;
-    filter:drop-shadow(0 0 6px color-mix(in srgb, var(--pomo-live) 75%, transparent)); }
-
-/* Le scintille: cerchietti di riserva, spenti finché il JS non li accende.
-   Niente animazione CSS qui — la traiettoria di ognuna è diversa e la calcola
-   il JS, che è anche il motivo per cui prima si vedevano solo all'inizio. */
-.rs-p{ fill:color-mix(in srgb, var(--pomo-live) 55%, #fff); }
-@media (prefers-color-scheme: dark){
-    .rs-p{ fill:color-mix(in srgb, var(--pomo-live) 70%, #fff); }
-}
-
-.ring-center{ position:relative; z-index:2; display:flex; flex-direction:column; align-items:center; gap:7px;
-    padding:8px 10px; border-radius:26px; text-align:center; cursor:pointer;
-    user-select:none; -webkit-user-select:none; transition:transform .3s var(--spring); }
-body[data-phase="idle"] .ring-center:active{ transform:scale(.95); }
-.ring-time{ font-size:clamp(40px, 14.5vw, 54px); font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:-1.6px; line-height:1;
-    transition:color .45s var(--ease-out); }
-.ring-sub{ font-size:11px; font-weight:700; letter-spacing:.2px; color:var(--text-2);
-    background:var(--surface-2); box-shadow:inset 0 0 0 .5px var(--hairline); padding:4px 11px; border-radius:999px;
-    transition:opacity .35s var(--ease-out), transform .35s var(--pop); }
-.ring-sub:empty{ opacity:0; transform:scale(.8); }
-
-/* ---- clessidra (il disegno vero e proprio vive in clessidra.php) ---- */
-.glass-wrap{ display:flex; align-items:center; justify-content:center;
-    position:relative; cursor:pointer; transition:transform .3s var(--spring); }
-body[data-phase="idle"] .glass-wrap:active{ transform:scale(.955); }
-
-/* ---- chip tempo extra ---- */
-.overtime-chip{ margin-top:14px; display:flex; align-items:center; gap:7px; padding:9px 17px; border-radius:999px; cursor:pointer;
-    background:color-mix(in srgb, var(--pomo-live) 12%, var(--surface)); color:var(--pomo-live);
-    font-weight:800; font-size:14.5px; letter-spacing:-.2px; font-variant-numeric:tabular-nums;
-    animation:overtimePulse 2.6s ease-in-out infinite;
-    transition:transform .2s var(--spring); }
-.overtime-chip:active{ transform:scale(.94); }
-@keyframes overtimePulse{
-    0%,100%{ box-shadow:inset 0 0 0 .5px color-mix(in srgb, var(--pomo-live) 30%, transparent), 0 6px 18px -10px color-mix(in srgb, var(--pomo-live) 80%, transparent); }
-    50%{ box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--pomo-live) 45%, transparent), 0 8px 28px -8px color-mix(in srgb, var(--pomo-live) 90%, transparent); }
-}
-
-/* ---- pulsanti azione ---- */
-.pomo-actions{ display:flex; gap:10px; margin-top:18px; width:100%; justify-content:center; animation:pomoActIn .5s var(--spring) both; }
-@keyframes pomoActIn{ from{ opacity:0; transform:translateY(10px) scale(.97); } to{ opacity:1; transform:none; } }
-.pomo-btn{ padding:15px 26px; border-radius:17px; border:none; font-size:15.5px; font-weight:700; letter-spacing:-.2px; white-space:nowrap; color:var(--text);
-    box-shadow:var(--btn-hl); transition:transform .2s var(--spring), background-color .35s var(--ease-out), box-shadow .35s, filter .2s; }
-.pomo-btn:active{ transform:scale(.955); filter:brightness(.95); }
-.pomo-btn-start{ background:var(--pomo-live); color:#fff; padding:16px 52px; font-size:16.5px; font-weight:800; position:relative; overflow:hidden;
-    box-shadow:var(--btn-hl), 0 12px 28px -10px color-mix(in srgb, var(--pomo-live) 90%, transparent); }
-.pomo-btn-start::after{ content:""; position:absolute; top:-50%; left:-60%; width:35%; height:200%;
-    background:linear-gradient(115deg, transparent, rgba(255,255,255,.42), transparent); transform:rotate(20deg); animation:pomoShine 5s ease-in-out infinite; }
-@keyframes pomoShine{ 0%,80%,100%{ left:-60%; } 42%{ left:130%; } }
-.pomo-btn-pausa{ background:var(--surface-2); color:var(--text); box-shadow:inset 0 0 0 .5px var(--hairline); }
-.pomo-btn-teal{ background:var(--teal); color:#fff; box-shadow:var(--btn-hl), 0 10px 24px -10px color-mix(in srgb, var(--teal) 85%, transparent); }
-.pomo-btn-interrompi{ background:var(--red-soft); color:var(--red); box-shadow:inset 0 0 0 .5px color-mix(in srgb, var(--red) 22%, transparent); }
-/* resta l'accento "pomodoro" anche durante la pausa: è l'invito a ripartire */
-.pomo-btn-pomodoro{ background:var(--pomo-accent) !important; color:#fff !important;
-    box-shadow:var(--btn-hl), 0 10px 24px -10px color-mix(in srgb, var(--pomo-accent) 85%, transparent); }
-.pomo-btn-resume{ background:var(--pomo-live); color:#fff; padding:16px 44px;
-    box-shadow:var(--btn-hl), 0 10px 26px -10px color-mix(in srgb, var(--pomo-live) 85%, transparent); }
-
-/* ---- badge "in pausa" ---- */
-.paused-badge{ display:inline-flex; align-items:center; gap:7px; background:color-mix(in srgb, var(--pomo-live) 13%, var(--surface)); color:var(--pomo-live);
-    padding:7px 14px; border-radius:999px; font-weight:700; font-size:12px; letter-spacing:.3px; text-transform:uppercase; margin-bottom:14px;
-    box-shadow:inset 0 0 0 .5px color-mix(in srgb, var(--pomo-live) 26%, transparent); }
-.paused-badge .dot{ width:7px; height:7px; border-radius:50%; background:currentColor; animation:pausedPulse 2s ease-in-out infinite; }
-@keyframes pausedPulse{ 0%,100%{ opacity:1; transform:scale(1); } 50%{ opacity:.4; transform:scale(.8); } }
-
-/* ==========================================================================
-   BOTTOM SHEET (durata + gestione durate)
-   ========================================================================== */
-.dur-overlay{ position:fixed; inset:0; z-index:9700; display:flex; align-items:flex-end; justify-content:center; background:rgba(0,0,0,.4);
-    opacity:0; pointer-events:none; transition:opacity .36s var(--ease-out); }
-/* Lo sfocato sta SOLO a popup aperto: un backdrop-filter a schermo intero resta
-   attivo anche con opacity:0 e il browser lo ricalcola a ogni fotogramma della
-   pagina sotto (timer, anello) - era una delle cause dello scatto del Pomodoro. */
-.dur-overlay.show{ opacity:1; pointer-events:auto; -webkit-backdrop-filter:blur(10px) saturate(140%); backdrop-filter:blur(10px) saturate(140%); }
-.dur-sheet{ width:100%; max-width:520px; background:var(--surface); border-radius:26px 26px 0 0; overflow:hidden;
-    transform:translateY(101%); transition:transform .5s var(--spring); padding-bottom:var(--safe-bottom); box-shadow:var(--shadow-sheet); }
-.dur-overlay.show .dur-sheet{ transform:translateY(0); }
-.dur-grabber{ width:38px; height:5px; border-radius:3px; background:var(--hairline-2); margin:8px auto 0; }
-.dur-head{ display:flex; align-items:center; justify-content:space-between; padding:12px 18px 6px; }
-.dur-head b{ font-size:19px; font-weight:800; letter-spacing:-.4px; }
-.sheet-close{ width:30px; height:30px; border-radius:50%; border:none; background:var(--surface-2); color:var(--text-2);
-    display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:transform .2s var(--spring), background-color .2s; }
-.sheet-close:active{ transform:scale(.88); background:var(--surface-3); }
-.dur-half{ padding:12px 18px; }
-.dur-half-title{ font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.7px; color:var(--text-2); margin-bottom:11px;
-    display:flex; align-items:center; gap:7px; }
-.dur-half-title .dot{ width:8px; height:8px; border-radius:50%; }
-.dur-pomo-title .dot{ background:var(--pomo-accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--pomo-accent) 18%, transparent); }
-.dur-pausa-title .dot{ background:var(--teal); box-shadow:0 0 0 3px color-mix(in srgb, var(--teal) 18%, transparent); }
-.dur-pills{ display:flex; flex-wrap:wrap; gap:8px; }
-.dur-pill{ padding:11px 18px; border-radius:14px; border:none; background:var(--surface-2); color:var(--text); font-weight:600; font-size:14.5px;
-    letter-spacing:-.2px; box-shadow:inset 0 0 0 .5px var(--hairline);
-    transition:transform .2s var(--spring), background-color .3s var(--ease-out), color .25s, box-shadow .3s; }
-.dur-pill:active{ transform:scale(.94); }
-.dur-pill.active{ background:var(--pomo-accent); color:#fff; font-weight:700;
-    box-shadow:var(--btn-hl), 0 7px 18px -8px color-mix(in srgb, var(--pomo-accent) 85%, transparent); }
-.dur-pausa-title ~ .dur-pills .dur-pill.active{ background:var(--teal);
-    box-shadow:var(--btn-hl), 0 7px 18px -8px color-mix(in srgb, var(--teal) 85%, transparent); }
-.dur-pill-add{ background:none; box-shadow:inset 0 0 0 1.5px var(--hairline-2); color:var(--text-2); font-weight:600; }
-.dur-divider{ height:.5px; background:var(--hairline); margin:2px 18px; }
-.dur-confirm{ display:block; width:calc(100% - 36px); margin:16px 18px calc(12px + var(--safe-bottom)); padding:16px; border-radius:16px; border:none;
-    background:var(--pomo-live); color:#fff; font-weight:800; font-size:16px; letter-spacing:-.2px;
-    box-shadow:var(--btn-hl), 0 12px 26px -12px color-mix(in srgb, var(--pomo-live) 90%, transparent);
-    transition:transform .2s var(--spring), background-color .35s var(--ease-out), filter .2s; }
-.dur-confirm:active{ transform:scale(.975); filter:brightness(.96); }
-.dur-custom-input{ display:none; padding:11px 14px; border-radius:14px; border:none; background:var(--surface-2); font-size:15px; width:90px; font-family:inherit; }
-.dur-custom-input.show{ display:inline-block; }
-
-/* badge di eliminazione sulle durate personalizzate (long press) */
-.pill-wrap{ position:relative; display:inline-block; }
-.cdur-badge{
-    position:absolute; top:-6px; left:-6px; width:22px; height:22px;
-    background:var(--red); color:#fff; border:none; border-radius:50%;
-    font-weight:800; font-size:16px; line-height:1;
-    display:flex; align-items:center; justify-content:center;
-    opacity:0; transform:scale(.4); pointer-events:none;
-    transition:opacity .25s, transform .3s var(--pop); z-index:10;
-    box-shadow:0 3px 8px -1px rgba(0,0,0,.28); cursor:pointer;
-}
-.cdur-badge.show{ opacity:1; transform:scale(1); pointer-events:auto; }
-
-/* ---- popup "gestisci durate" ---- */
-.cdur-body{ padding:14px 18px calc(22px + var(--safe-bottom)); }
-.cdur-add-row{ display:flex; gap:10px; align-items:center; }
-.cdur-time-input{ flex:1; padding:13px 14px; border-radius:14px; border:none; background:var(--surface-2); color:var(--text);
-    font-size:18px; font-weight:700; font-family:inherit; font-variant-numeric:tabular-nums; box-shadow:inset 0 0 0 .5px var(--hairline); }
-.cdur-add-btn{ padding:13px 20px; border-radius:14px; border:none; background:var(--pomo-live); color:#fff; font-weight:800; font-size:15px;
-    box-shadow:var(--btn-hl), 0 8px 20px -10px color-mix(in srgb, var(--pomo-live) 90%, transparent);
-    transition:transform .2s var(--spring), background-color .35s, filter .2s; }
-.cdur-add-btn:active{ transform:scale(.95); filter:brightness(.96); }
-.cdur-list{ display:flex; flex-direction:column; gap:8px; }
-.cdur-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; background:var(--surface-2); padding:11px 8px 11px 15px;
-    border-radius:14px; box-shadow:inset 0 0 0 .5px var(--hairline); animation:pomoActIn .35s var(--spring) both;
-    transition:background-color .25s var(--ease-out), box-shadow .25s var(--ease-out); }
-.cdur-row.active{ background:color-mix(in srgb, var(--cdur-mark, var(--pomo-live)) 14%, var(--surface-2));
-    box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--cdur-mark, var(--pomo-live)) 42%, transparent); }
-.cdur-row-label{ font-weight:700; font-size:15.5px; letter-spacing:-.2px; display:flex; align-items:center; gap:8px; }
-.cdur-row-check{ flex-shrink:0; color:var(--cdur-mark, var(--pomo-live)); opacity:0; transform:scale(.4);
-    transition:opacity .2s, transform .28s var(--pop); }
-.cdur-row.active .cdur-row-check{ opacity:1; transform:none; }
-.cdur-row-del{ background:none; border:none; color:var(--red); padding:7px; border-radius:10px; display:flex; align-items:center; justify-content:center;
-    transition:transform .2s var(--spring), background-color .2s; }
-.cdur-row-del:active{ transform:scale(.86); background:var(--red-soft); }
-.cdur-empty{ font-size:14px; color:var(--text-2); text-align:center; padding:18px 0; }
 
 /* ---- toast ---- */
 .pomo-toast{ position:fixed; left:50%; bottom:calc(28px + var(--safe-bottom)); transform:translate(-50%,14px) scale(.96);
@@ -417,18 +358,6 @@ body[data-phase="idle"] .glass-wrap:active{ transform:scale(.955); }
     transition:transform .2s var(--spring), filter .2s; }
 .confirm-btn:active{ transform:scale(.96); filter:brightness(.96); }
 .confirm-btn-primary{ background:var(--blue); color:#fff; box-shadow:var(--btn-hl); }
-
-/* ---- tasti a icona ----
-   La parola dentro al tasto e' sparita, quindi la larghezza non puo' piu'
-   venire dal testo: diventano cerchi di misura fissa. Il cerchio grande e'
-   quello di partenza, che deve restare il gesto piu' facile da centrare. */
-.pomo-btn-icon{ width:60px; height:60px; padding:0; border-radius:50%;
-    display:inline-flex; align-items:center; justify-content:center; }
-.pomo-btn-icon svg{ width:26px; height:26px; }
-.pomo-btn-xl{ width:76px; height:76px; }
-.pomo-btn-xl svg{ width:32px; height:32px; }
-/* .pomo-btn-start portava dentro la misura da tasto con la scritta */
-.pomo-btn-icon.pomo-btn-start{ padding:0; }
 
 /* ---- popup di scelta a piu' vie ----
    Riusa .confirm-overlay/.confirm-box: e' lo stesso oggetto con piu' uscite,
@@ -471,17 +400,6 @@ body[data-phase="idle"] .glass-wrap:active{ transform:scale(.955); }
 @media (prefers-reduced-motion: reduce){
     *{ animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
 }
-
-.pomo-todo-btn{
-    position:fixed; right:16px; bottom:calc(96px + var(--safe-bottom, 0px)); z-index:60;
-    width:46px; height:46px; border-radius:50%; border:none; cursor:pointer;
-    background:var(--surface-2); color:var(--text-2);
-    box-shadow:0 8px 22px -10px rgba(0,0,0,.5);
-    display:grid; place-items:center; transition:transform .18s;
-}
-.pomo-todo-btn svg{ width:20px; height:20px; }
-.pomo-todo-btn:active{ transform:scale(.9); }
-.pomo-todo-btn.is-on{ background:var(--pomo-accent, var(--accent)); color:#fff; }
 
 .pomo-todo-ov{
     position:fixed; inset:0; z-index:9600; display:grid; place-items:center; padding:22px;

@@ -3537,6 +3537,7 @@ ALTER TABLE `pomodoro_custom_durations` MODIFY COLUMN `uuid` CHAR(36) NOT NULL D
 ALTER TABLE `pomodoro_custom_durations` ADD UNIQUE KEY `uq_pomodoro_custom_durations_uuid` (`uuid`);
 ALTER TABLE `pomodoro_custom_durations` ADD COLUMN `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;
 ALTER TABLE `pomodoro_settings` ADD COLUMN `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;
+ALTER TABLE `pomodoro_settings` ADD COLUMN `prefs` TEXT NULL COMMENT 'JSON: obiettivo, promemoria, durate per progetto (lib/pomodoro_prefs.php)';
 ALTER TABLE `pomodoro_current_breaks` ADD COLUMN `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;
 ALTER TABLE `plan_goals` ADD COLUMN `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Solo per scorrere la tabella a pagine (l''identita'' e'' uuid)', ADD UNIQUE KEY `uq_plan_goals_id` (`id`);
 ALTER TABLE `plan_goals` ADD COLUMN `uuid` CHAR(36) NULL COMMENT 'Identita'' della riga per l''app (UUID); l''id numerico resta quello del sito';

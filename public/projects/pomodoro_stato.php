@@ -167,3 +167,36 @@ function pomo_leggi_stato(int $uid): array
     return $stato;
 }
 
+/* =====================================================================
+   LA GIORNATA — per la pagina pomodoro: i pezzi di studio di oggi (la riga in basso), i progetti da
+   riprendere con un tocco (gli ultimi studiati, con la durata dell'ultima volta) e quanto si e' fatto
+   questa settimana per ogni progetto (la schermata finale).
+   ===================================================================== */
+function pomo_giornata(int $uid): array
+{
+    $oggi = [];
+    foreach (sec_all("SELECT s.start_time, s.duration_seconds, p.color FROM pomodoro_sessions s
+                      LEFT JOIN projects p ON p.id = s.project_id AND p.user_id = s.user_id
+                      WHERE s.user_id = ? AND s.end_time IS NOT NULL AND s.start_time >= CURDATE() ORDER BY s.start_time", [$uid], 'i') as $r) {
+        $oggi[] = ['da' => $r['start_time'], 'sec' => (int)$r['duration_seconds'], 'colore' => pomo_color($r['color'])];
+    }
+    $settimana = [];
+    foreach (sec_all("SELECT COALESCE(project_id, 0) AS p, SUM(duration_seconds) AS n FROM pomodoro_sessions
+                      WHERE user_id = ? AND end_time IS NOT NULL AND start_time >= CURDATE() - INTERVAL WEEKDAY(CURDATE()) DAY
+                      GROUP BY COALESCE(project_id, 0)", [$uid], 'i') as $r) {
+        $settimana[(int)$r['p']] = (int)$r['n'];
+    }
+    $recenti = [];
+    foreach (sec_all("SELECT s.project_id, s.mode, s.is_manual, s.planned_duration_min, p.name, p.color FROM pomodoro_sessions s
+                      JOIN projects p ON p.id = s.project_id AND p.user_id = s.user_id
+                      WHERE s.user_id = ? ORDER BY s.start_time DESC LIMIT 200", [$uid], 'i') as $r) {
+        $id = (int)$r['project_id'];
+        if (!isset($recenti[$id])) {
+            if (count($recenti) >= 4) continue;
+            $recenti[$id] = ['id' => $id, 'nome' => $r['name'], 'colore' => pomo_color($r['color']), 'min' => null];
+        }
+        // la durata e' quella dell'ultimo timer: le sessioni scritte a mano hanno durate qualsiasi
+        if ($recenti[$id]['min'] === null && (int)$r['mode'] === 0 && (int)$r['is_manual'] === 0 && $r['planned_duration_min'] !== null) $recenti[$id]['min'] = (int)$r['planned_duration_min'];
+    }
+    return ['oggi' => $oggi, 'settimana' => (object)$settimana, 'recenti' => array_values($recenti)];
+}

@@ -40,7 +40,7 @@ var M = {
     durataSceltaMin: 25,     // la durata scelta a riposo (quella del quadrante fermo)
     durataPausaMin: 5,
     progettoId: 0, progettoNome: '', progettoColore: '',
-    stile: 'cerchio'         // cerchio | clessidra
+    stile: 'cerchio'         // cerchio | clessidra | tempo
 };
 
 var statoServer = null;      // l'ultimo stato grezzo arrivato dal server
@@ -384,11 +384,15 @@ function applicaLocale(nome, dati) {
     if (nome === 'start') {
         M.fase = 'running'; M.modo = +dati.mode || 0;
         M.durataMin = M.modo === 0 ? (+dati.durata_minuti || M.durataSceltaMin) : null;
-        M.accumulati = 0; M.inizioSegmentoMs = ora; M.fineCompletatoMs = null; M.pausaInizioMs = null;
+        M.accumulati = 0; M.inizioSegmentoMs = ora - (+dati.prima_sec || 0) * 1000; M.fineCompletatoMs = null; M.pausaInizioMs = null;
         M.sessioneId = dati.session_id;
         if ((+dati.project_id || 0) !== (+M.progettoId || 0)) { M.progettoId = +dati.project_id || 0; M.progettoNome = ''; M.progettoColore = ''; }
     } else if (nome === 'pausa_task') {
         M.fase = 'paused_task'; M.accumulati = +dati.tempo_esatto || M.accumulati; M.inizioSegmentoMs = null;
+    } else if (nome === 'conta_pausa') {
+        // «ho continuato a studiare»: anche il tempo della pausa vale
+        M.fase = 'running'; M.accumulati += Math.max(0, +dati.secondi || 0); M.inizioSegmentoMs = ora;
+
     } else if (nome === 'riprendi_task') {
         M.fase = 'running'; M.inizioSegmentoMs = ora;
     } else if (nome === 'segna_completato') {
@@ -554,7 +558,7 @@ if (typeof window !== 'undefined') {
    vera del server (segna_completato porta l'ora di fine, estendi la durata)
    e le impostazioni, che non cambiano il quadrante. */
 var OTTIMISTE = {
-    start: 1, pausa_task: 1, riprendi_task: 1, interrompi: 1,
+    start: 1, pausa_task: 1, riprendi_task: 1, conta_pausa: 1, interrompi: 1,
     archivia_completato: 1, avvia_pausa: 1, fine_pausa: 1
 };
 

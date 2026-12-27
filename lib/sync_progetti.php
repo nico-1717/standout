@@ -10,6 +10,7 @@
    Le sessioni del Pomodoro sono righe come sul sito (pomodoro_sessions): una sola puo' essere aperta
    (end_time vuoto) per utente, come controlla `start` di pomodoro.php.
    ===================================================================== */
+require_once __DIR__ . '/pomodoro_prefs.php';
 
 require_once __DIR__ . '/progetti_note.php';
 
@@ -286,7 +287,8 @@ function sync_pomo_preset_applica(int $uid, string $uuid, string $op, array $pat
 /* ---- impostazioni del Pomodoro + pausa in corso (non sono righe da sincronizzare: una per utente) ---- */
 
 function pomo_api_impostazioni(int $uid): array {
-    $i = sec_one("SELECT last_mode, last_pomodoro_duration_min, last_break_duration_min, last_display_style FROM pomodoro_settings WHERE user_id = ?", [$uid]);
+    $i = sec_one("SELECT * FROM pomodoro_settings WHERE user_id = ?", [$uid]);
+    $prefs = pomo_prefs_colonna() ? pomo_prefs_json(pomo_prefs_leggi($i ?: null)) : null;
     $b = sec_one("SELECT pc.start_time, pc.planned_duration_min, p.uuid AS project_uuid
                   FROM pomodoro_current_breaks pc LEFT JOIN projects p ON p.id = pc.project_id AND p.user_id = pc.user_id
                   WHERE pc.user_id = ?", [$uid]);
@@ -300,12 +302,12 @@ function pomo_api_impostazioni(int $uid): array {
             'planned_duration_min' => (int)$b['planned_duration_min'],
             'project_uuid'         => $b['project_uuid'],
         ] : null,
-    ];
+    ] + ($prefs !== null ? ['prefs' => $prefs] : []);
 }
 
 /** PATCH: solo i campi inviati. Ritorna null se va bene, altrimenti [campo, testo]. */
 function pomo_api_impostazioni_salva(int $uid, array $c): ?array {
-    $ok = ['last_mode', 'last_pomodoro_duration_min', 'last_break_duration_min', 'last_display_style', 'current_break'];
+    $ok = ['last_mode', 'last_pomodoro_duration_min', 'last_break_duration_min', 'last_display_style', 'current_break', 'prefs'];
     foreach ($c as $k => $v) if (!in_array($k, $ok, true)) return [(string)$k, 'Unknown field'];
     $set = [];
     if (array_key_exists('last_mode', $c)) {
@@ -318,7 +320,7 @@ function pomo_api_impostazioni_salva(int $uid, array $c): ?array {
         $set[$k] = $c[$k];
     }
     if (array_key_exists('last_display_style', $c)) {
-        if (!in_array($c['last_display_style'], ['cerchio', 'clessidra'], true)) return ['last_display_style', 'last_display_style must be cerchio or clessidra'];
+        if (!in_array($c['last_display_style'], ['cerchio', 'clessidra', 'tempo'], true)) return ['last_display_style', 'last_display_style must be cerchio, clessidra or tempo'];
         $set['last_display_style'] = $c['last_display_style'];
     }
     $pausa = null; $togli = false;
@@ -345,6 +347,7 @@ function pomo_api_impostazioni_salva(int $uid, array $c): ?array {
                ON DUPLICATE KEY UPDATE " . implode(', ', array_map(fn($x) => "`$x` = VALUES(`$x`)", $cols)),
               array_merge([$uid], array_values($set)));
     }
+    if (isset($c['prefs'])) pomo_prefs_salva($uid, $c['prefs']);
     if ($togli) sec_q("DELETE FROM pomodoro_current_breaks WHERE user_id = ?", [$uid], 'i');
     if ($pausa) {
         sec_q("INSERT INTO pomodoro_current_breaks (user_id, start_time, planned_duration_min, project_id) VALUES (?,?,?,?)
