@@ -1652,13 +1652,13 @@ chieste al proprietario.
 
 ---
 
-### Il piano dei progetti (26/10/2026)
+### Il calendario dei progetti (28/12/2026)
 
-Sostituisce il vecchio «to study» (il calendario dentro i Progetti) con uno strumento solo, in minuti. File: `public/projects/piano_api.php` (API e pianificatore), `piano.js` (le viste), `piano.css`; stringhe nel gruppo `piano` di `lang/*.json`; tabelle `plan_goals`, `plan_paint`, `plan_days`, `plan_settings`, `plan_templates` (si creano da sole alla prima richiesta; migrazione `sql/migrations/2026-10-26_piano.sql`).
+Sostituisce il «piano» del 26/10 (Oggi · Calendario · Panoramica · Linea del tempo in schede, «pianifica per me», ore divise coi lucchetti). File: `public/projects/piano_api.php` (API e conto), `calendario.js`, `calendario.css`, `lib/piano_tempo.php`, `lib/piano_ripete.php`; stringhe nel gruppo `cal`; migrazioni `2026-12-28_si_ripete.sql` e `2026-12-28_quanto_posso.sql`.
 
-- **Dentro un progetto**: tre viste, *Elenco · Calendario · Piano* (`#ppViews` in `progetti.php`, `?pp=cal|plan` nell'indirizzo). **Calendario**: si sceglie un sotto-progetto e si evidenziano i giorni passando il dito o il mouse come con un evidenziatore (il primo giorno toccato decide se si accende o si spegne; strumenti Evidenzia / Cancella / Guarda). Un giorno evidenziato per un progetto vuol dire «solo in questi giorni». Un tocco su «Guarda» apre il giorno: blocchi, +/− 15 minuti, tempo libero di quel giorno. **Piano**: le ore del progetto (ore o giorni), tipo (esame, costante, corso, a elementi, semplice), priorità (da fare, dovrei, se avanza), date, e la **divisione fra i figli**: un cursore per figlio, gli altri danno o prendono in proporzione, il lucchetto tiene fermo un valore, il totale resta sempre uguale; vale anche per i nipoti (cambiando un figlio, i suoi figli si ridimensionano).
-- **«Progetti → Calendario»** (tutti i progetti): *Oggi* (blocchi del giorno con tasto per avviare il pomodoro, cosa è stato saltato ieri con «Spostalo / Lascia stare», la settimana, i giorni all'esame), *Calendario* (stesso evidenziatore, sugli obiettivi principali) e *Panoramica* («ci sta tutto?», ore per settimana contro il tempo libero, gli obiettivi con le ore).
-- **«Pianifica per me»**: anteprima («ci sta / mancano 16 h», cosa non entra e perché), poi Applica. Non tocca i blocchi messi a mano. Il tempo libero lo misura da solo (media dei giorni con pomodori degli ultimi 60, feriali e weekend a parte), meno gli eventi con orario del planner; l'utente lo corregge in «Il tuo tempo» (giorno di riposo, giorni cuscinetto prima di un esame, blocco minimo, cose al giorno, ripassi a 1/3/7 giorni).
-- **Dal vecchio piano**: «Porta le stime nel nuovo piano» trasforma i pomodori stimati in minuti; i modelli di piano si salvano per nome di percorso e si riusano.
-- **Non ancora fatto**: i blocchi del piano non compaiono ancora come eventi nel planner; la revisione settimanale. I vecchi file (`planner/to_study*.php/js/css`, `study_api.php`) restano finché non si conferma che il nuovo strumento basta.
-
+- **Una pagina sola**, per tutti i progetti e dentro un progetto. In cima oggi in una riga; Panoramica e Linea del tempo sono due fogli; 1, 2, 4 o 12 mesi insieme.
+- **Le penne**: ogni progetto e' un evidenziatore. Un tocco lo prende (esce, e accanto escono i suoi figli; i fratelli restano; a sinistra la penna del padre per tornare), si trascina sui giorni, un altro tocco lo posa. Senza niente in mano un tocco su un giorno lo apre. Gomma, Data, «Per me» sempre a destra. Annulla.
+- **Niente passo «pianifica»**: evidenziati i giorni, le ore si dividono da sole, dopo ogni modifica e ogni mattina.
+- **L'inchiostro**: la boccetta e' il mio tempo fino a una data, le penne le ore che restano ai progetti; tirando una penna si riempie dalla boccetta; un tocco su una penna divide le sue ore fra i figli.
+- **Il mio tempo**: quanto posso studiare per giorno della settimana, sempre, in un mese, in una settimana.
+- **«Evidenzia per me»**: propone i giorni, o dice quanto manca e cosa si puo' cambiare. Quello che e' evidenziato a mano non si tocca.

@@ -1559,6 +1559,7 @@ CREATE TABLE `plan_settings` (
   `max_subjects` tinyint NOT NULL DEFAULT '3',
   `reviews` tinyint(1) NOT NULL DEFAULT '0' COMMENT 'ripassi a 1, 3 e 7 giorni',
   `overrides` text COLLATE utf8mb4_unicode_ci COMMENT 'JSON: data => minuti liberi di quel giorno',
+  `week_time` text COLLATE utf8mb4_unicode_ci COMMENT 'JSON: minuti per giorno della settimana, sempre / mese / settimana (lib/piano_tempo.php)',
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

@@ -550,7 +550,7 @@
         w.plan.appendChild(el('div', 'ho-cap', T('home.da_fare_oggi')));
         if (!blocks.length && !rip.length) {
             var e = el('div', 'ho-empty', T('home.nessun_blocco') + ' ');
-            var a = el('a', null, T('home.pianifica')); a.href = H.base + 'projects/progetti.php?view=plan';
+            var a = el('a', null, T('home.pianifica')); a.href = H.base + 'projects/progetti.php?view=cal';
             e.appendChild(a); w.plan.appendChild(e);
         }
         (blocks.concat(rip)).slice(0, 5).forEach(function (b) {

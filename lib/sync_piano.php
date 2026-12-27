@@ -15,6 +15,7 @@
    ===================================================================== */
 
 require_once __DIR__ . '/piano_ripete.php';
+require_once __DIR__ . '/piano_tempo.php';
 
 const SYNC_PIANO_KINDS = ['plain', 'exam', 'steady', 'course', 'count', 'daily'];
 const SYNC_PIANO_PRIO  = ['must', 'should', 'nice'];
@@ -215,6 +216,12 @@ function sync_pset_applica(int $uid, string $uuid, string $op, array $patch): ar
         if ($er) return $er;
         $v['overrides'] = $ov;
     }
+    $tempo = false;                                 // false = non toccarlo (o la colonna non c'e' ancora)
+    if (array_key_exists('week_time', $patch) && pt_colonna()) {
+        if ($patch['week_time'] !== null && (!is_string($patch['week_time']) || strlen($patch['week_time']) > 20000 || !is_array(json_decode($patch['week_time'], true))))
+            return sync_rifiuto('validation', 'week_time', 'week_time must be a JSON text');
+        $tempo = pt_json(pt_pulisci($patch['week_time']));
+    }
     sec_q("INSERT INTO plan_settings (user_id, weekday_min, weekend_min, rest_dow, buffer_days, floor_min, max_subjects, reviews, overrides)
            VALUES (?,?,?,?,?,?,?,?,?)
            ON DUPLICATE KEY UPDATE weekday_min=VALUES(weekday_min), weekend_min=VALUES(weekend_min), rest_dow=VALUES(rest_dow),
@@ -223,6 +230,7 @@ function sync_pset_applica(int $uid, string $uuid, string $op, array $patch): ar
           [$uid, $v['weekday_min'], $v['weekend_min'], (int)$v['rest_dow'], (int)$v['buffer_days'], (int)$v['floor_min'],
            (int)$v['max_subjects'], (int)$v['reviews'], $v['overrides']],
           'iiiiiiiis');
+    if ($tempo !== false) sec_q("UPDATE plan_settings SET week_time = ? WHERE user_id = ?", [$tempo, $uid], 'si');
     return ['status' => 'applied'];
 }
 

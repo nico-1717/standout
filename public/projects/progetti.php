@@ -242,6 +242,8 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'salva_data') {
     // quando si cancella, e va scritta come NULL non come ''
     sec_q("UPDATE projects SET $campo = ? WHERE id = ? AND user_id = ?",
           [($val === '' ? null : $val), $pid, $uid], 'sii');
+    // la data messa nel piano vinceva su questa: adesso e' questa quella che conta (di un «ogni giorno» e' la sua fine: resta)
+    if (sec_one("SHOW TABLES LIKE 'plan_goals'")) sec_q("UPDATE plan_goals SET deadline = NULL WHERE user_id = ? AND project_id = ? AND kind <> 'daily'", [$uid, $pid], 'ii');
     die(json_encode(['ok' => true]));
 }
 
@@ -1211,6 +1213,7 @@ function prog_render_row($node, &$childrenOf, &$totalMemo, $depth = 0, $pomoInCo
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>_assets/ui/base.css?v=<?php echo @filemtime(__DIR__ . '/../_assets/ui/base.css') ?: 1; ?>">
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/progetti.css?v=<?php echo @filemtime(__DIR__ . '/progetti.css') ?: 1; ?>">
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/piano.css?v=<?php echo @filemtime(__DIR__ . '/piano.css') ?: 1; ?>">
+<link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/calendario.css?v=<?php echo @filemtime(__DIR__ . '/calendario.css') ?: 1; ?>">
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/tracker.css?v=<?php echo @filemtime(__DIR__ . '/tracker.css') ?: 1; ?>">
 <?php
 /* Le stringhe che servono al JavaScript di questa pagina. */
@@ -1218,7 +1221,7 @@ function prog_render_row($node, &$childrenOf, &$totalMemo, $depth = 0, $pomoInCo
    tutte le sue stringhe uscirebbero come <<chiave>>. */
 /* 'todo' serve al widget attività incluso qui dentro: senza, le sue scritte
    uscivano come <<todo.niente_da_fare>>. */
-echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tracker']);
+echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tracker', 'cal']);
 ?>
 <script src="../fc/fc_parser.js?v=<?php echo time(); ?>"></script>
 </head>
@@ -1324,16 +1327,8 @@ echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tra
         <button type="button" class="pr-btn-create-first" data-on-click="prNuovoProgetto(this)"><?php te('progetti.crea_progetto'); ?></button>
     </div>
 <?php elseif ($viewCal): ?>
-    <?php /* Elenco o calendario: lo stesso insieme di progetti, in fila o nel tempo. */ ?>
-    <nav class="pr-seg" aria-label="<?php te('progetti.tutti'); ?>">
-        <a class="pr-seg-it<?php echo $viewCal ? '' : ' on'; ?>" href="progetti.php?view=all"><?php te('progetti.vista_elenco'); ?></a>
-        <a class="pr-seg-it<?php echo $viewCal ? ' on' : ''; ?>" href="progetti.php?view=cal"><?php te('progetti.vista_calendario'); ?></a>
-    </nav>
-    <?php /* Il calendario di tutti i progetti: la pagina dello studio, dentro
-             i progetti. Vive in una cornice perché ha il suo modo di toccare e
-             trascinare i giorni, che qui sotto non deve litigare con quello
-             delle righe; per chi la usa è solo la vista «Calendario». */ ?>
-    <div id="ppMaster"></div>
+    <?php /* Il calendario di tutti i progetti, con le penne: lo disegna calendario.js (anche Elenco · Calendario in cima). */ ?>
+    <div id="clTutti"></div>
 <?php elseif ($viewAll || !$selectedProject): ?>
     <?php /* Elenco o calendario: lo stesso insieme di progetti, in fila o nel tempo. */ ?>
     <nav class="pr-seg" aria-label="<?php te('progetti.tutti'); ?>">
@@ -1595,9 +1590,7 @@ if ($deckProprio) {
         </div>
         <?php /* LE TRE VISTE DEL PROGETTO: Elenco (i sotto-progetti), Calendario e
                  Tracker. Stanno dentro la scheda in alto, sotto la nota, in
-                 una riga quieta. Il Piano (le ore e come si dividono) non e'
-                 piu' una scheda: si apre da un tasto dentro il Calendario.
-                 Il Calendario e il Piano sono disegnati da piano.js dentro
+                 una riga quieta. Il Calendario lo disegna calendario.js dentro
                  #ppHost; l'Elenco e' tutto il resto della pagina, che il CSS
                  nasconde mentre se ne guarda un'altra. */ ?>
         <nav class="pp-views" id="ppViews" aria-label="<?php te('piano.v_elenco'); ?>">
@@ -3949,42 +3942,36 @@ window.prSpostaSalva = function (ids, nuovoPadre, info) {
 </script>
 
 <script src="nota_auto.js?v=<?php echo @filemtime(__DIR__ . '/nota_auto.js') ?: 1; ?>"></script>
-<script src="piano.js?v=<?php echo @filemtime(__DIR__ . '/piano.js') ?: 1; ?>"></script>
+<script src="calendario.js?v=<?php echo @filemtime(__DIR__ . '/calendario.js') ?: 1; ?>"></script>
 <script src="tracker_core.js?v=<?php echo @filemtime(__DIR__ . '/tracker_core.js') ?: 1; ?>"></script>
 <script src="tracker.js?v=<?php echo @filemtime(__DIR__ . '/tracker.js') ?: 1; ?>"></script>
 <script nonce="<?php echo sec_nonce(); ?>">
-/* Il piano: le viste Calendario e Piano di un progetto, e la vista
-   «Calendario» di tutti i progetti. piano.js disegna, qui si sceglie quale. */
+/* Elenco, Calendario e Tracker di un progetto; e il calendario di tutti. calendario.js e tracker.js disegnano, qui si
+   sceglie cosa si vede. */
 (function(){
-    var P = window.StandoutPiano;
-    if (!P) return;
-    var master = document.getElementById('ppMaster');
-    if (master) { P.master(master); return; }
+    var C = window.StandoutCalendario;
+    var tutti = document.getElementById('clTutti');
+    if (tutti && C) { C.tutti(tutti); return; }
     var host = document.getElementById('ppHost');
     var bar = document.getElementById('ppViews');
     if (!host || !bar) return;
     var started = false;
-    function marca(v){
-        document.body.setAttribute('data-pp', v);
-        Array.prototype.forEach.call(bar.querySelectorAll('button'), function(b){ b.classList.toggle('on', b.getAttribute('data-pp') === (v === 'plan' ? 'cal' : v)); });
-    }
-    window.PR_PIANO_SEG = marca;
     window.ppVai = function(v){
-        if (v !== 'cal' && v !== 'plan' && v !== 'trk') v = 'list';
-        marca(v);
+        if (v === 'plan') v = 'cal';   // il Piano di prima e' dentro il calendario
+        if (v !== 'cal' && v !== 'trk') v = 'list';
+        document.body.setAttribute('data-pp', v);
+        Array.prototype.forEach.call(bar.querySelectorAll('button'), function(b){ b.classList.toggle('on', b.getAttribute('data-pp') === v); });
         try {
             var u = new URL(window.location.href);
             if (v === 'list') u.searchParams.delete('pp'); else u.searchParams.set('pp', v);
             window.history.replaceState(null, '', u.toString());
         } catch (e) {}
-        if (v === 'list') return;
+        if (C) C.mostra(v === 'cal');
         if (v === 'trk') {
             var th = document.getElementById('trkHost');
             if (th && window.StandoutTracker) window.StandoutTracker.open(th, parseInt(th.getAttribute('data-project'), 10) || 0);
-            return;
         }
-        if (!started) { started = true; P.project(host, parseInt(host.getAttribute('data-project'), 10) || 0, v); }
-        else P.setTab(v);
+        if (v === 'cal' && !started && C) { started = true; C.progetto(host, parseInt(host.getAttribute('data-project'), 10) || 0); }
     };
     bar.addEventListener('click', function(e){
         var b = e.target.closest('button[data-pp]');

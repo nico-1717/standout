@@ -5,18 +5,18 @@
    argomento, ragiona in MINUTI su tutto l'albero dei progetti, dal
    grande obiettivo (un esame, l'inglese) fino all'ultima voce.
 
-     piano_api.php?ajax=tree         (GET)  progetto + discendenti, obiettivi, giorni, fatto
-     piano_api.php?ajax=goal_save    (POST) tempo, tipo, priorità, scadenza di un progetto
-     piano_api.php?ajax=split_save   (POST) divide le ore di un progetto fra i figli (con lucchetti)
-     piano_api.php?ajax=paint        (POST) evidenziatore: segna / toglie giorni di un progetto
-     piano_api.php?ajax=day_set      (POST) minuti di un progetto in un giorno, a mano
-     piano_api.php?ajax=autoplan     (POST) «pianifica per me»: anteprima o applica
-     piano_api.php?ajax=master       (GET)  tutti gli obiettivi contro il tempo libero
-     piano_api.php?ajax=today        (GET)  cosa fare oggi, cosa è saltato, la settimana
+     piano_api.php?ajax=cal          (POST) tutto il calendario: progetti, giorni evidenziati, minuti, date, tempo
+     piano_api.php?ajax=segna        (POST) evidenzia / cancella giorni
+     piano_api.php?ajax=inchiostro   (POST) le ore dei progetti
+     piano_api.php?ajax=priorita     (POST) cosa viene prima
+     piano_api.php?ajax=tempo        (POST) quanto posso studiare (sempre, un mese, una settimana, un giorno)
+     piano_api.php?ajax=giorno       (POST) minuti di un progetto in un giorno, a mano
+                                     (tutte queste rispondono con tutto il calendario rifatto)
+     piano_api.php?ajax=proponi      (GET)  «evidenzia per me»: i giorni che propone, o cosa non ci sta
+     piano_api.php?ajax=today        (GET)  cosa fare oggi, cosa è saltato, la settimana (pagina iniziale)
      piano_api.php?ajax=skip_fix     (POST) sposta o lascia ciò che ieri non è stato fatto
-     piano_api.php?ajax=settings_get / settings_save
-     piano_api.php?ajax=import_old   (POST) porta i pomodori stimati del vecchio piano
-     piano_api.php?ajax=tpl_list / tpl_save / tpl_apply / tpl_delete
+     piano_api.php?ajax=daily_log    (POST) «l'ho già fatto» di un progetto che si ripete
+     piano_api.php?ajax=kd_update    (POST) nome, giorno e importanza di una data
 
    Perché i minuti: «100 ore» si spezza fra i figli senza resti strani, e
    il pomodoro resta solo il modo in cui si misura ciò che è stato fatto.
@@ -29,6 +29,7 @@ require_once __DIR__ . '/../../lib/bootstrap.php';
 require_once __DIR__ . '/../../lib/security_core.php';
 require_once __DIR__ . '/../../lib/auth_check_api.php';
 require_once __DIR__ . '/../../lib/piano_ripete.php';
+require_once __DIR__ . '/../../lib/piano_tempo.php';
 
 $uid = (int)$utente_corrente['id'];
 date_default_timezone_set('Europe/Rome');
@@ -39,9 +40,8 @@ if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 $ajax = isset($_GET['ajax']) ? sec_str($_GET['ajax'], 20) : '';
 /* Solo le letture possono arrivare con GET: il resto è POST, dove il token CSRF
    viene davvero controllato (vedi sec_solo_post_se_scrive in security_core.php). */
-sec_solo_post_se_scrive($ajax, ['tree', 'master', 'today', 'settings_get', 'tpl_list', 'events']);
+sec_solo_post_se_scrive($ajax, ['today', 'proponi']);
 
-const PN_KINDS = ['plain', 'exam', 'steady', 'course', 'count', 'daily'];
 const PN_PRIO  = ['must', 'should', 'nice'];
 
 /* ---------------------------------------------------------------------
@@ -140,10 +140,24 @@ function pn_ritmo_misurato(int $uid): array {
     }
     $avg = function (array $a, int $def): int {
         if (count($a) < 4) return $def;          // pochi dati: meglio un valore prudente che uno finto
-        return (int)(round(array_sum($a) / count($a) / 5) * 5);
+        return (int)min(960, round(array_sum($a) / count($a) / 5) * 5);   // un cronometro dimenticato acceso non fa una giornata di 40 ore
     };
     return ['weekday' => $avg($wd, 120), 'weekend' => $avg($we, 120), 'days' => count($wd) + count($we),
             'enough' => (count($wd) + count($we)) >= 8];
+}
+
+/* I giorni evidenziati che valgono per un progetto: i suoi; se non ne ha, quelli del primo antenato che ne ha, tolti i
+   giorni che sono li' perche' li ha evidenziati un altro dei suoi figli (evidenziare un figlio evidenzia anche i padri).
+   null = nessuno ha evidenziato niente. */
+function pn_dipinti_di(array $p, array $dipinti, int $id): ?array {
+    if (!empty($dipinti[$id])) return $dipinti[$id];
+    for ($a = $p[$id]['parent'] ?? null, $guard = 0; $a !== null && isset($p[$a]) && $guard++ < 30; $a = $p[$a]['parent']) {
+        if (empty($dipinti[$a])) continue;
+        $d = $dipinti[$a];
+        foreach ($p[$a]['kids'] as $k) foreach ($dipinti[$k] ?? [] as $g => $_) unset($d[$g]);
+        return $d;
+    }
+    return null;
 }
 
 function pn_impostazioni(int $uid): array {
@@ -165,6 +179,7 @@ function pn_impostazioni(int $uid): array {
         'max_subjects'=> $r ? (int)$r['max_subjects'] : 3,
         'reviews'     => $r ? (int)$r['reviews'] === 1 : false,
         'overrides'   => $ov,
+        'times'       => pt_pulisci($r['week_time'] ?? null),
         'measured'    => $mis,
     ];
 }
@@ -195,6 +210,8 @@ function pn_occupato(int $uid, string $da, string $a): array {
    quella data, zero nel giorno di riposo, meno ciò che è già occupato. */
 function pn_capienza(string $g, array $imp, array $occ, bool $dipinto = false): int {
     if (isset($imp['overrides'][$g])) return (int)$imp['overrides'][$g];
+    $t = pt_minuti($imp['times'], $g, $dipinto);
+    if ($t !== null) return max(0, $t - ($occ[$g] ?? 0));
     $base = pn_dow($g) >= 6 ? $imp['weekend_eff'] : $imp['weekday_eff'];
     if ($imp['rest_dow'] > 0 && pn_dow($g) === $imp['rest_dow'] && !$dipinto) return 0;
     return max(0, $base - ($occ[$g] ?? 0));
@@ -205,12 +222,13 @@ function pn_capienza(string $g, array $imp, array $occ, bool $dipinto = false): 
    --------------------------------------------------------------------- */
 function pn_progetti(int $uid): array {
     $p = [];
-    foreach (sec_all("SELECT id, parent_id, name, color, status, study_pomodori_stimati, custom_order
+    foreach (sec_all("SELECT id, parent_id, name, color, status, study_pomodori_stimati, custom_order, due_date, target_date
                       FROM projects WHERE user_id = ? ORDER BY custom_order ASC, id ASC", [$uid], 'i') as $r) {
         $p[(int)$r['id']] = [
             'id' => (int)$r['id'], 'parent' => $r['parent_id'] === null ? null : (int)$r['parent_id'],
             'name' => (string)$r['name'], 'color' => (string)$r['color'], 'status' => (string)$r['status'],
             'pom' => $r['study_pomodori_stimati'] === null ? null : (int)$r['study_pomodori_stimati'],
+            'due' => $r['due_date'] ?: null, 'target' => $r['target_date'] ?: null,
             'kids' => [],
         ];
     }
@@ -263,6 +281,16 @@ function pn_eredita(array $p, array $g, int $id, string $campo) {
     return null;
 }
 
+/* La data entro cui finire un progetto: la sua o la prima salendo. Quella messa nel piano vince; se no la scadenza o la data
+   obiettivo del progetto, se non sono gia' passate. Un «ogni giorno» ha una fine, non una scadenza. */
+function pn_scadenza(array $p, array $g, int $id, string $oggi): ?string {
+    for ($guard = 0; $id && isset($p[$id]) && $guard++ < 30; $id = (int)$p[$id]['parent']) {
+        if (!empty($g[$id]['deadline']) && $g[$id]['kind'] !== 'daily') return $g[$id]['deadline'];
+        foreach (['due', 'target'] as $c) if (!empty($p[$id][$c]) && $p[$id][$c] >= $oggi) return $p[$id][$c];
+    }
+    return null;
+}
+
 /* Minuti fatti (pomodori) per progetto e giorno, da una data in poi. */
 function pn_fatto(int $uid, string $da): array {
     $out = [];
@@ -294,7 +322,11 @@ function pn_fatto_nodo(array $p, array $fatto, int $id, ?string $dal): int {
    (15 min) la parte si accumula e si dà a giorni alterni, perché 5 minuti
    di inglese non servono a nessuno.
    --------------------------------------------------------------------- */
-function pn_pianifica(int $uid, int $radice, array $imp): array {
+/* $soloDipinti: le ore vanno solo sui giorni evidenziati (il calendario: si evidenzia, le ore si dividono da sole). Senza,
+   chi non ha giorni evidenziati prende tutti quelli fino alla sua data: e' «evidenzia per me», che propone i giorni.
+   $liberi: i progetti che per questo conto non hanno giorni evidenziati (per proporne altri).
+   Il conto e' quello di stamattina: quello che si studia oggi non cambia i minuti di oggi. */
+function pn_pianifica(int $uid, int $radice, array $imp, bool $soloDipinti = false, array $liberi = []): array {
     $oggi = pn_oggi();
     $p = pn_progetti($uid);
     $g = pn_obiettivi($uid);
@@ -323,14 +355,12 @@ function pn_pianifica(int $uid, int $radice, array $imp): array {
            anche ripetersi: quei minuti si mettono prima e contano nelle ore. */
         if ($o['kind'] === 'daily' || $o['week']) $giornalieri[$id] = $o;
         if ($o['kind'] === 'daily' || $o['minutes'] <= 0) continue;
-        // se un figlio ha il suo tempo, è il figlio l'unità
-        $figlio = false;
-        foreach ($p[$id]['kids'] as $k) if (!empty($g[$k]['active']) && ($g[$k]['minutes'] ?? 0) > 0) { $figlio = true; break; }
-        if ($figlio) continue;
+        // se i figli hanno il loro tempo, al padre resta quello che non ha dato a loro (si conta sotto)
         $unita[$id] = $o;
     }
 
     $fatto = pn_fatto($uid, '2000-01-01');
+    foreach ($fatto as $id => $gg) unset($fatto[$id][$oggi]);
     $manuali = [];     // [giorno][progetto] => minuti messi a mano, da oggi in poi
     foreach (sec_all("SELECT day, project_id, minutes FROM plan_days WHERE user_id = ? AND source = 'manual' AND kind = 'study' AND day >= ?",
                      [$uid, $oggi], 'is') as $r) $manuali[(string)$r['day']][(int)$r['project_id']] = (int)$r['minutes'];
@@ -340,22 +370,21 @@ function pn_pianifica(int $uid, int $radice, array $imp): array {
         $dipinti[(int)$r['project_id']][(string)$r['day']] = true;
 
     $info = [];
+    /* chi non ha una data ha tempo fino a qui: il giorno scelto nella finestra dell'inchiostro, o l'ultima data in gioco, o la
+       fine del mese prossimo (la stessa regola di pn_calendario) */
+    $scelto = $imp['times']['until'] !== null && $imp['times']['until'] >= $oggi ? $imp['times']['until'] : null;
     $orizzonteFine = null;
     foreach ($unita as $id => $o) {
-        $scad = pn_eredita($p, $g, $id, 'deadline');
+        $scad = pn_scadenza($p, $g, $id, $oggi);
         $ini  = pn_eredita($p, $g, $id, 'start');
-        $since = $o['since'] ?: null;
-        $fattoU = pn_fatto_nodo($p, $fatto, $id, $since);
-        $manU = 0; foreach ($manuali as $gg => $pm) $manU += $pm[$id] ?? 0;
-        $resta = max(0, $o['minutes'] - $fattoU - $manU);
-        // i giorni dipinti: del progetto stesso o del primo antenato che ne ha
-        $dip = null; $a = $id; $guard = 0;
-        while ($a !== null && $guard++ < 30) { if (!empty($dipinti[$a])) { $dip = $dipinti[$a]; break; } $a = $p[$a]['parent'] ?? null; }
-        $info[$id] = ['resta' => $resta, 'scad' => $scad, 'ini' => $ini, 'dip' => $dip, 'carry' => 0.0, 'tot' => $resta,
+        $dip = in_array($id, $liberi, true) ? null : pn_dipinti_di($p, $dipinti, $id);
+        $info[$id] = ['resta' => 0, 'scad' => $scad, 'ini' => $ini, 'dip' => $dip, 'carry' => 0.0, 'tot' => 0,
                       'kind' => $o['kind'], 'prio' => $o['priority'], 'root' => pn_radice($p, $id)];
         if ($scad && ($orizzonteFine === null || $scad > $orizzonteFine)) $orizzonteFine = $scad;
+        if ($dip) $orizzonteFine = max($orizzonteFine ?? $oggi, (string)max(array_keys($dip)));   // anche dopo l'ultima scadenza
     }
-    if ($orizzonteFine === null || $orizzonteFine < $oggi) $orizzonteFine = pn_piu($oggi, 84);
+    $fino = $scelto ?? $orizzonteFine ?? date('Y-m-t', strtotime(date('Y-m-01') . ' 12:00:00 +1 month'));
+    $orizzonteFine = max($orizzonteFine ?? $fino, $fino, $oggi);
     if (pn_diff($oggi, $orizzonteFine) > 400) $orizzonteFine = pn_piu($oggi, 400);
 
     $occ = pn_occupato($uid, $oggi, $orizzonteFine);
@@ -381,9 +410,8 @@ function pn_pianifica(int $uid, int $radice, array $imp): array {
     foreach ($giornalieri as $id => $o) {
         $ini = pn_eredita($p, $g, $id, 'start');
         $scad = pn_eredita($p, $g, $id, 'deadline');
-        $dip = null; $a = $id; $guard = 0;
         // con una settimana scelta i giorni li dice lei: gli evidenziati e il giorno di riposo non la fermano
-        if (!$o['week']) while ($a !== null && $guard++ < 30) { if (!empty($dipinti[$a])) { $dip = $dipinti[$a]; break; } $a = $p[$a]['parent'] ?? null; }
+        $dip = $o['week'] ? null : pn_dipinti_di($p, $dipinti, $id);
         foreach ($giorni as $d) {
             if ($ini && $d < $ini) continue;
             if ($scad && $d > $scad) continue;
@@ -396,24 +424,29 @@ function pn_pianifica(int $uid, int $radice, array $imp): array {
             }
             if ($m <= 0) continue;
             $righeGiornaliere[$d][$id]['study'] = $m;
+            if (isset($info[$id])) $info[$id]['fisso'][$d] = $m;
             $capGiorno[$d] = max(0, $capGiorno[$d] - $m);
-            // quello che oggi e' gia' fatto e' gia' tolto da quanto resta
-            $giaMessi[$id] = ($giaMessi[$id] ?? 0) + ($d === $oggi ? max(0, $m - pn_fatto_nodo($p, $fatto, $id, $oggi)) : $m);
+            $giaMessi[$id] = ($giaMessi[$id] ?? 0) + $m;
         }
     }
-    foreach ($giaMessi as $id => $m) if (isset($info[$id])) $info[$id]['resta'] = $info[$id]['tot'] = max(0, $info[$id]['resta'] - $m);
+
+    /* quanto resta, dalle foglie in su: a un padre resta quello che non ha dato ai figli. I blocchi messi a mano e le
+       ripetizioni del ramo sono gia' al loro posto, quindi si tolgono. */
+    foreach ($manuali as $pm) foreach ($pm as $id => $m) $giaMessi[$id] = ($giaMessi[$id] ?? 0) + $m;
+    $conta = function (int $id, int $giro) use (&$conta, $p, $unita, $fatto, $giaMessi, &$info): array {   // [resta, gia' messi]
+        $figli = 0; $messi = $giaMessi[$id] ?? 0;
+        if ($giro < 40) foreach ($p[$id]['kids'] as $k) { [$x, $y] = $conta($k, $giro + 1); $figli += $x; $messi += $y; }
+        if (!isset($unita[$id])) return [$figli, $messi];
+        $suo = max(0, $unita[$id]['minutes'] - pn_fatto_nodo($p, $fatto, $id, $unita[$id]['since'] ?: null) - $messi);
+        $info[$id]['resta'] = $info[$id]['tot'] = max(0, $suo - $figli);
+        return [max($suo, $figli), $messi];
+    };
+    foreach ($ambito as $id) if ($p[$id]['parent'] === null || !isset($inAmbito[$p[$id]['parent']])) $conta($id, 0);
 
     /* i giorni utili di ogni unità: dentro le sue date, sui giorni dipinti
        se ce ne sono, e solo dove c'è posto */
-    $buffer = $imp['buffer_days'];
     foreach ($info as $id => &$u) {
-        $fine = $u['scad'] ? pn_piu($u['scad'], -1) : $orizzonteFine;     // il giorno dell'esame non si studia
-        $fineStudio = $fine;
-        if ($u['scad'] && $u['kind'] === 'exam' && $buffer > 0) {
-            $f2 = pn_piu($u['scad'], -1 - $buffer);
-            if ($f2 >= $oggi) $fineStudio = $f2;                           // gli ultimi giorni sono solo di ripasso
-        }
-        $u['fine'] = $fine; $u['fineStudio'] = $fineStudio;
+        $fineStudio = $u['scad'] ? pn_piu($u['scad'], -1) : ($u['dip'] !== null ? $orizzonteFine : $fino);     // il giorno dell'esame non si studia
         $inizio = ($u['ini'] && $u['ini'] > $oggi) ? $u['ini'] : $oggi;
         $u['utili'] = [];
         foreach ($giorni as $d) {
@@ -421,8 +454,9 @@ function pn_pianifica(int $uid, int $radice, array $imp): array {
             if ($u['dip'] !== null && empty($u['dip'][$d])) continue;
             $u['utili'][] = $d;
         }
-        // evidenziatore tutto nel passato o fuori scadenza: lo si ignora, altrimenti l'unità sparirebbe
-        if (!$u['utili'] && $u['dip'] !== null) {
+        if ($soloDipinti && $u['dip'] === null) $u['utili'] = [];
+        // evidenziatore tutto nel passato o fuori scadenza: per proporre i giorni lo si ignora
+        if (!$soloDipinti && !$u['utili'] && $u['dip'] !== null) {
             $u['dip'] = null;
             foreach ($giorni as $d) if ($d >= $inizio && $d <= $fineStudio && $capGiorno[$d] > 0) $u['utili'][] = $d;
         }
@@ -435,7 +469,7 @@ function pn_pianifica(int $uid, int $radice, array $imp): array {
     $peso = ['must' => 3, 'should' => 2, 'nice' => 1];
     $ultimoGiorno = [];
     $righe = $righeGiornaliere;  // [giorno][progetto][kind] => minuti (si parte dalle attività «ogni giorno»)
-    $ultimoStudio = [];          // [progetto][giorno] => minuti, per i ripassi
+    $avanza = $capGiorno;        // [giorno] => minuti ancora liberi
     /* Quanto è piena la strada: bisogno totale diviso tempo totale. Se è
        comoda, ogni giorno prende solo la sua parte e resta tempo libero. Se è
        stretta, il tempo che avanza si usa per portarsi avanti, altrimenti il
@@ -488,7 +522,7 @@ function pn_pianifica(int $uid, int $radice, array $imp): array {
            altri: lasciare ore libere oggi vorrebbe dire dover recuperare domani. */
         $presi = []; $somma = 0;
         foreach ($scelti as $c) {
-            if (count($presi) >= $maxSogg && $somma >= $cap * 0.85) break;
+            if (!$soloDipinti && count($presi) >= $maxSogg && $somma >= $cap * 0.85) break;   // chi evidenzia l'ha gia' deciso
             $presi[] = $c; $somma += $c['need'];
         }
         $scelti = $presi;
@@ -527,7 +561,6 @@ function pn_pianifica(int $uid, int $radice, array $imp): array {
                 $righe[$d][$c['id']]['study'] = ($righe[$d][$c['id']]['study'] ?? 0) + $m;
                 $u['resta'] -= $m;
                 $libero -= $m;
-                $ultimoStudio[$c['id']][$d] = $m;
                 $ultimoGiorno[$c['id']] = $d;
             }
             unset($u);
@@ -553,36 +586,9 @@ function pn_pianifica(int $uid, int $radice, array $imp): array {
                 }
             }
         }
-        /* ripassi a 1, 3 e 7 giorni: usano il tempo che avanza, non il budget */
-        if ($imp['reviews'] && $libero >= 10) {
-            foreach ($ultimoStudio as $pid => $perGiorno) {
-                foreach ([1, 3, 7] as $dist) {
-                    $prima = pn_piu($d, -$dist);
-                    if (($perGiorno[$prima] ?? 0) >= 30 && $libero >= 10 && !isset($righe[$d][$pid]['review'])) {
-                        $righe[$d][$pid]['review'] = 10; $libero -= 10;
-                    }
-                }
-            }
-        }
+        $avanza[$d] = $libero;
     }
-
-    /* giorni di buffer prima di un esame: solo ripasso, diviso fra gli esami vicini */
-    if ($buffer > 0) {
-        foreach ($giorni as $d) {
-            $es = [];
-            foreach ($info as $id => $u) {
-                if ($u['kind'] === 'exam' && $u['scad'] && $d > $u['fineStudio'] && $d <= $u['fine'] && $u['tot'] > 0) $es[] = $id;
-            }
-            if (!$es) continue;
-            $cap = pn_capienza($d, $imp, $occ, true);
-            $usato = 0; foreach ($righe[$d] ?? [] as $x) $usato += array_sum($x);
-            $lib = max(0, $cap - $usato);
-            if ($lib < 10) continue;
-            $each = (int)(floor(min(45, $lib / count($es)) / 5) * 5);
-            if ($each < 10) continue;
-            foreach ($es as $id) $righe[$d][$id]['review'] = ($righe[$d][$id]['review'] ?? 0) + $each;
-        }
-    }
+    pn_incastra($righe, $avanza, $info);
 
     /* cosa non è entrato: il «deficit» di ogni unità */
     $deficit = [];
@@ -594,6 +600,201 @@ function pn_pianifica(int $uid, int $radice, array $imp): array {
             'n_giornalieri' => count($giornalieri)];
 }
 
+/* L'incastro: dividendo giorno per giorno puo' restare corto chi ha pochi giorni, mentre chi ne ha tanti gli occupa i suoi.
+   Per chi e' rimasto corto si cerca una catena di spostamenti (A lascia il lunedi' a B perche' ha posto il giovedi', ...)
+   finche' ce n'e' una: alla fine «non ci sta» si dice solo quando e' vero. Se manca ancora tempo, chi viene prima
+   (must, should, nice) lo prende a chi viene dopo. */
+function pn_incastra(array &$righe, array &$avanza, array &$info): void {
+    $rango = ['must' => 0, 'should' => 1, 'nice' => 2];
+    $corti = [];
+    foreach ($info as $id => $u) if ($u['resta'] > 0 && $u['utili']) $corti[] = $id;
+    $ordine = [];
+    for ($r = 0; $r < 3; $r++) foreach ($info as $id => $u) if ($u['utili'] && ($rango[$u['prio']] ?? 1) === $r) $ordine[] = $id;
+    if (!$corti) return;
+    $su = [];            // [giorno][progetto] => minuti che si possono spostare (non i blocchi a mano, non le ripetizioni)
+    foreach ($info as $id => $u) foreach ($u['utili'] as $d) {
+        $m = ($righe[$d][$id]['study'] ?? 0) - ($u['fisso'][$d] ?? 0);
+        if ($m > 0) $su[$d][$id] = $m;
+    }
+    $metti = function (string $d, int $id, int $m) use (&$righe, &$su): void {
+        $x = ($righe[$d][$id]['study'] ?? 0) + $m;
+        if ($x > 0) $righe[$d][$id]['study'] = $x; else unset($righe[$d][$id]);
+        $su[$d][$id] = ($su[$d][$id] ?? 0) + $m;
+        if ($su[$d][$id] <= 0) unset($su[$d][$id]);
+    };
+    foreach ($ordine as $id) {
+        for ($giro = 0; $giro < 400 && $info[$id]['resta'] > 0; $giro++) {
+            /* in largo, dai suoi giorni: il primo giro in cui si trova posto e' la catena piu' corta */
+            $da = []; $coda = []; $visti = []; $meta = null; $piu = 4;
+            foreach ($info[$id]['utili'] as $d) { $da[$d] = [null, $id]; $coda[] = $d; if ($avanza[$d] > $piu) { $piu = $avanza[$d]; $meta = $d; } }
+            $visti[$id] = true;
+            for ($i = 0; $meta === null && $i < count($coda); $i++) {
+                $d = $coda[$i];
+                foreach ($su[$d] ?? [] as $v => $m) {
+                    if (isset($visti[$v]) || $m < 5) continue;
+                    $visti[$v] = true;
+                    foreach ($info[$v]['utili'] as $e) {
+                        if (isset($da[$e])) continue;
+                        $da[$e] = [$d, $v]; $coda[] = $e;
+                        if ($avanza[$e] > $piu) { $piu = $avanza[$e]; $meta = $e; }
+                    }
+                    if ($meta !== null) break;
+                }
+            }
+            if ($meta === null) break;
+            $m = min($info[$id]['resta'], $avanza[$meta]);
+            for ($d = $meta; $da[$d][0] !== null; $d = $da[$d][0]) $m = min($m, $su[$da[$d][0]][$da[$d][1]]);
+            if ($m >= 5) $m -= $m % 5;
+            $avanza[$meta] -= $m;
+            for ($d = $meta; $da[$d][0] !== null; $d = $da[$d][0]) { $metti($d, $da[$d][1], $m); $metti($da[$d][0], $da[$d][1], -$m); }
+            $metti($d, $id, $m);
+            $info[$id]['resta'] -= $m;
+        }
+        /* chi viene dopo gli lascia il posto */
+        if ($info[$id]['resta'] <= 0) continue;
+        $mio = $rango[$info[$id]['prio']] ?? 1;
+        foreach ($info[$id]['utili'] as $d) {
+            foreach ($su[$d] ?? [] as $v => $m) {
+                if ($info[$id]['resta'] <= 0) break 2;
+                if (($rango[$info[$v]['prio']] ?? 1) <= $mio) continue;
+                $m = min($m, $info[$id]['resta']);
+                $metti($d, $v, -$m); $metti($d, $id, $m);
+                $info[$v]['resta'] += $m; $info[$id]['resta'] -= $m;
+            }
+        }
+    }
+    /* le briciole sotto il quarto d'ora vanno in un altro giorno dello stesso progetto che ha ancora posto */
+    foreach ($su as $d => $per) foreach ($per as $id => $m) {
+        if ($m >= 15) continue;
+        foreach ($info[$id]['utili'] as $e) {
+            if ($e === $d || $avanza[$e] < $m || ($su[$e][$id] ?? 0) < 15) continue;
+            $metti($e, $id, $m); $metti($d, $id, -$m);
+            $avanza[$e] -= $m; $avanza[$d] += $m;
+            break;
+        }
+    }
+}
+
+/* ---------------------------------------------------------------------
+   IL CALENDARIO: si evidenziano i giorni, le ore si dividono da sole.
+   pn_ridistribuisci rifa' il conto e scrive in plan_days solo quello che
+   cambia; si chiama dopo ogni modifica e quando si apre il calendario
+   (ogni mattina quello che ieri non e' stato fatto va sui giorni dopo).
+   --------------------------------------------------------------------- */
+function pn_ridistribuisci(int $uid): array {
+    $oggi = pn_oggi(); $p = pn_progetti($uid); $g = pn_obiettivi($uid);
+    $dipinti = [];
+    foreach (sec_all("SELECT project_id, day FROM plan_paint WHERE user_id = ? AND day >= ?", [$uid, $oggi], 'is') as $r)
+        $dipinti[(int)$r['project_id']][(string)$r['day']] = true;
+    $ora = [];      // [giorno|progetto|tipo] => [minuti, manual?]
+    foreach (sec_all("SELECT day, project_id, kind, minutes, source FROM plan_days WHERE user_id = ? AND day >= ?", [$uid, $oggi], 'is') as $r)
+        $ora[$r['day'] . '|' . $r['project_id'] . '|' . $r['kind']] = [(int)$r['minutes'], $r['source'] === 'manual'];
+    /* i blocchi del piano di prima (o di un'app di prima), di progetti senza giorni evidenziati: i loro giorni si evidenziano,
+       cosi' non si perde niente */
+    $segna = [];
+    foreach ($ora as $k => [$m, $aMano]) {
+        [$d, $id, $tipo] = explode('|', $k); $id = (int)$id;
+        if ($aMano || $tipo !== 'study' || !isset($p[$id]) || ($g[$id]['kind'] ?? '') === 'daily' || !empty($g[$id]['week']) || pn_dipinti_di($p, $dipinti, $id) !== null) continue;
+        for ($a = $id, $guard = 0; $a !== null && isset($p[$a]) && $guard++ < 30; $a = $p[$a]['parent']) $segna[$a][$d] = true;
+    }
+    foreach ($segna as $id => $gg) foreach ($gg as $d => $_)
+        if (empty($dipinti[$id][$d])) sec_q("INSERT IGNORE INTO plan_paint (user_id, project_id, day) VALUES (?,?,?)", [$uid, $id, $d], 'iis');
+
+    $r = pn_pianifica($uid, 0, pn_impostazioni($uid), true);
+    $nuovo = [];
+    foreach ($r['righe'] as $d => $per) foreach ($per as $id => $k) foreach ($k as $tipo => $m) if ($m > 0) $nuovo["$d|$id|$tipo"] = $m;
+    global $conn;
+    mysqli_begin_transaction($conn);
+    try {
+        foreach ($ora as $k => [$m, $aMano]) {
+            if ($aMano || isset($nuovo[$k])) continue;
+            [$d, $id, $tipo] = explode('|', $k);
+            sec_q("DELETE FROM plan_days WHERE user_id = ? AND day = ? AND project_id = ? AND kind = ?", [$uid, $d, (int)$id, $tipo], 'isis');
+        }
+        foreach ($nuovo as $k => $m) {
+            if (isset($ora[$k]) && ($ora[$k][1] || $ora[$k][0] === $m)) continue;
+            [$d, $id, $tipo] = explode('|', $k);
+            sec_q("INSERT INTO plan_days (user_id, day, project_id, kind, minutes, source) VALUES (?,?,?,?,?, 'auto')
+                   ON DUPLICATE KEY UPDATE minutes = VALUES(minutes)", [$uid, $d, (int)$id, $tipo, $m], 'isisi');
+        }
+        mysqli_commit($conn);
+    } catch (Throwable $e) { mysqli_rollback($conn); throw $e; }
+    return $r;
+}
+
+/* Tutto quello che serve a disegnare il calendario fra due giorni. $r = l'ultimo conto di pn_ridistribuisci. */
+function pn_calendario(int $uid, string $da, string $a, array $r): array {
+    $oggi = pn_oggi(); $p = $r['p']; $g = pn_obiettivi($uid); $imp = pn_impostazioni($uid);
+    $fatto = pn_fatto($uid, '2000-01-01');
+    $dip = [];
+    foreach (sec_all("SELECT project_id, day FROM plan_paint WHERE user_id = ? ORDER BY day", [$uid], 'i') as $x) $dip[(int)$x['project_id']][] = (string)$x['day'];
+    /* dove dovresti essere oggi: la parte dei giorni evidenziati gia' passata, pesata col tempo di ogni giorno */
+    $dovrei = function (int $id, array $o) use ($p, $g, $imp, $dip, $oggi): ?int {
+        $tot = 0; $prima = 0; $fine = pn_scadenza($p, $g, $id, $oggi); $da = $o['since'] ?: null;
+        $giorni = array_filter($dip[$id] ?? [], fn($d) => ($da === null || $d >= $da) && ($fine === null || $d <= $fine));
+        foreach ($giorni as $d) { $c = pn_capienza($d, $imp, [], true); $tot += $c; if ($d < $oggi) $prima += $c; }
+        if ($tot > 0) return (int)round($o['minutes'] * $prima / $tot);
+        if (!$da || !$fine || $fine <= $da) return null;
+        return (int)round($o['minutes'] * min(1, max(0, pn_diff($da, $oggi) / pn_diff($da, $fine))));
+    };
+    $nodi = [];
+    foreach ($p as $id => $n) {
+        if ($n['status'] === 'completed') continue;
+        $o = $g[$id] ?? null;
+        $ore = $o && $o['active'] && $o['kind'] !== 'daily' ? $o['minutes'] : 0;   // un «ogni giorno» non ha ore sue
+        $f = $ore ? pn_fatto_nodo($p, $fatto, $id, $o['since'] ?: null) : 0;
+        $corto = 0; foreach (pn_sottoalbero($p, $id) as $x) $corto += $r['deficit'][$x] ?? 0;
+        $nodi[] = ['id' => $id, 'padre' => $n['parent'] !== null && isset($p[$n['parent']]) ? $n['parent'] : 0, 'nome' => $n['name'], 'colore' => $n['color'],
+                   'ore' => $ore, 'fatto' => $f, 'corto' => $corto, 'dovrei' => $ore ? $dovrei($id, $o) : null,
+                   'fine' => pn_scadenza($p, $g, $id, $oggi), 'esame' => ($o['kind'] ?? '') === 'exam', 'prio' => $o['priority'] ?? 'should',
+                   'due' => $n['due'], 'target' => $n['target'],
+                   'sett' => $o && $o['active'] ? ($o['week'] ?? ($o['kind'] === 'daily' && $o['minutes'] > 0 ? array_fill(0, 7, $o['minutes']) : null)) : null,
+                   'fino' => $o ? ($o['until'] ?? ($o['kind'] === 'daily' ? $o['deadline'] : null)) : null, 'salta' => $o['skip'] ?? null];
+    }
+    $piano = [];
+    foreach (sec_all("SELECT day, project_id, SUM(minutes) AS m, MAX(source = 'manual') AS man FROM plan_days WHERE user_id = ? AND day BETWEEN ? AND ? GROUP BY day, project_id", [$uid, $da, $a], 'iss') as $x)
+        $piano[(string)$x['day']][(int)$x['project_id']] = [(int)$x['m'], (int)$x['man']];
+    $fatti = [];
+    foreach ($fatto as $id => $gg) foreach ($gg as $d => $m) if ($d >= $da && $d <= $a && $m > 0) $fatti[$d][$id] = $m;
+    /* le date importanti del planner, un giorno per volta */
+    $eventi = [];
+    foreach (sec_all("SELECT id, project_id, rrule, title, importance, is_all_day, start_time, event_date, COALESCE(end_date, event_date) AS fine
+                      FROM planner_events WHERE user_id = ? AND importance <> 'normal' AND item_type = 'event' AND COALESCE(is_cancelled,0) = 0
+                        AND event_date <= ? AND COALESCE(end_date, event_date) >= ? ORDER BY event_date, start_time LIMIT 1000", [$uid, $a, $da], 'iss') as $x)
+        $eventi[] = ['id' => (int)$x['id'], 'p' => (int)$x['project_id'], 'nome' => (string)$x['title'], 'alta' => $x['importance'] === 'highest', 'da' => (string)$x['event_date'], 'a' => (string)$x['fine'],
+                     'ora' => (int)$x['is_all_day'] === 1 ? null : substr((string)$x['start_time'], 0, 5), 'ripete' => !empty($x['rrule'])];
+    /* fino a dove si guarda l'inchiostro: scelto, o la data piu' lontana di un progetto con le ore (senza data, il suo ultimo
+       giorno evidenziato), o la fine del mese prossimo */
+    $fino = $imp['times']['until'] !== null && $imp['times']['until'] >= $oggi ? $imp['times']['until'] : null;
+    $auto = null;
+    foreach ($nodi as $n) if ($n['ore'] > $n['fatto'] && ($x = $n['fine'] ?? (empty($dip[$n['id']]) ? null : max($dip[$n['id']]))) && $x >= $oggi) $auto = max($auto ?? '', $x);
+    $auto = $auto ?? date('Y-m-t', strtotime(date('Y-m-01') . ' 12:00:00 +1 month'));
+    $auto = min($auto, pn_piu($oggi, 400));
+    $occ = pn_occupato($uid, min($da, $oggi), max($a, $fino ?? $auto));
+    return ['ok' => true, 'oggi' => $oggi, 'da' => $da, 'a' => $a, 'nodi' => $nodi, 'dip' => (object)$dip, 'piano' => (object)$piano, 'fatti' => (object)$fatti, 'eventi' => $eventi,
+            'occ' => (object)$occ, 'fino' => $fino ?? $auto, 'scelto' => $fino !== null,
+            'tempo' => ['a' => $imp['times']['a'], 'm' => (object)$imp['times']['m'], 'w' => (object)$imp['times']['w'], 'giorni' => (object)$imp['overrides'],
+                        'feriali' => $imp['weekday_eff'], 'festivi' => $imp['weekend_eff'], 'riposo' => $imp['rest_dow'], 'media' => [$imp['measured']['weekday'], $imp['measured']['weekend']], 'sql' => pt_colonna()],
+            'saltati' => pn_saltati($uid, $p, $g, $imp), 'fare' => pr_da_fare($uid, $oggi)];
+}
+
+/* Quello che ieri non e' andato: un blocco fatto per meno di meta'. Non si dice di quello che si ripete: domani c'e' comunque. */
+function pn_saltati(int $uid, array $p, array $g, array $imp): array {
+    $oggi = pn_oggi(); $ieri = pn_piu($oggi, -1); $out = [];
+    $fatto = pn_fatto($uid, $ieri);
+    foreach (sec_all("SELECT project_id, minutes FROM plan_days WHERE user_id = ? AND day = ? AND kind = 'study'", [$uid, $ieri], 'is') as $r) {
+        $id = (int)$r['project_id'];
+        if (!isset($p[$id]) || $p[$id]['status'] === 'completed' || !empty($g[$id]['week']) || ($g[$id]['kind'] ?? '') === 'daily') continue;
+        $f = 0; foreach (pn_sottoalbero($p, $id) as $x) $f += $fatto[$x][$ieri] ?? 0;
+        if ((int)$r['minutes'] - $f >= 10 && $f < (int)$r['minutes'] * 0.5) $out[] = ['p' => $id, 'manca' => (int)$r['minutes'] - $f, 'a' => null];
+    }
+    if (!$out) return [];
+    $occ = pn_occupato($uid, $oggi, pn_piu($oggi, 8)); $pieni = [];
+    foreach (sec_all("SELECT day, SUM(minutes) AS m FROM plan_days WHERE user_id = ? AND day BETWEEN ? AND ? GROUP BY day", [$uid, $oggi, pn_piu($oggi, 8)], 'iss') as $r) $pieni[(string)$r['day']] = (int)$r['m'];
+    foreach ($out as &$s) for ($i = 0; $i <= 7 && $s['a'] === null; $i++) { $d = pn_piu($oggi, $i); if (pn_capienza($d, $imp, $occ) - ($pieni[$d] ?? 0) >= $s['manca']) $s['a'] = $d; }
+    return $out;
+}
+
 /* ---------------------------------------------------------------------
    Piccoli accessori
    --------------------------------------------------------------------- */
@@ -601,216 +802,97 @@ function pn_posseduto(int $uid, int $id): bool {
     return $id > 0 && sec_owns('projects', $id, $uid);
 }
 
-function pn_in(array $ids): string {
-    return implode(',', array_fill(0, count($ids), '?'));
-}
-
-function pn_ore(int $m): string {
-    $h = intdiv($m, 60); $r = $m % 60;
-    return $h > 0 ? ($r ? "{$h} h {$r} min" : "{$h} h") : "{$r} min";
-}
-
 /* ---------------------------------------------------------------------
-   tree: tutto quello che serve per disegnare un progetto nel calendario
+   Il calendario (calendario.js). Ogni modifica rifa' il conto e risponde
+   con tutto quello che si vede: cal, segna, inchiostro, tempo, giorno,
+   proponi (evidenzia per me: propone i giorni, non scrive niente).
    --------------------------------------------------------------------- */
-if ($ajax === 'tree') {
-    $id = sec_int(sec_in('project'), 0, PHP_INT_MAX, 0);
-    $da = sec_date(sec_in('from'), date('Y-m-01'));
-    $a  = sec_date(sec_in('to'), pn_piu($da, 42));
-    if (pn_diff($da, $a) > 400 || $a < $da) $a = pn_piu($da, 42);
-    $p = pn_progetti($uid);
-    if ($id > 0 && !isset($p[$id])) sec_die_json(t('piano.api_progetto_non_trovato'), 404, 'not_found');
-    $g = pn_obiettivi($uid);
-    $radici = $id > 0 ? [$id] : array_values(array_filter(array_keys($p), function ($x) use ($p) { return $p[$x]['parent'] === null; }));
-    $ids = [];
-    foreach ($radici as $r) foreach (pn_sottoalbero($p, $r) as $x) $ids[$x] = true;
-    $ids = array_keys($ids);
+if (in_array($ajax, ['cal', 'segna', 'inchiostro', 'tempo', 'giorno', 'priorita'], true)) {
+    $da = sec_date(sec_in('from'), null) ?? pn_piu(date('Y-m-01'), -7);
+    $a = sec_date(sec_in('to'), null) ?? pn_piu($da, 60);
+    if ($a < $da || pn_diff($da, $a) > 800) $a = pn_piu($da, 400);
+    $suoi = []; foreach (sec_all("SELECT id FROM projects WHERE user_id = ?", [$uid], 'i') as $x) $suoi[(int)$x['id']] = true;
 
-    $nodi = [];
-    $fatto = pn_fatto($uid, '2000-01-01');
-    foreach ($ids as $x) {
-        $o = $g[$x] ?? null;
-        $nodi[] = [
-            'id' => $x, 'parent' => $p[$x]['parent'], 'name' => $p[$x]['name'], 'color' => $p[$x]['color'],
-            'status' => $p[$x]['status'], 'kids' => $p[$x]['kids'], 'pom' => $p[$x]['pom'],
-            'goal' => $o,
-            'deadline_eff' => pn_eredita($p, $g, $x, 'deadline'),
-            'done_min' => pn_fatto_nodo($p, $fatto, $x, $o['since'] ?? null),
-        ];
+    /* evidenziare e cancellare: [{id, piu:[giorni], meno:[giorni]}]; padri e figli li ha gia' messi la pagina */
+    if ($ajax === 'segna') {
+        $n = 0; global $conn; mysqli_begin_transaction($conn);
+        foreach ((array)sec_in('cambi', []) as $c) {
+            $id = is_array($c) ? sec_int($c['id'] ?? 0, 0) : 0;
+            if (!isset($suoi[$id])) continue;
+            foreach ((array)($c['piu'] ?? []) as $d) if (($d = sec_date($d, null)) && $n++ < 4000) sec_q("INSERT IGNORE INTO plan_paint (user_id, project_id, day) VALUES (?,?,?)", [$uid, $id, $d], 'iis');
+            foreach ((array)($c['meno'] ?? []) as $d) if (($d = sec_date($d, null)) && $n++ < 4000) {
+                sec_q("DELETE FROM plan_paint WHERE user_id = ? AND project_id = ? AND day = ?", [$uid, $id, $d], 'iis');
+                sec_q("DELETE FROM plan_days WHERE user_id = ? AND day = ? AND project_id = ? AND day >= ?", [$uid, $d, $id, pn_oggi()], 'isis');
+            }
+        }
+        mysqli_commit($conn);
     }
-    $dip = []; $piano = []; $fattoGiorni = [];
-    if ($ids) {
-        $ph = pn_in($ids);
-        foreach (sec_all("SELECT project_id, day FROM plan_paint WHERE user_id = ? AND day BETWEEN ? AND ? AND project_id IN ($ph)",
-                         array_merge([$uid, $da, $a], $ids)) as $r) $dip[(int)$r['project_id']][] = (string)$r['day'];
-        foreach (sec_all("SELECT project_id, day, kind, minutes, source FROM plan_days WHERE user_id = ? AND day BETWEEN ? AND ? AND project_id IN ($ph)",
-                         array_merge([$uid, $da, $a], $ids)) as $r)
-            $piano[] = ['p' => (int)$r['project_id'], 'd' => (string)$r['day'], 'k' => (string)$r['kind'], 'm' => (int)$r['minutes'], 's' => (string)$r['source']];
-        foreach ($ids as $x) foreach ($fatto[$x] ?? [] as $gg => $m) if ($gg >= $da && $gg <= $a) $fattoGiorni[] = ['p' => $x, 'd' => $gg, 'm' => $m];
+    /* le ore dei progetti: [{id, min}] in minuti, tutte insieme (un padre e le sue parti) */
+    if ($ajax === 'inchiostro') {
+        foreach (array_slice((array)sec_in('ore', []), 0, 300) as $c) {
+            $id = is_array($c) ? sec_int($c['id'] ?? 0, 0) : 0; $m = is_array($c) ? sec_int($c['min'] ?? 0, 0, 600000, 0) : 0;
+            if (!isset($suoi[$id])) continue;
+            $o = sec_one("SELECT * FROM plan_goals WHERE user_id = ? AND project_id = ?", [$uid, $id], 'ii');
+            if (!$o) { if ($m > 0) sec_q("INSERT INTO plan_goals (user_id, project_id, active, minutes, kind, since) VALUES (?,?,1,?,'plain',?)", [$uid, $id, $m, pn_oggi()], 'iiis'); continue; }
+            if ($o['kind'] === 'daily') {   // si ripeteva e basta: ora ha anche le sue ore, e continua a ripetersi
+                if ($m <= 0) continue;
+                $sett = pr_settimana($o);
+                sec_q("UPDATE plan_goals SET active = 1, kind = 'plain', minutes = ?, deadline = NULL, since = ? WHERE user_id = ? AND project_id = ?", [$m, pn_oggi(), $uid, $id], 'isii');
+                if ($sett && pr_colonne()) sec_q("UPDATE plan_goals SET week_minutes = ?, repeat_until = ? WHERE user_id = ? AND project_id = ?", [implode(',', $sett), $o['deadline'], $uid, $id], 'ssii');
+                continue;
+            }
+            $da0 = (int)$o['minutes'] === 0 || !$o['since'] ? pn_oggi() : $o['since'];
+            sec_q("UPDATE plan_goals SET active = 1, minutes = ?, since = ?, items = NULL, unit_minutes = NULL, kind = IF(kind = 'count', 'plain', kind) WHERE user_id = ? AND project_id = ?", [$m, $da0, $uid, $id], 'isii');
+        }
     }
+    if ($ajax === 'priorita') {
+        $id = sec_int(sec_in('id'), 0);
+        if (isset($suoi[$id])) sec_q("INSERT INTO plan_goals (user_id, project_id, active, minutes, priority) VALUES (?,?,1,0,?) ON DUPLICATE KEY UPDATE priority = VALUES(priority)", [$uid, $id, sec_enum(sec_in('prio'), PN_PRIO, 'should')], 'iis');
+    }
+    /* quanto posso studiare: sempre, i mesi, le settimane, fino a quando; e i giorni con un tempo loro */
+    if ($ajax === 'tempo') {
+        $b = sec_body(); $riga = sec_one("SELECT user_id FROM plan_settings WHERE user_id = ?", [$uid], 'i');
+        if (!$riga) sec_q("INSERT INTO plan_settings (user_id) VALUES (?)", [$uid], 'i');
+        if (array_key_exists('tempo', $b)) {
+            if (!pt_colonna()) sec_die_json(t('piano.sql_manca'), 409, 'sql');
+            sec_q("UPDATE plan_settings SET week_time = ? WHERE user_id = ?", [pt_json(pt_pulisci($b['tempo'])), $uid], 'si');
+        }
+        if (isset($b['giorno']) && ($d = sec_date($b['giorno'], null))) {
+            $ov = pn_impostazioni($uid)['overrides'];
+            if (($b['minuti'] ?? null) === null) unset($ov[$d]); else $ov[$d] = sec_int($b['minuti'], 0, 1440, 0);
+            foreach (array_keys($ov) as $k) if ($k < pn_piu(pn_oggi(), -60)) unset($ov[$k]);
+            sec_q("UPDATE plan_settings SET overrides = ? WHERE user_id = ?", [$ov ? json_encode($ov) : null, $uid], 'si');
+        }
+    }
+    /* i minuti di un progetto in un giorno, a mano; null = torna a farli il calcolo */
+    if ($ajax === 'giorno') {
+        $id = sec_int(sec_in('id'), 0); $d = sec_date(sec_in('giorno'), null); $m = sec_in('minuti');
+        if (isset($suoi[$id]) && $d) {
+            sec_q("DELETE FROM plan_days WHERE user_id = ? AND day = ? AND project_id = ?", [$uid, $d, $id], 'isi');
+            if ($m !== null && ($m = sec_int($m, 0, 1440, 0)) > 0) sec_q("INSERT INTO plan_days (user_id, day, project_id, kind, minutes, source) VALUES (?,?,?,?,?, 'manual')", [$uid, $d, $id, 'study', $m], 'isisi');
+        }
+    }
+    sec_json(pn_calendario($uid, $da, $a, pn_ridistribuisci($uid)));
+}
+
+if ($ajax === 'proponi') {
+    $solo = sec_int(sec_in('project'), 0, PHP_INT_MAX, 0);
     $imp = pn_impostazioni($uid);
-    $occ = pn_occupato($uid, $da, $a);
-    $cap = [];
-    for ($d = $da; $d <= $a; $d = pn_piu($d, 1)) $cap[$d] = ['cap' => pn_capienza($d, $imp, $occ, true), 'busy' => $occ[$d] ?? 0];
-    sec_json(['ok' => true, 'today' => pn_oggi(), 'nodes' => $nodi, 'paint' => $dip, 'plan' => $piano,
-              'done' => $fattoGiorni, 'cap' => $cap, 'settings' => $imp]);
-}
-
-/* ---------------------------------------------------------------------
-   goal_save: tempo, tipo, priorità, scadenza di UN progetto
-   --------------------------------------------------------------------- */
-if ($ajax === 'goal_save') {
-    $id = sec_int(sec_in('project'), 0, PHP_INT_MAX, 0);
-    if (!pn_posseduto($uid, $id)) sec_die_json(t('piano.api_progetto_non_trovato'), 404, 'not_found');
-    $old = sec_one("SELECT * FROM plan_goals WHERE user_id = ? AND project_id = ?", [$uid, $id], 'ii');
-    $kind = sec_enum(sec_in('kind', $old['kind'] ?? 'plain'), PN_KINDS, 'plain');
-    $prio = sec_enum(sec_in('priority', $old['priority'] ?? 'should'), PN_PRIO, 'should');
-    $active = sec_bool(sec_in('active', $old ? $old['active'] : 1)) ? 1 : 0;
-    $items = sec_in('items', $old['items'] ?? null);
-    $unit = sec_in('unit_minutes', $old['unit_minutes'] ?? null);
-    $items = ($items === null || $items === '') ? null : sec_int($items, 0, 100000, 0);
-    $unit  = ($unit === null || $unit === '') ? null : sec_int($unit, 0, 1440, 0);
-    $minutes = sec_int(sec_in('minutes', $old['minutes'] ?? 0), 0, 600000, 0);
-    if ($kind === 'count' && $items !== null && $unit !== null && $items > 0 && $unit > 0) $minutes = $items * $unit;
-    $locked = sec_bool(sec_in('locked', $old ? $old['locked'] : 0)) ? 1 : 0;
-    $dl = array_key_exists('deadline', sec_body()) ? sec_date(sec_in('deadline')) : ($old['deadline'] ?? null);
-    $st = array_key_exists('start', sec_body()) ? sec_date(sec_in('start')) : ($old['start_date'] ?? null);
-    $since = $old['since'] ?? null;
-    // la data da cui si contano i pomodori: se il tempo cambia per la prima volta, da oggi
-    if (!$old || ((int)$old['minutes'] === 0 && $minutes > 0)) $since = pn_oggi();
-    sec_q("INSERT INTO plan_goals (user_id, project_id, active, minutes, locked, kind, priority, start_date, deadline, since, items, unit_minutes)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-           ON DUPLICATE KEY UPDATE active=VALUES(active), minutes=VALUES(minutes), locked=VALUES(locked), kind=VALUES(kind),
-             priority=VALUES(priority), start_date=VALUES(start_date), deadline=VALUES(deadline), since=VALUES(since),
-             items=VALUES(items), unit_minutes=VALUES(unit_minutes)",
-          [$uid, $id, $active, $minutes, $locked, $kind, $prio, $st, $dl, $since, $items, $unit],
-          'iiiiisssssii');
-    pr_allinea($uid, $id, $old ?: null, $kind, $minutes);
-    /* «scadenza e priorità anche ai figli»: comodo quando si imposta un esame intero */
-    if (sec_bool(sec_in('cascade', 0))) {
-        $p = pn_progetti($uid);
-        foreach (pn_sottoalbero($p, $id) as $k) {
-            if ($k === $id) continue;
-            sec_q("INSERT INTO plan_goals (user_id, project_id, active, minutes, kind, priority, deadline, start_date, since)
-                   VALUES (?,?,?,0,?,?,?,?,NULL)
-                   ON DUPLICATE KEY UPDATE kind=VALUES(kind), priority=VALUES(priority), deadline=VALUES(deadline), start_date=VALUES(start_date)",
-                  [$uid, $k, $active, $kind, $prio, $dl, $st], 'iiissss');
-        }
+    $r = pn_pianifica($uid, 0, $imp, false);
+    /* chi ha gia' i suoi giorni ma non ci sta: si rifa' il conto lasciandolo libero, cosi' si vede quali giorni aggiungere */
+    $prima = pn_pianifica($uid, 0, $imp, true);
+    $ramo = $solo > 0 && isset($r['p'][$solo]) ? array_flip(pn_sottoalbero($r['p'], $solo)) : null;
+    $liberi = array_filter(array_keys($prima['deficit']), fn($id) => $ramo === null || isset($ramo[$id]));
+    $r = pn_pianifica($uid, 0, $imp, false, $liberi);
+    $giorni = []; $corti = []; $tot = 0; $primo = null; $ultimo = null;
+    foreach ($r['righe'] as $d => $per) foreach ($per as $id => $k) {
+        if (empty($k['study']) || !in_array($id, $liberi, true)) continue;
+        $giorni[$id][] = $d; $tot += $k['study'];
+        if ($primo === null || $d < $primo) $primo = $d; if ($ultimo === null || $d > $ultimo) $ultimo = $d;
     }
-    sec_json(['ok' => true, 'minutes' => $minutes]);
-}
-
-/* ---------------------------------------------------------------------
-   split_save: le ore di un progetto divise fra i figli.
-   Il client fa la matematica (cursori, lucchetti); qui si ricontrolla
-   che la somma torni e che i figli siano davvero suoi.
-   --------------------------------------------------------------------- */
-if ($ajax === 'split_save') {
-    $pid = sec_int(sec_in('project'), 0, PHP_INT_MAX, 0);
-    if (!pn_posseduto($uid, $pid)) sec_die_json(t('piano.api_progetto_non_trovato'), 404, 'not_found');
-    $tot = sec_int(sec_in('total'), 0, 600000, 0);
-    $items = sec_in('items', []);
-    if (!is_array($items) || !$items) sec_die_json(t('piano.api_dati_non_validi'), 400, 'bad_request');
-    $p = pn_progetti($uid);
-    $figli = array_flip($p[$pid]['kids'] ?? []);
-    $righe = [];
-    foreach ($items as $it) {
-        if (!is_array($it)) continue;
-        $cid = sec_int($it['id'] ?? 0, 0, PHP_INT_MAX, 0);
-        if (!isset($figli[$cid])) continue;
-        $righe[$cid] = ['m' => sec_int($it['minutes'] ?? 0, 0, 600000, 0), 'l' => !empty($it['locked']) ? 1 : 0];
-    }
-    if (!$righe) sec_die_json(t('piano.api_dati_non_validi'), 400, 'bad_request');
-    /* la somma deve fare il totale: la differenza va sul più grande non bloccato */
-    $somma = 0; foreach ($righe as $r) $somma += $r['m'];
-    $diff = $tot - $somma;
-    if ($diff !== 0) {
-        $best = null;
-        foreach ($righe as $cid => $r) if (!$r['l'] && ($best === null || $r['m'] > $righe[$best]['m'])) $best = $cid;
-        if ($best === null) { $best = array_key_first($righe); }
-        $righe[$best]['m'] = max(0, $righe[$best]['m'] + $diff);
-    }
-    $og = pn_obiettivi($uid);
-    $padre = $og[$pid] ?? null;
-    $pri = $padre['priority'] ?? 'should'; $kind = $padre['kind'] ?? 'plain';
-    $since = pn_oggi();
-    sec_q("INSERT INTO plan_goals (user_id, project_id, active, minutes, kind, priority, since)
-           VALUES (?,?,1,?,?,?,?)
-           ON DUPLICATE KEY UPDATE minutes=VALUES(minutes), active=1, since=COALESCE(since, VALUES(since))",
-          [$uid, $pid, $tot, $kind, $pri, $since], 'iiisss');
-    foreach ($righe as $cid => $r) {
-        $c = $og[$cid] ?? null;
-        sec_q("INSERT INTO plan_goals (user_id, project_id, active, minutes, locked, kind, priority, since)
-               VALUES (?,?,1,?,?,?,?,?)
-               ON DUPLICATE KEY UPDATE minutes=VALUES(minutes), locked=VALUES(locked), active=1, since=COALESCE(since, VALUES(since))",
-              [$uid, $cid, $r['m'], $r['l'], $c['kind'] ?? $kind, $c['priority'] ?? $pri, $since], 'iiiisss');
-    }
-    $out = []; foreach ($righe as $cid => $r) $out[] = ['id' => $cid, 'minutes' => $r['m'], 'locked' => $r['l'] === 1];
-    sec_json(['ok' => true, 'items' => $out]);
-}
-
-/* ---------------------------------------------------------------------
-   paint: l'evidenziatore. Una richiesta sola per tutto il trascinamento.
-   --------------------------------------------------------------------- */
-if ($ajax === 'paint') {
-    $id = sec_int(sec_in('project'), 0, PHP_INT_MAX, 0);
-    if (!pn_posseduto($uid, $id)) sec_die_json(t('piano.api_progetto_non_trovato'), 404, 'not_found');
-    $mode = sec_enum(sec_in('mode'), ['add', 'remove', 'clear'], 'add');
-    $days = [];
-    $raw = sec_in('days', []);
-    if (is_array($raw)) foreach ($raw as $d) { $x = sec_date($d); if ($x) $days[$x] = true; }
-    $days = array_slice(array_keys($days), 0, 400);
-    if ($mode === 'clear') {
-        sec_q("DELETE FROM plan_paint WHERE user_id = ? AND project_id = ?", [$uid, $id], 'ii');
-    } elseif ($days) {
-        if ($mode === 'add') {
-            foreach ($days as $d) sec_q("INSERT IGNORE INTO plan_paint (user_id, project_id, day) VALUES (?,?,?)", [$uid, $id, $d], 'iis');
-        } else {
-            $ph = pn_in($days);
-            sec_q("DELETE FROM plan_paint WHERE user_id = ? AND project_id = ? AND day IN ($ph)", array_merge([$uid, $id], $days));
-        }
-    }
-    $n = sec_one("SELECT COUNT(*) AS n FROM plan_paint WHERE user_id = ? AND project_id = ?", [$uid, $id], 'ii');
-    sec_json(['ok' => true, 'count' => (int)($n['n'] ?? 0)]);
-}
-
-/* ---------------------------------------------------------------------
-   day_set: un blocco messo (o tolto) a mano
-   --------------------------------------------------------------------- */
-if ($ajax === 'day_set') {
-    $id = sec_int(sec_in('project'), 0, PHP_INT_MAX, 0);
-    if (!pn_posseduto($uid, $id)) sec_die_json(t('piano.api_progetto_non_trovato'), 404, 'not_found');
-    $d = sec_date(sec_in('day'));
-    if (!$d) sec_die_json(t('piano.api_dati_non_validi'), 400, 'bad_request');
-    $m = sec_int(sec_in('minutes'), 0, 1440, 0);
-    if ($m <= 0) sec_q("DELETE FROM plan_days WHERE user_id = ? AND day = ? AND project_id = ? AND kind = 'study'", [$uid, $d, $id], 'isi');
-    else sec_q("INSERT INTO plan_days (user_id, day, project_id, kind, minutes, source) VALUES (?,?,?,?,?, 'manual')
-                ON DUPLICATE KEY UPDATE minutes=VALUES(minutes), source='manual'", [$uid, $d, $id, 'study', $m], 'isisi');
-    sec_json(['ok' => true]);
-}
-
-/* ---------------------------------------------------------------------
-   events: gli eventi importanti e importantissimi del planner dentro un
-   intervallo, per vederli sul calendario dei progetti (le vacanze, un
-   viaggio…) mentre si decide dove mettere lo studio. Solo lettura.
-   --------------------------------------------------------------------- */
-if ($ajax === 'events') {
-    $da = sec_date(sec_in('from')); $a = sec_date(sec_in('to'));
-    if (!$da || !$a || $a < $da || pn_diff($da, $a) > 120) sec_die_json(t('piano.api_dati_non_validi'), 400, 'bad_request');
-    $out = [];
-    foreach (sec_all("SELECT id, project_id, rrule, title, importance, is_all_day, start_time, event_date, COALESCE(end_date, event_date) AS fine, color
-                      FROM planner_events
-                      WHERE user_id = ? AND importance <> 'normal' AND item_type = 'event' AND COALESCE(is_cancelled,0) = 0
-                        AND event_date <= ? AND COALESCE(end_date, event_date) >= ?
-                      ORDER BY event_date, start_time LIMIT 400", [$uid, $a, $da], 'iss') as $r) {
-        // un evento su più giorni compare in ognuno dei giorni dell'intervallo
-        $g = max((string)$r['event_date'], $da); $fine = min((string)$r['fine'], $a); $n = 0;
-        for (; $g <= $fine && $n < 60; $g = pn_piu($g, 1), $n++)
-            $out[] = ['d' => $g, 'id' => (int)$r['id'], 'rep' => !empty($r['rrule']), 'p' => (int)($r['project_id'] ?? 0), 'sd' => (string)$r['event_date'], 'ed' => (string)$r['fine'],
-                      'title' => (string)$r['title'], 'imp' => (string)$r['importance'], 'all' => (int)$r['is_all_day'] === 1,
-                      'time' => substr((string)$r['start_time'], 0, 5), 'color' => (string)($r['color'] ?? '')];
-    }
-    sec_json(['ok' => true, 'events' => $out]);
+    foreach ($r['deficit'] as $id => $m) if ($m >= 5 && ($ramo === null || isset($ramo[$id]))) $corti[] = ['id' => $id, 'min' => $m, 'fine' => $r['info'][$id]['scad'] ?? null];
+    usort($corti, fn($x, $y) => $y['min'] <=> $x['min']);
+    sec_json(['ok' => true, 'giorni' => (object)$giorni, 'tot' => $tot, 'primo' => $primo, 'ultimo' => $ultimo, 'corti' => $corti, 'manca' => array_sum(array_column($corti, 'min'))]);
 }
 
 /* ---------------------------------------------------------------------
@@ -836,129 +918,10 @@ if ($ajax === 'daily_log') {
 }
 
 /* ---------------------------------------------------------------------
-   autoplan: anteprima o applica
-   --------------------------------------------------------------------- */
-if ($ajax === 'autoplan') {
-    $radice = sec_int(sec_in('project'), 0, PHP_INT_MAX, 0);
-    if ($radice > 0 && !pn_posseduto($uid, $radice)) sec_die_json(t('piano.api_progetto_non_trovato'), 404, 'not_found');
-    $apply = sec_bool(sec_in('apply', 0));
-    $imp = pn_impostazioni($uid);
-    $r = pn_pianifica($uid, $radice, $imp);
-    $p = $r['p'];
-
-    $tot = 0; $settimane = []; $perUnita = [];
-    foreach ($r['righe'] as $d => $per) {
-        foreach ($per as $pid => $k) {
-            foreach ($k as $kind => $m) {
-                $tot += $m;
-                $w = pn_lunedi($d);
-                $settimane[$w] = ($settimane[$w] ?? 0) + $m;
-                if ($kind === 'study') $perUnita[$pid] = ($perUnita[$pid] ?? 0) + $m;
-            }
-        }
-    }
-    $mancano = 0; $avvisi = [];
-    foreach ($r['deficit'] as $pid => $m) {
-        $mancano += $m;
-        $avvisi[] = ['project' => $pid, 'name' => $p[$pid]['name'] ?? '', 'minutes' => $m,
-                     'painted' => ($r['info'][$pid]['dip'] ?? null) !== null ? count($r['info'][$pid]['utili']) : 0];
-    }
-    $primo = null; $ultimo = null;
-    foreach ($r['righe'] as $d => $_) { if ($primo === null || $d < $primo) $primo = $d; if ($ultimo === null || $d > $ultimo) $ultimo = $d; }
-
-    if ($apply) {
-        $oggi = pn_oggi();
-        $ids = array_keys($r['info']);
-        /* si cancella solo il piano AUTOMATICO futuro delle unità in gioco: i blocchi messi a mano restano */
-        $scope = $radice > 0 ? pn_sottoalbero($p, $radice) : array_keys($p);
-        if ($scope) {
-            $ph = pn_in($scope);
-            sec_q("DELETE FROM plan_days WHERE user_id = ? AND day >= ? AND source = 'auto' AND project_id IN ($ph)",
-                  array_merge([$uid, $oggi], $scope));
-        }
-        foreach ($r['righe'] as $d => $per) foreach ($per as $pid => $k) foreach ($k as $kind => $m) {
-            if ($m <= 0) continue;
-            sec_q("INSERT INTO plan_days (user_id, day, project_id, kind, minutes, source) VALUES (?,?,?,?,?, 'auto')
-                   ON DUPLICATE KEY UPDATE minutes=IF(source='manual', minutes, VALUES(minutes))",
-                  [$uid, $d, $pid, $kind, $m], 'isisi');
-        }
-    }
-    ksort($settimane);
-    sec_json(['ok' => true, 'applied' => $apply, 'total_min' => $tot, 'missing_min' => $mancano, 'warnings' => $avvisi,
-              'first' => $primo, 'last' => $ultimo, 'weeks' => $settimane, 'units' => count($r['info']) + (int)($r['n_giornalieri'] ?? 0),
-              'fits' => $mancano === 0]);
-}
-
-/* ---------------------------------------------------------------------
-   master: tutti gli obiettivi contro il tempo libero
-   --------------------------------------------------------------------- */
-if ($ajax === 'master') {
-    $imp = pn_impostazioni($uid);
-    $r = pn_pianifica($uid, 0, $imp);
-    $p = $r['p']; $g = $r['g'];
-    $oggi = pn_oggi();
-    $fatto = pn_fatto($uid, '2000-01-01');
-
-    /* un obiettivo = un progetto di primo livello che ha tempo da qualche parte nel suo ramo */
-    $obiettivi = [];
-    foreach ($p as $id => $n) {
-        if ($n['parent'] !== null) continue;
-        $min = 0; $attivo = false; $kind = $g[$id]['kind'] ?? 'plain';
-        foreach ($r['info'] as $uid2 => $u) {
-            if ($u['root'] !== $id) continue;
-            $attivo = true;
-        }
-        $og = $g[$id] ?? null;
-        $tuttiMin = 0;
-        foreach (pn_sottoalbero($p, $id) as $x) {
-            if (isset($r['info'][$x])) $tuttiMin += (int)$g[$x]['minutes'];
-        }
-        $min = max($tuttiMin, (int)($og['minutes'] ?? 0));
-        if (!$og && !$attivo) continue;
-        $fa = pn_fatto_nodo($p, $fatto, $id, $og['since'] ?? null);
-        $pian = 0;
-        foreach ($r['righe'] as $d => $per) foreach ($per as $pid => $k) if (pn_radice($p, $pid) === $id) $pian += array_sum($k);
-        $mancano = 0; foreach ($r['deficit'] as $pid => $m) if (pn_radice($p, $pid) === $id) $mancano += $m;
-        $obiettivi[] = [
-            'id' => $id, 'name' => $n['name'], 'color' => $n['color'], 'status' => $n['status'],
-            'active' => (bool)($og['active'] ?? false), 'kind' => $kind, 'priority' => $og['priority'] ?? 'should',
-            'minutes' => $min, 'done_min' => $fa, 'planned_min' => $pian, 'missing_min' => $mancano,
-            'deadline' => $og['deadline'] ?? null, 'kids' => count($n['kids']),
-        ];
-    }
-    /* settimane: capienza e ore pianificate per obiettivo */
-    $inizio = pn_lunedi($oggi);
-    $fine = $r['fine'];
-    $nw = min(30, max(1, (int)ceil((pn_diff($inizio, $fine) + 1) / 7)));
-    $settimane = [];
-    $occ = $r['occ'];
-    for ($i = 0; $i < $nw; $i++) {
-        $w = pn_piu($inizio, 7 * $i);
-        $cap = 0;
-        for ($k = 0; $k < 7; $k++) { $d = pn_piu($w, $k); if ($d >= $oggi && $d <= $fine) $cap += pn_capienza($d, $imp, $occ, false); }
-        $settimane[$w] = ['start' => $w, 'cap' => $cap, 'parts' => []];
-    }
-    foreach ($r['righe'] as $d => $per) {
-        $w = pn_lunedi($d);
-        if (!isset($settimane[$w])) continue;
-        foreach ($per as $pid => $k) {
-            $rad = pn_radice($p, $pid);
-            $settimane[$w]['parts'][$rad] = ($settimane[$w]['parts'][$rad] ?? 0) + array_sum($k);
-        }
-    }
-    $capTot = 0; foreach ($settimane as $s) $capTot += $s['cap'];
-    $serve = 0; foreach ($r['info'] as $u) $serve += $u['tot'];
-    $mancano = array_sum($r['deficit']);
-    $out = []; foreach ($settimane as $s) { $s['parts'] = (object)$s['parts']; $out[] = $s; }
-    sec_json(['ok' => true, 'goals' => $obiettivi, 'weeks' => $out, 'needed_min' => $serve, 'free_min' => $capTot,
-              'missing_min' => $mancano, 'fits' => $mancano === 0, 'end' => $fine, 'settings' => $imp,
-              'units' => count($r['info']) + (int)($r['n_giornalieri'] ?? 0)]);
-}
-
-/* ---------------------------------------------------------------------
    today: cosa fare oggi
    --------------------------------------------------------------------- */
 if ($ajax === 'today') {
+    pn_ridistribuisci($uid);      // ogni mattina quello che ieri non e' stato fatto passa ai giorni dopo
     $oggi = pn_oggi();
     $ieri = pn_piu($oggi, -1);
     $p = pn_progetti($uid);
@@ -1041,124 +1004,6 @@ if ($ajax === 'skip_fix') {
                    ON DUPLICATE KEY UPDATE minutes = minutes + VALUES(minutes), source='manual'", [$uid, $to, $id, 'study', $manca], 'isisi');
         }
     }
-    sec_json(['ok' => true]);
-}
-
-/* ---------------------------------------------------------------------
-   Impostazioni
-   --------------------------------------------------------------------- */
-if ($ajax === 'settings_get') {
-    sec_json(['ok' => true, 'settings' => pn_impostazioni($uid)]);
-}
-
-if ($ajax === 'settings_save') {
-    $body = sec_body();
-    $wd = array_key_exists('weekday_min', $body) && $body['weekday_min'] !== null && $body['weekday_min'] !== '' ? sec_int($body['weekday_min'], 0, 1440, 0) : null;
-    $we = array_key_exists('weekend_min', $body) && $body['weekend_min'] !== null && $body['weekend_min'] !== '' ? sec_int($body['weekend_min'], 0, 1440, 0) : null;
-    $rest = sec_int(sec_in('rest_dow', 0), 0, 7, 0);
-    $buf = sec_int(sec_in('buffer_days', 0), 0, 14, 0);
-    $floor = sec_int(sec_in('floor_min', 15), 5, 120, 15);
-    $max = sec_int(sec_in('max_subjects', 3), 1, 8, 3);
-    $rev = sec_bool(sec_in('reviews', 0)) ? 1 : 0;
-    $ov = [];
-    if (isset($body['overrides']) && is_array($body['overrides'])) {
-        foreach ($body['overrides'] as $d => $m) if (sec_date($d) && is_numeric($m)) $ov[$d] = max(0, min(1440, (int)$m));
-    }
-    $json = $ov ? json_encode($ov) : null;
-    sec_q("INSERT INTO plan_settings (user_id, weekday_min, weekend_min, rest_dow, buffer_days, floor_min, max_subjects, reviews, overrides)
-           VALUES (?,?,?,?,?,?,?,?,?)
-           ON DUPLICATE KEY UPDATE weekday_min=VALUES(weekday_min), weekend_min=VALUES(weekend_min), rest_dow=VALUES(rest_dow),
-             buffer_days=VALUES(buffer_days), floor_min=VALUES(floor_min), max_subjects=VALUES(max_subjects),
-             reviews=VALUES(reviews), overrides=VALUES(overrides)",
-          [$uid, $wd, $we, $rest, $buf, $floor, $max, $rev, $json], 'iiiiiiiis');
-    sec_json(['ok' => true, 'settings' => pn_impostazioni($uid)]);
-}
-
-/* ---------------------------------------------------------------------
-   import_old: i pomodori stimati del vecchio piano diventano minuti.
-   Una volta sola per progetto: se ha già un tempo, non si tocca.
-   --------------------------------------------------------------------- */
-if ($ajax === 'import_old') {
-    $pom = sec_one("SELECT last_pomodoro_duration_min AS m FROM pomodoro_settings WHERE user_id = ?", [$uid], 'i');
-    $durata = max(5, min(120, (int)($pom['m'] ?? 25)));
-    $p = pn_progetti($uid); $g = pn_obiettivi($uid);
-    $n = 0;
-    foreach (sec_all("SELECT id, study_pomodori_stimati AS s, study_start AS a, study_end AS b, parent_id
-                      FROM projects WHERE user_id = ? AND study_pomodori_stimati > 0 AND status <> 'completed'", [$uid], 'i') as $r) {
-        $id = (int)$r['id'];
-        if (!empty($g[$id]['minutes'])) continue;
-        sec_q("INSERT INTO plan_goals (user_id, project_id, active, minutes, kind, priority, start_date, deadline, since)
-               VALUES (?,?,1,?, 'plain', 'should', ?, ?, ?)
-               ON DUPLICATE KEY UPDATE minutes=VALUES(minutes), active=1, since=COALESCE(since, VALUES(since))",
-              [$uid, $id, (int)$r['s'] * $durata, $r['a'], $r['b'], pn_oggi()], 'iiisss');
-        $n++;
-    }
-    sec_json(['ok' => true, 'imported' => $n, 'pomodoro_min' => $durata]);
-}
-
-/* ---------------------------------------------------------------------
-   Modelli: un piano che funziona si salva e si riusa (la «sessione di
-   gennaio» del prossimo anno). Si salva la forma, non i giorni: tempo,
-   tipo e priorità dei progetti per NOME, così vale anche su progetti nuovi.
-   --------------------------------------------------------------------- */
-if ($ajax === 'tpl_list') {
-    $rows = sec_all("SELECT id, name, created_at FROM plan_templates WHERE user_id = ? ORDER BY id DESC LIMIT 30", [$uid], 'i');
-    sec_json(['ok' => true, 'templates' => array_map(function ($r) { return ['id' => (int)$r['id'], 'name' => $r['name']]; }, $rows)]);
-}
-if ($ajax === 'tpl_save') {
-    $id = sec_int(sec_in('project'), 0, PHP_INT_MAX, 0);
-    if (!pn_posseduto($uid, $id)) sec_die_json(t('piano.api_progetto_non_trovato'), 404, 'not_found');
-    $nome = sec_str(sec_in('name'), 80);
-    if ($nome === '') sec_die_json(t('piano.api_dati_non_validi'), 400, 'bad_request');
-    $p = pn_progetti($uid); $g = pn_obiettivi($uid);
-    $voci = [];
-    $visita = function (int $x, ?string $path) use (&$visita, $p, $g, &$voci) {
-        $nm = $p[$x]['name']; $pp = $path === null ? $nm : $path . ' / ' . $nm;
-        $o = $g[$x] ?? null;
-        if ($o && $o['minutes'] > 0) $voci[] = ['path' => $pp, 'minutes' => $o['minutes'], 'kind' => $o['kind'], 'priority' => $o['priority'], 'locked' => $o['locked']];
-        foreach ($p[$x]['kids'] as $k) $visita($k, $pp);
-    };
-    $visita($id, null);
-    sec_q("INSERT INTO plan_templates (user_id, name, body) VALUES (?,?,?)", [$uid, $nome, json_encode($voci, JSON_UNESCAPED_UNICODE)], 'iss');
-    sec_json(['ok' => true, 'saved' => count($voci)]);
-}
-if ($ajax === 'tpl_apply') {
-    $tid = sec_int(sec_in('id'), 0, PHP_INT_MAX, 0);
-    $id = sec_int(sec_in('project'), 0, PHP_INT_MAX, 0);
-    if (!pn_posseduto($uid, $id)) sec_die_json(t('piano.api_progetto_non_trovato'), 404, 'not_found');
-    $t = sec_one("SELECT body FROM plan_templates WHERE id = ? AND user_id = ?", [$tid, $uid], 'ii');
-    if (!$t) sec_die_json(t('piano.api_modello_non_trovato'), 404, 'not_found');
-    $voci = json_decode((string)$t['body'], true);
-    if (!is_array($voci)) sec_die_json(t('piano.api_dati_non_validi'), 400, 'bad_request');
-    $p = pn_progetti($uid);
-    $per = [];
-    $visita = function (int $x, ?string $path) use (&$visita, $p, &$per) {
-        $nm = $p[$x]['name']; $pp = $path === null ? $nm : $path . ' / ' . $nm;
-        $per[$pp] = $x;
-        foreach ($p[$x]['kids'] as $k) $visita($k, $pp);
-    };
-    $visita($id, null);
-    $n = 0;
-    foreach ($voci as $v) {
-        if (!is_array($v) || !isset($v['path'])) continue;
-        // il primo livello può avere un altro nome (un altro anno, un altro esame): si abbina per posizione
-        $parti = explode(' / ', (string)$v['path'], 2);
-        $chiave = $p[$id]['name'] . (isset($parti[1]) ? ' / ' . $parti[1] : '');
-        if (!isset($per[$chiave])) continue;
-        $pid = $per[$chiave];
-        sec_q("INSERT INTO plan_goals (user_id, project_id, active, minutes, locked, kind, priority, since)
-               VALUES (?,?,1,?,?,?,?,?)
-               ON DUPLICATE KEY UPDATE minutes=VALUES(minutes), locked=VALUES(locked), kind=VALUES(kind), priority=VALUES(priority),
-                 active=1, since=COALESCE(since, VALUES(since))",
-              [$uid, $pid, sec_int($v['minutes'] ?? 0, 0, 600000, 0), !empty($v['locked']) ? 1 : 0,
-               sec_enum($v['kind'] ?? 'plain', PN_KINDS, 'plain'), sec_enum($v['priority'] ?? 'should', PN_PRIO, 'should'), pn_oggi()],
-              'iiiisss');
-        $n++;
-    }
-    sec_json(['ok' => true, 'applied' => $n]);
-}
-if ($ajax === 'tpl_delete') {
-    sec_q("DELETE FROM plan_templates WHERE id = ? AND user_id = ?", [sec_int(sec_in('id'), 0, PHP_INT_MAX, 0), $uid], 'ii');
     sec_json(['ok' => true]);
 }
 

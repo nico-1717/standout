@@ -426,6 +426,8 @@ const SYNC_MANIFESTO = [
             'max_subjects' => ['tipo' => 'i'],
             'reviews'      => ['tipo' => 'b'],
             'overrides'    => ['tipo' => 's'],
+            // quanto posso studiare, per settimana e per mese (lib/piano_tempo.php): arriva con sql/migrations/2026-12-28_quanto_posso.sql
+            'week_time'    => ['tipo' => 's', 'se_colonna' => true],
             'updated_at'   => ['tipo' => 's', 'solo_lettura' => true],
         ],
     ],

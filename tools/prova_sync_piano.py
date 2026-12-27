@@ -173,6 +173,12 @@ def main():
         for patch, campo in [({'rest_dow': 8}, 'rest_dow'), ({'buffer_days': 15}, 'buffer_days'), ({'floor_min': 4}, 'floor_min'), ({'max_subjects': 0}, 'max_subjects'), ({'weekday_min': 1441}, 'weekday_min'),
                              ({'reviews': 1}, 'reviews'), ({'overrides': 'non json'}, 'overrides'), ({'overrides': json.dumps({'2030-02-31': 5})}, 'overrides'), ({'overrides': json.dumps({'2030-01-01': 2000})}, 'overrides')]:
             r = A.push([mut('plan_settings', s, patch)]); ok(esito(r)['status'] == 'rejected', f"{campo} sbagliato: rifiutato")
+        if 'week_time' in B.copia[('plan_settings', s)]:
+            r = A.push([mut('plan_settings', s, {'week_time': '{"a":[120,120,120,120,120,180,0],"m":{"2030-01":[60,60,60,60,60,60,60],"2030-13":[1,1,1,1,1,1,1]},"w":{"2030-01-07":[0,0,0,0,0,0,30],"2030-01-08":[1,1,1,1,1,1,1]},"until":"2030-01-31","altro":1}'})]); B.aggiorna()
+            ok(json.loads(B.copia[('plan_settings', s)]['week_time']) == {'a': [120, 120, 120, 120, 120, 180, 0], 'm': {'2030-01': [60] * 7}, 'w': {'2030-01-07': [0, 0, 0, 0, 0, 0, 30]}, 'until': '2030-01-31'}, 'quanto posso: arriva, pulito')
+            r = A.push([mut('plan_settings', s, {'rest_dow': 0})]); B.aggiorna(); ok(B.copia[('plan_settings', s)]['week_time'] is not None, 'quanto posso: resta se cambia altro')
+            r = A.push([mut('plan_settings', s, {'week_time': 'ciao'})]); ok(esito(r)['status'] == 'rejected', 'quanto posso sbagliato: rifiutato')
+            r = A.push([mut('plan_settings', s, {'week_time': None})]); B.aggiorna(); ok(B.copia[('plan_settings', s)]['week_time'] is None, 'quanto posso: tolto')
         r = A.push([mut('plan_settings', nuovo(), {'floor_min': 10})]); ok(esito(r)['status'] == 'rejected', 'uuid di altri: rifiutato')
 
         print('5. modelli')
