@@ -3585,7 +3585,7 @@ fcRestoreTreeFocus();
 $fc_collega = [];
 if (!fc_is_vocab() && ($cl = sec_int($_GET['collega'] ?? 0, 0)) > 0 && ($clM = sec_one("SELECT id, name FROM fc_study_decks WHERE id = ? AND user_id = ?", [$cl, (int)$current_user_id], 'ii'))) {
     require_once __DIR__ . '/../../lib/fc_tempo.php';
-    if (!isset(fc_tempo_mazzi_progetti((int)$current_user_id)[$cl])) $fc_collega = [['id' => $cl, 'nome' => $clM['name']]];
+    if (sec_one("SELECT id FROM projects WHERE user_id = ? LIMIT 1", [(int)$current_user_id], 'i') && !isset(fc_tempo_mazzi_progetti((int)$current_user_id)[$cl])) $fc_collega = [['id' => $cl, 'nome' => $clM['name']]];
 }
 include __DIR__ . '/fc_collega.php';
 ?>

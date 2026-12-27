@@ -138,9 +138,11 @@ function fc_tempo_orfane(int $uid): void {
 
 /**
  * I mazzi di una partita di studio senza un progetto: [['id', 'nome']]. Di ognuno si propone l'antenato piu' in alto che
- * non ha sotto di se' mazzi gia' collegati ad altro: cosi' una scelta sola basta per tutto il ramo.
+ * non ha sotto di se' mazzi gia' collegati ad altro: cosi' una scelta sola basta per tutto il ramo. A chi non ha
+ * nemmeno un progetto non si chiede niente.
  */
 function fc_tempo_senza_progetto(int $uid, int $gameId): array {
+    if (!sec_one("SELECT id FROM projects WHERE user_id = ? LIMIT 1", [$uid], 'i')) return [];
     $di = fc_tempo_mazzi_progetti($uid); $padre = []; $nome = []; $out = [];
     foreach (sec_all("SELECT id, parent_id, name FROM fc_study_decks WHERE user_id = ?", [$uid], 'i') as $r) { $padre[(int)$r['id']] = (int)$r['parent_id']; $nome[(int)$r['id']] = $r['name']; }
     $sopra = [];   // gli antenati di un mazzo collegato
