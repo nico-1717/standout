@@ -654,6 +654,8 @@ var displayStyle = STATE0.settings.stile;                  // 'cerchio' | 'cless
 var selDurataPomo = STATE0.settings.ultima_durata_pomodoro_min;
 var selDurataPausa = STATE0.settings.ultima_durata_pausa_min;
 var projectId = 0, projectName = '', projectColor = '';
+/* lo storico, aprendo «Aggiungi», parte dal progetto scelto qui */
+window.pomoProgettoScelto = function(){ return { id: parseInt(projectId, 10) || 0, name: projectName || '', color: projectColor || '' }; };
 var phase = 'idle';        // idle | running | paused_task | completed | pausa_running | pausa_done
 var activeSessionId = null, activeMode = 0, activeDurataMin = null;
 var segmentStartMs = null;   // inizio del segmento attivo corrente (si aggiorna ad ogni "Riprendi")

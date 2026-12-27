@@ -100,6 +100,17 @@ if (!function_exists('ph_session_to_array')) {
     }
 }
 
+if (!function_exists('ph_riga_sessione')) {
+    /* una sessione nella forma che ph_session_to_array() si aspetta */
+    function ph_riga_sessione(int $id, int $uid): ?array {
+        return sec_one("SELECT s.id, s.mode, s.start_time AS data_inizio, s.end_time AS data_fine, s.duration_seconds AS durata_secondi, s.project_id, s.is_manual AS manual,
+                               p.name AS progetto_nome, p.color AS progetto_colore
+                        FROM pomodoro_sessions s
+                        LEFT JOIN projects p ON p.id = s.project_id AND p.user_id = s.user_id
+                        WHERE s.id = ? AND s.user_id = ?", [$id, $uid]);
+    }
+}
+
 /* -------------------------------------------------------------------------
    AJAX: elenco sessioni (filtri + ordinamento + paginazione)
    ------------------------------------------------------------------------- */
@@ -166,7 +177,7 @@ if (isset($_GET['ph_ajax']) && $_GET['ph_ajax'] === 'list') {
              WHERE " . implode(' AND ', $where) . "
              ORDER BY $orderBy
              LIMIT ? OFFSET ?", array_merge($par, [$limit, $offset])) as $row) {
-        $sessions[] = ph_session_to_array($row, $current_user_id);
+        $sessions[] = ph_session_to_array($row, true, (int)$current_user_id);
     }
 
     /* Il totale per giorno: non piu' quanti pomodori, ma quanto tempo — ore
@@ -321,7 +332,7 @@ if (isset($_GET['ph_ajax']) && $_GET['ph_ajax'] === 'manual_insert') {
     $row = sec_one("SELECT s.id, s.mode, s.start_time AS data_inizio, s.end_time AS data_fine, s.duration_seconds AS durata_secondi, s.project_id, s.is_manual AS manual, p.name AS progetto_nome, p.color AS progetto_colore
                      FROM pomodoro_sessions s LEFT JOIN projects p ON p.id = s.project_id
                      WHERE s.id = ? AND s.user_id = ?", [$newId, (int)$current_user_id]);
-    echo json_encode(['success' => true, 'session' => ph_session_to_array($row, $current_user_id)], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['success' => true, 'session' => ph_session_to_array($row, true, (int)$current_user_id)], JSON_UNESCAPED_UNICODE);
     exit();
 }
 
@@ -338,7 +349,7 @@ if (isset($_GET['ph_ajax']) && $_GET['ph_ajax'] === 'one') {
                     LEFT JOIN projects p ON p.id = s.project_id AND p.user_id = s.user_id
                     WHERE s.id = ? AND s.user_id = ?", [$id, (int)$current_user_id]);
     if (!$row) { echo json_encode(['success' => false]); exit(); }
-    echo json_encode(['success' => true, 'session' => ph_session_to_array($row, $current_user_id)], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['success' => true, 'session' => ph_session_to_array($row, true, (int)$current_user_id)], JSON_UNESCAPED_UNICODE);
     exit();
 }
 
@@ -379,6 +390,25 @@ if (isset($_GET['ph_ajax']) && $_GET['ph_ajax'] === 'manual_update') {
 
     $progId = ($progettoId > 0 && sec_owns('projects', $progettoId, (int)$current_user_id)) ? $progettoId : null;
 
+    /* La modifica si salva da sola (27/12/2026): alla PRIMA scrittura di ogni
+       apertura del pannello si mette da parte com'era la riga, ed e' quello che
+       «Ripristina» rimette (edit_reset, qui sotto). Sta nella sessione PHP e non
+       nel browser: gli orari misurati dal timer tornano con i loro secondi, e la
+       copia non la puo' scrivere nessuno da fuori. Una riga sola alla volta. */
+    if (sec_str($_POST['prima'] ?? '', 1) === '1') {
+        $_SESSION['ph_prima'] = ['id' => $id, 'riga' => sec_one(
+            "SELECT start_time, end_time, duration_seconds, planned_duration_min, project_id, status, is_manual
+             FROM pomodoro_sessions WHERE id = ? AND user_id = ?", [$id, (int)$current_user_id])];
+    }
+
+    /* Cambiato solo il progetto: gli orari misurati restano quelli, e la
+       sessione non diventa «manuale». */
+    if (sec_str($_POST['solo_progetto'] ?? '', 1) === '1') {
+        sec_q("UPDATE pomodoro_sessions SET project_id = ? WHERE id = ? AND user_id = ?", [$progId, $id, (int)$current_user_id]);
+        echo json_encode(['success' => true, 'session' => ph_session_to_array(ph_riga_sessione($id, (int)$current_user_id), true, (int)$current_user_id)], JSON_UNESCAPED_UNICODE);
+        exit();
+    }
+
     /* is_manual = 1 e status = 'archiviato' per qualunque sessione corretta
        qui, misurata dal cronometro compresa: da adesso gli orari li ha decisi
        l'utente. Vale anche per una chiusura d'ufficio (2, 'abbandonato') — il
@@ -396,7 +426,30 @@ if (isset($_GET['ph_ajax']) && $_GET['ph_ajax'] === 'manual_update') {
                     FROM pomodoro_sessions s
                     LEFT JOIN projects p ON p.id = s.project_id AND p.user_id = s.user_id
                     WHERE s.id = ? AND s.user_id = ?", [$id, (int)$current_user_id]);
-    echo json_encode(['success' => true, 'session' => ph_session_to_array($row, $current_user_id)], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['success' => true, 'session' => ph_session_to_array($row, true, (int)$current_user_id)], JSON_UNESCAPED_UNICODE);
+    exit();
+}
+
+/* -------------------------------------------------------------------------
+   AJAX: «Ripristina» — la sessione torna com'era quando si e' aperta la modifica
+   ------------------------------------------------------------------------- */
+if (isset($_GET['ph_ajax']) && $_GET['ph_ajax'] === 'edit_reset') {
+    header('Content-Type: application/json');
+    $id    = sec_int($_POST['id'] ?? 0, 1);
+    $prima = $_SESSION['ph_prima'] ?? null;
+    if (!is_array($prima) || (int)($prima['id'] ?? 0) !== $id || empty($prima['riga'])
+        || !sec_owns('pomodoro_sessions', $id, (int)$current_user_id)) {
+        echo json_encode(['success' => false]); exit();
+    }
+    $r = $prima['riga'];
+    // il progetto di prima puo' non esserci piu'
+    $progId = ((int)($r['project_id'] ?? 0) > 0 && sec_owns('projects', (int)$r['project_id'], (int)$current_user_id)) ? (int)$r['project_id'] : null;
+    sec_q("UPDATE pomodoro_sessions
+           SET start_time = ?, end_time = ?, duration_seconds = ?, planned_duration_min = ?, project_id = ?, status = ?, is_manual = ?
+           WHERE id = ? AND user_id = ?",
+          [$r['start_time'], $r['end_time'], (int)$r['duration_seconds'], $r['planned_duration_min'], $progId, $r['status'],
+           (int)$r['is_manual'], $id, (int)$current_user_id]);
+    echo json_encode(['success' => true, 'session' => ph_session_to_array(ph_riga_sessione($id, (int)$current_user_id), true, (int)$current_user_id)], JSON_UNESCAPED_UNICODE);
     exit();
 }
 
@@ -580,7 +633,7 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
         </div>
         <div class="ph-date-range" id="phDateRange">
             <div class="ph-date-field"><label><?php te('pomodoro.storico_dal'); ?></label><input type="date" id="phDateFrom" data-on-change="phApplyDateFilter()"></div>
-            <div class="ph-date-field"><label>Al</label><input type="date" id="phDateTo" data-on-change="phApplyDateFilter()"></div>
+            <div class="ph-date-field"><label><?php te('pomodoro.storico_al'); ?></label><input type="date" id="phDateTo" data-on-change="phApplyDateFilter()"></div>
             <button type="button" class="ph-date-clear" data-on-click="phClearDateFilter()" aria-label="<?php te('pomodoro.ph_azzera_periodo'); ?>"><?php te('pomodoro.storico_azzera'); ?></button>
         </div>
 
@@ -600,16 +653,19 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
              stessi campi, e due pannelli gemelli si sarebbero disallineati alla
              prima aggiunta. Cambiano solo il titolo e i tasti in fondo. -->
         <div class="ph-manual-panel" id="phManualPanel">
-            <div class="ph-manual-title" id="phManualTitle" style="display:none;"><?php te('pomodoro.storico_modifica_titolo'); ?></div>
+            <div class="ph-manual-title" id="phManualTitle" style="display:none;">
+                <span><?php te('pomodoro.storico_modifica_titolo'); ?></span>
+                <span class="ph-manual-stato" id="phManualStato" role="status" aria-live="polite"></span>
+            </div>
             <div class="ph-manual-row">
-                <div><label><?php te('comune.data'); ?></label><input type="date" id="phManualData"></div>
+                <div><label><?php te('comune.data'); ?></label><input type="date" id="phManualData" data-on-change="phAutoSalva()"></div>
             </div>
             <div class="ph-manual-row">
                 <div><label><?php te('pomodoro.storico_inizio'); ?></label><input type="time" id="phManualInizio" data-on-input="phManualCalc('inizio')"></div>
                 <div><label><?php te('pomodoro.storico_fine'); ?></label><input type="time" id="phManualFine" data-on-input="phManualCalc('fine')"></div>
             </div>
             <div class="ph-manual-row ph-manual-row-durata">
-                <div><label><?php te('pomodoro.durata'); ?></label><input type="time" id="phManualDurata" data-on-focus="if(!this.value) this.value='00:00';" data-on-blur="window.phDurataTarget=null;" data-on-input="phManualCalc('durata')"></div>
+                <div><label><?php te('pomodoro.durata'); ?></label><input type="time" id="phManualDurata" data-on-input="phManualCalc('durata')"></div>
             </div>
             <div><label><?php te('pomodoro.storico_progetto_opz'); ?></label>
                 <?php
@@ -622,7 +678,12 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
                 ?>
             </div>
             <div class="ph-manual-btns">
-                <button type="button" class="ph-manual-cancel" id="phManualCancel" style="display:none;" data-on-click="phCancelEdit()"><?php te('comune.annulla'); ?></button>
+                <?php /* in modifica non c'e' niente da salvare: si salva da solo.
+                         Resta «Ripristina», che rimette la sessione com'era. */ ?>
+                <button type="button" class="ph-manual-cancel" id="phManualReset" style="display:none;" disabled data-on-click="phRipristina()">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+                    <?php te('pomodoro.storico_ripristina'); ?></button>
+                <button type="button" class="ph-manual-save" id="phManualDone" style="display:none;" data-on-click="phCancelEdit()"><?php te('pomodoro.storico_fatto'); ?></button>
                 <button type="button" class="ph-manual-save" id="phManualSave" data-on-click="phSubmitManual()"><?php te('pomodoro.storico_salva_sessione'); ?></button>
             </div>
         </div>
@@ -1066,7 +1127,7 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
         
         document.getElementById('phBulkbar').classList.remove('show');
         document.getElementById('phManualPanel').classList.remove('show');
-        phEditId = null; phSetPanelMode(); phAggiornaBloccoElenco();   // il pannello riparte sempre in inserimento
+        phEditId = null; phAperta = null; phSetPanelMode(); phAggiornaBloccoElenco();   // il pannello riparte sempre in inserimento
         document.getElementById('phSelectBtn').classList.remove('active');
         document.getElementById('phListScroll').classList.remove('ph-selecting'); // altrimenti le select box restano visibili alla riapertura
         document.getElementById('phListScroll').querySelectorAll('.ph-row-wrap, .ph-day-header, .ph-loadmore').forEach(function(el){ el.remove(); });
@@ -1090,6 +1151,7 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
         document.getElementById('phOverlay').classList.remove('show');
         document.documentElement.classList.remove('sb-locked');
         if (state.selecting) window.phToggleSelectMode();
+        if (phEditId !== null) window.phCancelEdit();   // una modifica in corso si scrive prima di chiudere
         // niente scorrimento automatico su un pannello che non si vede piu'
         phInsightsFermaAuto();
     };
@@ -1248,7 +1310,7 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
     };
     function phDateChipLabel(){
         function sh(d){ if (!d) return '…'; var p = d.split('-'); return p[2] + '/' + p[1]; }
-        return 'Periodo: ' + sh(state.dateFrom) + '–' + sh(state.dateTo);
+        return T('pomodoro.storico_periodo') + ': ' + sh(state.dateFrom) + '–' + sh(state.dateTo);
     }
     window.phClearDateFilter = function(){
         document.getElementById('phDateFrom').value = '';
@@ -1287,13 +1349,33 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
         var noneOpt = manualOverlay.querySelector('.ph-filter-none-option');
         if (noneOpt) noneOpt.style.display = '';
         window.psOpen(manualOverlay);
-        phFilterPickMode = true;
+        phSceltaPer('filtro');
     };
     var phFilterPickMode = false;
+    /* Il selettore dei progetti e' uno solo per quattro usi: chi lo apre dice per
+       cosa. Prima ognuno accendeva il suo segno e basta: chiudendolo senza
+       scegliere, la scelta successiva finiva nel posto sbagliato. */
+    function phSceltaPer(uso){
+        phFilterPickMode = uso === 'filtro';
+        phBulkAssignMode = uso === 'massa';
+        phSingleAssignMode = uso === 'una';
+    }
+    /* Va registrato PRIMA degli altri tre ascoltatori, che spengono il proprio segno. */
+    document.addEventListener('projectselected', function(e){
+        if (e.detail.uid !== 'manual-<?php echo sec_h($ph_uid); ?>') return;
+        if (phFilterPickMode || phBulkAssignMode || phSingleAssignMode) {
+            // la scelta era per altro: il campo del pannello torna al suo progetto
+            setTimeout(phRimettiProgetto, 0);
+            return;
+        }
+        phProgetto = { id: e.detail.id || 0, name: e.detail.name || '', color: e.detail.color || '' };
+        phAutoSalva();
+    });
     document.addEventListener('projectselected', function(e){
         if (e.detail.uid !== 'manual-<?php echo sec_h($ph_uid); ?>') return; // solo dal selettore di questo popup
         if (!phFilterPickMode) return;
         phFilterPickMode = false;
+        state.filterProgetto = e.detail;
         state.filterProject = e.detail.id; // 0 = "tutti" (nessun filtro), N = progetto specifico
         document.getElementById('phProjectFilterChip').textContent = e.detail.id > 0 ? T('pomodoro.ph_progetto_nome', { nome: e.detail.name }) : T('pomodoro.ph_progetto_tutti');
         phLoadPage(true);
@@ -1376,7 +1458,7 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
         if (!ids.length) { toast(T('pomodoro.storico_serve_sessione')); return; }
         phResetPickerLabels();
         var manualOverlay = document.getElementById('ps-modal-manual-' + '<?php echo sec_h($ph_uid); ?>');
-        if (manualOverlay) { window.psOpen(manualOverlay); phBulkAssignMode = true; }
+        if (manualOverlay) { window.psOpen(manualOverlay); phSceltaPer('massa'); }
     };
     var phBulkAssignMode = false;
     document.addEventListener('projectselected', function(e){
@@ -1416,10 +1498,24 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
             phEditingSessionId = wrap.getAttribute('data-id');
             phResetPickerLabels();
             var manualOverlay = document.getElementById('ps-modal-manual-' + '<?php echo sec_h($ph_uid); ?>');
-            if (manualOverlay) { window.psOpen(manualOverlay); phSingleAssignMode = true; }
+            if (manualOverlay) { window.psOpen(manualOverlay); phSceltaPer('una'); }
             return;
         }
         var wrap2 = e.target.closest('.ph-row-wrap');
+        /* un tocco sulla riga la apre in modifica (come nell'app); se era aperta
+           di lato, o la si e' appena trascinata, il tocco la richiude e basta */
+        if (wrap2 && !state.selecting && e.target.closest('.ph-row-content')) {
+            var rigaT = wrap2.querySelector('.ph-row');
+            if (Date.now() - phTrascinata < 400) return;
+            if (rigaT._sx) {
+                var ct = rigaT.querySelector('.ph-row-content');
+                ct.style.transition = 'transform .25s ease'; ct.style.transform = 'translateX(0)'; rigaT._sx = 0;
+                setTimeout(function(){ ct.style.transition = ''; }, 260);
+                return;
+            }
+            phOpenEdit(wrap2.getAttribute('data-id'));
+            return;
+        }
         if (wrap2 && state.selecting && e.target.closest('.ph-row-content')) {
             var id2 = wrap2.getAttribute('data-id');
             if (state.selectedIds[id2]) { delete state.selectedIds[id2]; wrap2.classList.remove('selected'); }
@@ -1427,7 +1523,7 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
             phUpdateBulkCount();
         }
     });
-    var phEditingSessionId = null, phSingleAssignMode = false;
+    var phEditingSessionId = null, phSingleAssignMode = false, phTrascinata = 0;
     document.addEventListener('projectselected', function(e){
         if (e.detail.uid !== 'manual-<?php echo sec_h($ph_uid); ?>') return; // solo dal selettore di questo popup
         if (!phSingleAssignMode || !phEditingSessionId) return;
@@ -1483,6 +1579,7 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
         function end(){
             if (!pend) return;
             var p = pend; pend = null;
+            if (p.moved) phTrascinata = Date.now();
             p.content.style.transition = 'transform .25s ease';
             var open = p.moved && p.currentX > p.max * 0.45;
             p.content.style.transform = 'translateX(' + (open ? p.max : 0) + 'px)';
@@ -1526,7 +1623,12 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
         window.location.href = 'pomodoro.php?project_id=' + encodeURIComponent(state.goProject);
     };
 
+    // il campo «Progetto» del pannello: la scelta che segue e' per lui
+    document.getElementById('phManualPanel').addEventListener('click', function(e){ if (e.target.closest('.ps-trigger')) { phSceltaPer('pannello'); phResetPickerLabels(); } }, true);
+
     window.phToggleManual = function(){
+        // «+» mentre si corregge: la correzione si chiude (gia' salvata) e si passa alla nuova
+        if (phEditId !== null) window.phCancelEdit();
         var panel = document.getElementById('phManualPanel');
         var opening = !panel.classList.contains('show');
         panel.classList.toggle('show');
@@ -1536,9 +1638,9 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
     function phSetPanelMode(){
         var modifica = phEditId !== null;
         document.getElementById('phManualTitle').style.display  = modifica ? '' : 'none';
-        document.getElementById('phManualCancel').style.display = modifica ? '' : 'none';
-        document.getElementById('phManualSave').textContent =
-            modifica ? T('pomodoro.storico_salva_modifica') : T('pomodoro.storico_salva_sessione');
+        document.getElementById('phManualReset').style.display = modifica ? '' : 'none';
+        document.getElementById('phManualDone').style.display  = modifica ? '' : 'none';
+        document.getElementById('phManualSave').style.display  = modifica ? 'none' : '';
     }
 
     /* Mentre il pannello e' aperto in modifica, l'elenco sotto si puo' solo
@@ -1566,6 +1668,13 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
     }
 
     window.phCancelEdit = function(){
+        var ed = phAperta;
+        if (ed && phAutoTimer) { clearTimeout(phAutoTimer); phAutoTimer = null; phSalvaOra(ed, phCampi()); }
+        phAperta = null;
+        /* Chiudendo si ricarica: cambiando data o ora la sessione cambia posto
+           nell'elenco e puo' passare sotto un altro giorno. Mentre si corregge no,
+           si ritocca solo la sua riga: l'elenco non deve saltare a ogni cifra. */
+        if (ed) phDopoSalvato(function(){ if (ed.toccata) { phLoadPage(true); phLoadInsights(); } });
         phEditId = null;
         phSetPanelMode();
         phAggiornaBloccoElenco();
@@ -1583,7 +1692,8 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
             phRiempiEdit(id, wrap.getAttribute('data-inizio'), wrap.getAttribute('data-fine'),
                          parseInt(wrap.getAttribute('data-project-id'), 10) || 0,
                          wrap.getAttribute('data-project-name'), wrap.getAttribute('data-project-color'));
-            wrap.scrollIntoView({ block: 'nearest' });
+            // quando il pannello ha finito di aprirsi: prima lo spazio dell'elenco e' ancora quello grande
+            setTimeout(function(){ wrap.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 380);
             return;
         }
         fetch('pomodoro_storico.php?ph_ajax=one', { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:'id=' + encodeURIComponent(id) })
@@ -1604,122 +1714,205 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
 
         // "2026-08-22 14:30:00" -> data e ore separate, senza passare da Date():
         // il fuso orario non c'entra niente, sono gia' orari locali scritti dal server
-        document.getElementById('phManualData').value   = String(inizio || '').slice(0, 10);
-        document.getElementById('phManualInizio').value = String(inizio || '').slice(11, 16);
-        document.getElementById('phManualFine').value   = String(fine || '').slice(11, 16);
-        document.getElementById('phManualDurata').value = '';
-        window.phDurataTarget = null;
-        phManualCalc('inizio');   // ricalcola la durata dai due estremi
-
-        if (window.psSetValue) {
-            window.psSetValue('ps-modal-manual-<?php echo sec_h($ph_uid); ?>',
-                projId || 0,
-                projId ? (projName || T('pomodoro.storico_progetto')) : T('pomodoro.storico_nessun_progetto'),
-                projColor || '');
-        }
+        var c = {
+            data: String(inizio || '').slice(0, 10),
+            inizio: String(inizio || '').slice(11, 16),
+            fine: String(fine || '').slice(11, 16),
+            progetto: { id: projId || 0, name: projName || '', color: projColor || '' }
+        };
+        phAperta = null;            // riempire i campi non e' una modifica
+        phRiempiCampi(c);
+        phAperta = { id: id, origine: c, salvato: c, scritta: false, toccata: false };
+        phStato('');
     }
 
     function phResetManualFields(){
-        document.getElementById('phManualData').value = phTodayStr();
-        document.getElementById('phManualInizio').value = '';
-        document.getElementById('phManualFine').value = '';
-        document.getElementById('phManualDurata').value = '';
-        // richiesta 11: se stiamo guardando un progetto specifico, precompila il selettore su quello
-        if (window.psSetValue) {
-            if (state.contextProjectId > 0) {
-                window.psSetValue('ps-modal-manual-<?php echo sec_h($ph_uid); ?>', state.contextProjectId, state.contextProjectName || T('pomodoro.storico_progetto'), state.contextProjectColor || '');
-            } else {
-                window.psSetValue('ps-modal-manual-<?php echo sec_h($ph_uid); ?>', 0, T('pomodoro.storico_nessun_progetto'), '');
-            }
-        }
+        /* gia' pronto: l'ultima mezz'ora scarsa (25 minuti finiti adesso). Chi segna
+           un pomodoro a mano di solito l'ha appena fatto: resta da ritoccare, non da
+           compilare da zero. */
+        var ora = new Date(), min = ora.getHours() * 60 + ora.getMinutes();
+        phDurata = 25;
+        document.getElementById('phManualData').value = phTodayStr(min < phDurata ? -1 : 0);
+        document.getElementById('phManualInizio').value = phMinToTime(min - phDurata);
+        document.getElementById('phManualFine').value = phMinToTime(min);
+        document.getElementById('phManualDurata').value = phMinToTime(phDurata);
+        /* Il progetto e' gia' scelto quando si sa: quello che si sta guardando, quello
+           del filtro, quello scelto nel timer. */
+        var pt = window.pomoProgettoScelto ? window.pomoProgettoScelto() : null;
+        phProgetto = state.contextProjectId > 0
+            ? { id: state.contextProjectId, name: state.contextProjectName, color: state.contextProjectColor }
+            : (state.filterProject > 0 && state.filterProgetto)
+                ? { id: state.filterProject, name: state.filterProgetto.name, color: state.filterProgetto.color }
+                : (pt && pt.id > 0 && state.scope !== 'project') ? pt : { id: 0, name: '', color: '' };
+        phRimettiProgetto();
     }
-    function phTodayStr(){
-        var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+
+    /* ---------------- la modifica si salva da sola ----------------
+       phProgetto = il progetto scelto nel pannello (nuova sessione o modifica).
+       phMod_ = la modifica aperta: origine = com'era aprendola; salvato = l'ultima
+       cosa scritta; scritta = c'e' qualcosa che «Ripristina» puo' rimettere;
+       toccata = chiudendo l'elenco va ricaricato. E' un oggetto per riga e non
+       cinque variabili: chiudendo una riga e aprendone subito un'altra, il
+       salvataggio in volo della prima non deve sporcare la seconda. */
+    var phProgetto = { id: 0, name: '', color: '' }, phAperta = null;
+    var phAutoTimer = null, phInVolo = false, phAttesa = null, phDopo = [];
+
+    function phRimettiProgetto(){
+        if (!window.psSetValue) return;
+        window.psSetValue('ps-modal-manual-<?php echo sec_h($ph_uid); ?>', phProgetto.id,
+            phProgetto.id > 0 ? (phProgetto.name || T('pomodoro.storico_progetto')) : T('pomodoro.storico_nessun_progetto'),
+            phProgetto.color || '');
+    }
+    function phCampi(){
+        return {
+            data: document.getElementById('phManualData').value,
+            inizio: document.getElementById('phManualInizio').value,
+            fine: document.getElementById('phManualFine').value,
+            progetto: phProgetto
+        };
+    }
+    function phStato(testo, fatto){
+        var el = document.getElementById('phManualStato');
+        el.textContent = testo || T('pomodoro.storico_salva_da_solo');
+        el.classList.toggle('is-ok', !!fatto);
+        document.getElementById('phManualReset').disabled = !(phAperta && phAperta.scritta);
+    }
+    window.phAutoSalva = function(){
+        if (!phAperta) return;
+        clearTimeout(phAutoTimer);
+        phAutoTimer = setTimeout(function(){ phAutoTimer = null; phSalvaOra(phAperta, phCampi()); }, 600);
+    };
+    function phDopoSalvato(fn){ if (phInVolo) phDopo.push(fn); else fn(); }
+    function phPosta(azione, corpo, poi, ed){
+        phInVolo = true;
+        function fine(errore){
+            if (errore) { if (phAperta === ed) phStato(errore); toast(errore); }
+            phInVolo = false;
+            var a = phAttesa; phAttesa = null;
+            if (a) { phSalvaOra(a.ed, a.c); if (phInVolo) return; }
+            phDopo.splice(0).forEach(function(fn){ fn(); });
+        }
+        fetch('pomodoro_storico.php?ph_ajax=' + azione, { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: corpo })
+        .then(function(r){ return r.json(); })
+        .then(function(resp){
+            if (!resp.success) { fine(resp.error || T('pomodoro.storico_errore')); return; }
+            poi(resp.session); fine('');
+        })
+        .catch(function(){ fine(T('pomodoro.storico_errore_rete')); });
+    }
+    function phSalvaOra(ed, c){
+        if (!ed) return;
+        if (phInVolo) { phAttesa = { ed: ed, c: c }; return; }
+        var orari = c.data !== ed.salvato.data || c.inizio !== ed.salvato.inizio || c.fine !== ed.salvato.fine;
+        if (!orari && c.progetto.id === ed.salvato.progetto.id) return;
+        if (!c.data || !c.inizio || !c.fine || c.inizio === c.fine) return;   // a meta' di una cifra: si aspetta
+        if (phAperta === ed) phStato(T('comune.salvo'));
+        phPosta('manual_update', 'id=' + encodeURIComponent(ed.id)
+            + '&data=' + encodeURIComponent(c.data) + '&ora_inizio=' + encodeURIComponent(c.inizio) + '&ora_fine=' + encodeURIComponent(c.fine)
+            + '&project_id=' + encodeURIComponent(c.progetto.id)
+            + (orari ? '' : '&solo_progetto=1') + (ed.scritta ? '' : '&prima=1'),
+            function(s){
+                ed.salvato = c; ed.scritta = true; ed.toccata = true;
+                function due(n){ return String(n).padStart(2, '0'); }
+                var o = new Date();
+                if (phAperta === ed) phStato(T('pomodoro.storico_salvato_alle', { ora: due(o.getHours()) + ':' + due(o.getMinutes()) + ':' + due(o.getSeconds()) }), true);
+                phRitoccaRiga(s);
+            }, ed);
+    }
+    window.phRipristina = function(){
+        var ed = phAperta;
+        if (!ed || !ed.scritta || phInVolo) return;
+        clearTimeout(phAutoTimer); phAutoTimer = null;
+        buzz(8);
+        phPosta('edit_reset', 'id=' + encodeURIComponent(ed.id), function(s){
+            ed.scritta = false; ed.salvato = ed.origine;
+            if (phAperta === ed) {
+                phRiempiCampi(ed.origine);
+                phStato(T('pomodoro.storico_ripristinata'), true);
+            }
+            phRitoccaRiga(s);
+        }, ed);
+    };
+    function phRiempiCampi(c){
+        document.getElementById('phManualData').value   = c.data;
+        document.getElementById('phManualInizio').value = c.inizio;
+        document.getElementById('phManualFine').value   = c.fine;
+        phDurata = phMod(phTimeToMin(c.fine) - phTimeToMin(c.inizio));
+        document.getElementById('phManualDurata').value = phMinToTime(phDurata);
+        phProgetto = c.progetto;
+        phRimettiProgetto();
+    }
+    /* la riga in lavorazione segue quello che si salva, senza ridisegnare l'elenco */
+    function phRitoccaRiga(s){
+        var w = s && document.querySelector('.ph-row-wrap[data-id="' + s.id + '"]');
+        if (!w) return;
+        w.setAttribute('data-manual', s.manuale || 0);
+        w.setAttribute('data-inizio', s.data_inizio || '');
+        w.setAttribute('data-fine', s.data_fine || '');
+        w.setAttribute('data-project-id', s.project_id || 0);
+        w.setAttribute('data-project-name', s.progetto_nome || '');
+        w.setAttribute('data-project-color', s.progetto_colore || '');
+        w.style.setProperty('--row-color', s.progetto_colore || '#8A8A8E');
+        w.querySelector('.ph-time-range').innerHTML = fmtTime(s.data_inizio) + ' – ' + fmtTime(s.data_fine) + phBadgeOrigine(s.manuale);
+        w.querySelector('[data-project-tag]').innerHTML = phProjectTagInner(s);
+        w.querySelector('.ph-duration').textContent = s.durata_fmt;
+    }
+    function phTodayStr(giorni){
+        var d = new Date(); if (giorni) d.setDate(d.getDate() + giorni); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
     }
     function phTimeToMin(t){ if (!t) return null; var p = t.split(':'); var n = parseInt(p[0],10)*60 + parseInt(p[1],10); return isNaN(n) ? null : n; }
     function phMinToTime(m){ m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m % 60).padStart(2,'0'); }
 
-    /* Campo durata: editabile finché inizio e fine non sono ENTRAMBI presenti (a quel
-       punto diventa un valore calcolato, sola lettura — bug #8 della lista sistemazioni).
-       - se compili durata e c'è già l'inizio -> calcola la fine (inizio + durata)
-       - se compili durata e c'è già la fine -> calcola l'inizio (fine - durata)
-       - se compili durata per primo -> aspetta che tu compili inizio o fine
-       - se compili inizio/fine e l'altro dei due è già presente -> la durata si
-         ricalcola da sola e si blocca (sono inizio e fine a comandare, a quel punto) */
-    window.phDurataTarget = null; // Variabile per ricordare il campo bersaglio
-
+    /* Gli orari si comportano come in un calendario (27/12/2026):
+       - si sposta l'inizio  -> la durata resta, si sposta la fine;
+       - si cambia la fine   -> cambia la durata;
+       - si cambia la durata -> si sposta la fine.
+       Prima, spostando l'inizio, la durata si ricalcolava: per anticipare di un'ora
+       un pomodoro bisognava toccare due campi, e nel mezzo durava 23 ore. Ora che
+       la modifica si salva da sola quel passaggio finirebbe scritto davvero. */
+    var phDurata = 25;
+    function phMod(m){ return ((m % 1440) + 1440) % 1440; }
     window.phManualCalc = function(changed){
-        var elS = document.getElementById('phManualInizio'), 
-            elE = document.getElementById('phManualFine'), 
+        var elS = document.getElementById('phManualInizio'),
+            elE = document.getElementById('phManualFine'),
             elD = document.getElementById('phManualDurata');
-        
-        var sMin = phTimeToMin(elS.value), 
-            eMin = phTimeToMin(elE.value), 
-            dMin = phTimeToMin(elD.value);
-
+        var sMin = phTimeToMin(elS.value), eMin = phTimeToMin(elE.value), dMin = phTimeToMin(elD.value);
         if (changed === 'durata') {
-            if (dMin !== null) {
-                // Se non abbiamo ancora bloccato un bersaglio, lo scegliamo ora
-                if (!window.phDurataTarget) {
-                    if (sMin === null && eMin !== null) {
-                        window.phDurataTarget = 'inizio';
-                    } else {
-                        window.phDurataTarget = 'fine'; // Comportamento di default
-                    }
-                }
-
-                // Applichiamo il calcolo sul bersaglio bloccato
-                if (window.phDurataTarget === 'inizio') {
-                    if (eMin !== null) elS.value = phMinToTime(eMin - dMin);
-                } else {
-                    if (sMin !== null) elE.value = phMinToTime(sMin + dMin);
-                }
-            }
+            if (!dMin) return;                       // vuota o 00:00: si sta ancora scrivendo
+            phDurata = dMin;
+            if (sMin !== null) elE.value = phMinToTime(sMin + dMin);
+            else if (eMin !== null) elS.value = phMinToTime(eMin - dMin);
         } else if (changed === 'inizio') {
-            window.phDurataTarget = null; // Sblocca il bersaglio se l'utente agisce qui
-            if (sMin !== null) {
-                if (eMin !== null) {
-                    elD.value = phMinToTime(eMin - sMin);
-                } else if (dMin !== null) {
-                    elE.value = phMinToTime(sMin + dMin);
-                }
-            }
-        } else if (changed === 'fine') {
-            window.phDurataTarget = null; // Sblocca il bersaglio se l'utente agisce qui
-            if (eMin !== null) {
-                if (sMin !== null) {
-                    elD.value = phMinToTime(eMin - sMin);
-                } else if (dMin !== null) {
-                    elS.value = phMinToTime(eMin - dMin);
-                }
-            }
+            if (sMin === null) return;
+            elE.value = phMinToTime(sMin + phDurata);
+        } else {
+            if (eMin === null || sMin === null) return;
+            var d = phMod(eMin - sMin);
+            /* la fine prima dell'inizio non e' una sessione di 23 ore: e' che si
+               e' spostata tutta. Fino a dieci ore (il tetto del timer) vale come
+               sessione a cavallo della mezzanotte. */
+            if (d > 600) elS.value = phMinToTime(eMin - phDurata);
+            else if (d > 0) phDurata = d;
         }
+        elD.value = phMinToTime(phDurata);
+        phAutoSalva();
     };
 
     window.phSubmitManual = function(){
         var data = document.getElementById('phManualData').value;
         var inizio = document.getElementById('phManualInizio').value;
         var fine = document.getElementById('phManualFine').value;
-        var projInput = document.getElementById('ps-value-manual-<?php echo sec_h($ph_uid); ?>');
-        var progettoId = projInput ? projInput.value : 0;
         if (!data || !inizio || !fine) { toast(T('pomodoro.storico_compila_lungo')); return; }
 
-        /* Un solo invio per i due modi: cambia l'indirizzo e, in modifica, si
-           aggiunge l'id. Il resto del corpo e' identico perche' i campi sono
-           gli stessi — e devono restare gli stessi. */
-        var modifica = phEditId !== null;
-        var body = 'data=' + encodeURIComponent(data)
-            + '&ora_inizio=' + encodeURIComponent(inizio)
-            + '&ora_fine=' + encodeURIComponent(fine)
-            + '&project_id=' + encodeURIComponent(progettoId)
-            + (modifica ? ('&id=' + encodeURIComponent(phEditId)) : '&mode=0');
-
-        fetch('pomodoro_storico.php?ph_ajax=' + (modifica ? 'manual_update' : 'manual_insert'),
-              { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: body })
+        /* Solo per una sessione nuova: la modifica si salva da sola (phSalvaOra). */
+        fetch('pomodoro_storico.php?ph_ajax=manual_insert',
+              { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
+                body: 'data=' + encodeURIComponent(data) + '&ora_inizio=' + encodeURIComponent(inizio)
+                    + '&ora_fine=' + encodeURIComponent(fine) + '&project_id=' + encodeURIComponent(phProgetto.id) + '&mode=0' })
         .then(function(r){ return r.json(); })
         .then(function(resp){
             if (!resp.success) { toast(resp.error || T('pomodoro.storico_errore')); return; }
-            toast(modifica ? T('pomodoro.storico_sessione_modificata') : T('pomodoro.storico_sessione_aggiunta'));
+            toast(T('pomodoro.storico_sessione_aggiunta'));
             phEditId = null;
             phSetPanelMode();
             phAggiornaBloccoElenco();
@@ -1728,7 +1921,7 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
             /* Ricarico invece di ritoccare la riga: cambiando la data o l'ora la
                sessione cambia posto nell'elenco e puo' passare sotto un altro
                giorno, intestazione compresa. */
-            phLoadPage(true);
+            phLoadPage(true); phLoadInsights();
         }).catch(function(){ toast(T('pomodoro.storico_errore_rete')); });
     };
 
