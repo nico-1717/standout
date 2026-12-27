@@ -625,6 +625,8 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
         </div>
 
         <div class="ph-filters">
+            <?php /* compare quando qualcosa e' filtrato o riordinato: un tocco e si rivede tutto (come nell'app) */ ?>
+            <button type="button" class="ph-filter-chip" id="phResetChip" hidden data-on-click="phAzzeraFiltri()">&#8634; <?php te('pomodoro.storico_azzera'); ?></button>
             <button type="button" class="ph-filter-chip active" data-sort="recent" data-on-click="phSetSort('recent')"><?php te('pomodoro.storico_recenti'); ?></button>
             <button type="button" class="ph-filter-chip" data-sort="oldest" data-on-click="phSetSort('oldest')"><?php te('pomodoro.storico_vecchi'); ?></button>
             <button type="button" class="ph-filter-chip" data-sort="duration" data-on-click="phSetSort('duration')"><?php te('pomodoro.durata'); ?></button>
@@ -1160,6 +1162,9 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
         if (state.loading) return;
         state.loading = true;
         if (reset) state.offset = 0;
+        var filtrato = state.sort !== 'recent' || state.filterProject !== 0 || !!state.dateFrom || !!state.dateTo;
+        document.getElementById('phResetChip').hidden = !filtrato;
+        document.getElementById('phProjectFilterChip').classList.toggle('active', state.filterProject !== 0);
         var body = 'scope=' + encodeURIComponent(state.scope) +
             '&project_ids=' + encodeURIComponent(state.projectIds.join(',')) +
             '&sort=' + encodeURIComponent(state.sort) +
@@ -1288,6 +1293,16 @@ $ph_uid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$ph_id);
     }
 
     /* ---------------- ordinamento / filtro progetto ---------------- */
+    window.phAzzeraFiltri = function(){
+        state.sort = 'recent'; state.filterProject = 0; state.filterProgetto = null; state.dateFrom = ''; state.dateTo = '';
+        document.querySelectorAll('.ph-filter-chip[data-sort]').forEach(function(c){ c.classList.toggle('active', c.getAttribute('data-sort') === 'recent'); });
+        document.getElementById('phDateFrom').value = ''; document.getElementById('phDateTo').value = '';
+        document.getElementById('phDateRange').classList.remove('show');
+        var chip = document.getElementById('phDateFilterChip');
+        chip.classList.remove('active'); chip.textContent = T('pomodoro.storico_periodo');
+        document.getElementById('phProjectFilterChip').textContent = T('pomodoro.ph_progetto_tutti');
+        phLoadPage(true);
+    };
     window.phSetSort = function(sort){
         state.sort = sort;
         document.querySelectorAll('.ph-filter-chip[data-sort]').forEach(function(c){ c.classList.toggle('active', c.getAttribute('data-sort') === sort); });
