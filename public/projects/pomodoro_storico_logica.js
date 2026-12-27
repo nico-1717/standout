@@ -167,6 +167,21 @@
         });
         return Object.keys(per).map(function (k) { return per[k]; }).sort(function (a, b) { return (a.p === 0) - (b.p === 0) || b.sec - a.sec; });
     }
+    /* La vista Progetti ad albero: ogni progetto col tempo suo e di quelli che ha dentro.
+       { p, sec, righe: le sue, figli: [...] }, dal piu' studiato; «nessun progetto» in fondo.
+       radice: aperto da un progetto si parte da lui, non dai suoi padri. */
+    function albero(S, P, radice) {
+        var per = {}, cime = [];
+        function nodo(p, dove) { if (!per[p]) dove.push(per[p] = { p: p, sec: 0, righe: [], figli: [] }); return per[p]; }
+        S.forEach(function (x) {
+            var v = strada(P, x.p), da = radice ? v.indexOf(radice) : 0, dove = cime, n = null;
+            v = v.slice(Math.max(0, da));
+            (v.length ? v : [0]).forEach(function (p) { n = nodo(p, dove); n.sec += x.sec; dove = n.figli; });
+            n.righe.push(x);
+        });
+        (function ordina(L) { L.sort(function (a, b) { return (a.p === 0) - (b.p === 0) || b.sec - a.sec; }); L.forEach(function (n) { ordina(n.figli); }); })(cime);
+        return cime;
+    }
     /* Da controllare, solo degli ultimi sette giorni: quelle fermate dall'app e quelle senza progetto,
        con la proposta (il progetto della sessione piu' vicina prima, se no dopo). */
     function daControllare(S, oggi) {
@@ -190,5 +205,5 @@
 
     radice.PhLogica = { due: due, piu: piu, giornoSett: giornoSett, lunedi: lunedi, primoMese: primoMese, mesePiu: mesePiu, fineMese: fineMese, giorno: giorno, minuti: minuti, ora: ora,
         durata: durata, somma: somma, piega: piega, strada: strada, discendenti: discendenti, vuoto: vuoto, quanti: quanti, periodo: periodo, filtra: filtra, cerca: cerca,
-        perGiorno: perGiorno, settimane: settimane, fette: fette, gruppi: gruppi, daControllare: daControllare, accavalla: accavalla };
+        perGiorno: perGiorno, settimane: settimane, fette: fette, gruppi: gruppi, albero: albero, daControllare: daControllare, accavalla: accavalla };
 })(typeof window === 'undefined' ? globalThis : window);

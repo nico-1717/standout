@@ -16,7 +16,8 @@
     var S = [], P = {}, oggi = '';                          // sessioni, progetti, giorno di oggi (del server)
     var ctx = {};                                           // come e' stato aperto
     var F = L.vuoto(), testo = '', C = null, vista = 'list';
-    var aperte = {}, quanteSett = 12, controllaAperto = false, giornoVisto = '', settVista = '', meseVisto = '', progPeriodo = 'week', progAperto = null, quantiGiorni = 60;
+    var aperte = {}, quanteSett = 12, controllaAperto = false, giornoVisto = '', settVista = '', meseVisto = '', progPeriodo = 'week', progAperti = {}, quantiGiorni = 60;
+    var stripDa = '', stripX = null, entra = 0;             // la striscia dei giorni: da quando, dove e' scorsa; da che parte entra il giorno
     var scelta = null;                                      // selezione multipla: { id: true } o null
 
     /* ---------------- piccoli attrezzi ---------------- */
@@ -114,7 +115,7 @@
     window.openPomodoroStorico = function (cfg) {
         cfg = cfg || {};
         ctx = { cfg: cfg, progetto: cfg.scope === 'project' && cfg.projectId && !cfg.projectIds ? +cfg.projectId : 0, ids: null };
-        F = L.vuoto(); testo = ''; C = null; scelta = null; controllaAperto = false; aperte = {}; quanteSett = 12; quantiGiorni = 60; progAperto = null;
+        F = L.vuoto(); testo = ''; C = null; scelta = null; controllaAperto = false; aperte = {}; quanteSett = 12; quantiGiorni = 60; progAperti = {}; stripDa = ''; stripX = null;
         vista = leggi('ph_vista', 'list');
         if (!VISTE.some(function (v) { return v[0] === vista; })) vista = 'list';
         S = []; chiudiFoglio(true);
@@ -228,6 +229,7 @@
         else nodi = { list: lista, day: vGiorno, week: vSettimana, month: vMese, projects: vProgetti }[vista](R);
         c.textContent = '';
         nodi.forEach(function (n) { if (n) c.append(n); });
+        posaStrip();
         piede();
     }
     function capo(classe, a, b) { return h('div', classe, h('span', '', a), h('span', '', b)); }
@@ -293,14 +295,8 @@
 
     /* ---- giorno ---- */
     function vGiorno(R) {
-        var lun = L.lunedi(giornoVisto), D = R.filter(function (x) { return L.giorno(x) === giornoVisto; }), pieni = {};
-        R.forEach(function (x) { pieni[L.giorno(x)] = true; });
-        var strip = h('div', 'ph-strip');
-        for (var i = 0; i < 7; i++) (function (g) {
-            var b = tasto(g === giornoVisto ? 'on' : '', function () { giornoVisto = g; disegna(); }, h('small', '', data(g, { weekday: 'narrow' })), h('b', '', +g.slice(8)), h('i', pieni[g] ? 'si' : ''));
-            b.disabled = g > oggi; b.setAttribute('aria-label', giornoLungo(g));
-            strip.append(b);
-        })(L.piu(lun, i));
+        var D = R.filter(function (x) { return L.giorno(x) === giornoVisto; });
+        var strip = striscia(R);
         var out = [strip, h('div', 'ph-giorno-testa', vai(-1, function () { giornoVisto = L.piu(giornoVisto, -1); }, true), h('b', '', giornoLungo(giornoVisto)), vai(1, function () { giornoVisto = L.piu(giornoVisto, 1); }, giornoVisto < oggi), h('b', '', L.durata(L.somma(D))))];
         /* le ore: da quella in cui si comincia, almeno quattro */
         var ini = D.map(function (x) { return L.minuti(x.s.slice(11)); }), fin = D.map(function (x, k) { return ini[k] + Math.round(x.sec / 60); });
@@ -326,8 +322,74 @@
             agg.style.top = y(libero) + 'px';
             tela.append(agg);
         }
+        if (entra) { tela.classList.add(entra > 0 ? 'da-dx' : 'da-sx'); entra = 0; }
+        sfoglia(tela);
         out.push(tela);
         return out;
+    }
+    /* I giorni in fila, da scorrere col dito: da mezzo anno prima (scorrendo ne arrivano altri) alla fine di questa settimana. */
+    var LUNGO = new Intl.DateTimeFormat(LANG, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), CORTO = new Intl.DateTimeFormat(LANG, { month: 'short' });
+    function striscia(R) {
+        var pieni = {}, strip = h('div', 'ph-strip'), attesaScorri = null, iniziali = [];
+        R.forEach(function (x) { pieni[L.giorno(x)] = true; });
+        for (var k = 0; k < 7; k++) iniziali.push(data(L.piu('2026-12-21', k), { weekday: 'narrow' }));
+        var fine = L.piu(L.lunedi(oggi), 6);
+        if (!stripDa || giornoVisto < stripDa) { stripDa = L.lunedi(L.piu(giornoVisto, -182)); stripX = null; }
+        function pezzo(da, a) {
+            var f = document.createDocumentFragment();
+            for (var g = da; g <= a; g = L.piu(g, 1)) (function (g) {
+                var d = new Date(g + 'T12:00:00');
+                /* il primo del mese dice il mese: scorrendo lontano si sa dove si e' */
+                var b = tasto(g === giornoVisto ? 'on' : '', function () { giornoVisto = g; disegna(); }, h('small', '', g.slice(8) === '01' ? maiuscola(CORTO.format(d).replace('.', '')) : iniziali[L.giornoSett(g)]), h('b', '', +g.slice(8)), h('i', pieni[g] ? 'si' : ''));
+                b.dataset.g = g; b.disabled = g > oggi; b.setAttribute('aria-label', LUNGO.format(d));
+                f.append(b);
+            })(g);
+            return f;
+        }
+        strip.append(pezzo(stripDa, fine));
+        strip.addEventListener('scroll', function () {
+            stripX = strip.scrollLeft;
+            clearTimeout(attesaScorri);
+            attesaScorri = setTimeout(function () {
+                if (!strip.isConnected || strip.scrollLeft > strip.clientWidth * 2) return;
+                var nuovo = L.piu(stripDa, -182), largo = strip.scrollWidth;
+                strip.prepend(pezzo(nuovo, L.piu(stripDa, -1)));
+                stripDa = nuovo;
+                strip.scrollLeft = stripX = strip.scrollLeft + strip.scrollWidth - largo;
+            }, 140);
+        }, { passive: true });
+        return strip;
+    }
+    /* dov'era; e se il giorno scelto non si vede, la sua settimana */
+    function posaStrip() {
+        var s = document.querySelector('#phCorpo .ph-strip'), b = s && s.querySelector('.on');
+        if (!b) return;
+        if (stripX !== null) s.scrollLeft = stripX;
+        var x = b.offsetLeft - s.offsetLeft;
+        if (stripX === null || x < s.scrollLeft - 2 || x + b.offsetWidth > s.scrollLeft + s.clientWidth + 2) s.scrollLeft = s.querySelector('[data-g="' + L.lunedi(giornoVisto) + '"]').offsetLeft - s.offsetLeft;
+        stripX = s.scrollLeft;
+    }
+    /* il giorno si sfoglia: verso sinistra quello dopo, verso destra quello prima */
+    function sfoglia(tela) {
+        var x0 = 0, y0 = 0, dx = 0, come = 0;               // come: 0 non si sa, 1 si sfoglia, 2 si scorre in giu'
+        tela.addEventListener('touchstart', function (e) { come = e.touches.length > 1 ? 2 : 0; dx = 0; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+        tela.addEventListener('touchmove', function (e) {
+            var x = e.touches[0].clientX - x0, y = e.touches[0].clientY - y0;
+            if (!come && Math.max(Math.abs(x), Math.abs(y)) > 8) { come = Math.abs(x) > Math.abs(y) * 1.2 ? 1 : 2; if (come === 1) tela.classList.add('presa'); }
+            if (come !== 1) return;
+            dx = x < 0 && giornoVisto >= oggi ? x / 4 : x;   // dopo oggi non c'e' niente: resiste
+            tela.style.transform = 'translateX(' + dx + 'px)';
+        }, { passive: true });
+        function lascia(e) {
+            if (come !== 1) return;
+            come = 0;
+            tela.classList.remove('presa');
+            var va = e.type === 'touchend' && Math.abs(dx) > 56 && !(dx < 0 && giornoVisto >= oggi) ? (dx < 0 ? 1 : -1) : 0;
+            if (!va) { tela.style.transform = ''; return; }
+            tela.style.transform = 'translateX(' + (-va * 110) + '%)';
+            setTimeout(function () { giornoVisto = L.piu(giornoVisto, va); entra = va; buzz(5); disegna(); }, 150);
+        }
+        tela.addEventListener('touchend', lascia); tela.addEventListener('touchcancel', lascia);
     }
     function vai(verso, fa, si) { var b = icona(verso < 0 ? 'sx' : 'dx', T(verso < 0 ? 'pomodoro.st_indietro' : 'pomodoro.st_avanti'), function () { fa(); disegna(); }, 'ph-nudo'); b.disabled = !si; return b; }
 
@@ -376,31 +438,36 @@
         var per = progPeriodo === 'week' ? [L.lunedi(oggi), L.piu(L.lunedi(oggi), 6)] : progPeriodo === 'month' ? [L.primoMese(oggi), L.fineMese(oggi)] : null;
         /* con un periodo gia' nei filtri comanda quello */
         var fisso = F.quando !== 'all';
-        var Q = per && !fisso ? R.filter(function (x) { var g = L.giorno(x); return g >= per[0] && g <= per[1]; }) : R, G = L.gruppi(Q, P), max = G.reduce(function (m, g) { return Math.max(m, g.sec); }, 1);
+        var Q = per && !fisso ? R.filter(function (x) { var g = L.giorno(x); return g >= per[0] && g <= per[1]; }) : R, G = L.albero(Q, P, ctx.progetto), max = G.reduce(function (m, g) { return Math.max(m, g.sec); }, 1);
         var sel = h('select', '');
         [['week', 'st_questa_sett'], ['month', 'st_questo_mese'], ['all', 'st_sempre']].forEach(function (o) { var e = h('option', '', T('pomodoro.' + o[1])); e.value = o[0]; e.selected = o[0] === progPeriodo; sel.append(e); });
-        sel.addEventListener('change', function () { progPeriodo = sel.value; progAperto = null; disegna(); });
+        sel.addEventListener('change', function () { progPeriodo = sel.value; progAperti = {}; disegna(); });
         sel.setAttribute('aria-label', T('pomodoro.storico_periodo'));
         var out = [h('div', 'ph-periodo', fisso ? h('b', '', nomeQuando()) : h('label', '', sel, ic('giu')), h('b', '', L.durata(L.somma(Q))))];
         if (!G.length) return out.concat(vuoto());
-        G.forEach(function (g, i) {
-            var su = progAperto === null ? i === 0 : progAperto === g.p, barra = h('span', 'ph-pr-barra', h('i', ''));
-            barra.firstChild.style.width = Math.max(2, g.sec / max * 100) + '%';
-            var testa = tasto('ph-pr' + (su ? ' su' : ''), function () { progAperto = su ? -9 : g.p; disegna(); }, punto(colore(g.p)), h('span', '', h('span', 'ph-pr-t', h('b', '', nome(g.p)), h('small', '', sopra(g.p)), h('b', '', L.durata(g.sec))), barra), ic('giu'));
-            testa.setAttribute('aria-expanded', su ? 'true' : 'false');
-            var box = h('div', 'ph-pr-box', testa);
-            box.style.setProperty('--c', colore(g.p));
-            if (su) {
-                var tutte = box._n || 40;
-                g.righe.slice(0, tutte).forEach(function (x) {
-                    var gg = L.giorno(x), quale = gg >= L.lunedi(oggi) ? data(gg, { weekday: 'short' }).replace('.', '') : data(gg, { day: 'numeric', month: 'short' });
-                    box.append(tasto('ph-pr-r', function () { apriModifica(x.id); }, h('small', '', maiuscola(quale)), h('span', x.p === g.p ? 'uguale' : '', nome(x.p)), h('span', 'ph-r-ore', h('b', '', L.durata(x.sec)), h('small', '', ore(x)))));
-                });
-                if (g.righe.length > tutte) box.append(tasto('ph-testo blu ph-centro', function () { F.prog = g.p || -1; if (per && !fisso) F.quando = progPeriodo; vista = 'list'; segni(); disegna(); }, T('pomodoro.storico_carica_altri')));
-            }
-            out.push(box);
-        });
+        G.forEach(function (g, i) { out.push(ramo(g, 0, i === 0)); });
         return out;
+
+        /* un progetto: chiuso il suo nome e il tempo; aperto i sotto-progetti e poi le sue sessioni */
+        function ramo(g, liv, gia) {
+            var su = progAperti[g.p] === undefined ? gia : progAperti[g.p], barra = null;
+            if (!liv) { barra = h('span', 'ph-pr-barra', h('i', '')); barra.firstChild.style.width = Math.max(2, g.sec / max * 100) + '%'; }
+            var testa = tasto('ph-pr' + (liv ? ' sotto' : '') + (su ? ' su' : ''), function () { progAperti[g.p] = !su; disegna(); }, punto(colore(g.p)), h('span', '', h('span', 'ph-pr-t', h('b', '', nome(g.p)), h('small', '', !liv && ctx.progetto ? sopra(g.p) : ''), h('b', '', L.durata(g.sec))), barra), ic('giu'));
+            testa.setAttribute('aria-expanded', su ? 'true' : 'false');
+            var box = h('div', 'ph-pr-box' + (liv ? ' sotto' : ''), testa);
+            box.style.setProperty('--c', colore(g.p));
+            if (!su) return box;
+            var dentro = h('div', 'ph-pr-dentro');
+            /* se dentro c'e' solo un sotto-progetto, si apre anche lui */
+            g.figli.forEach(function (f) { dentro.append(ramo(f, liv + 1, g.figli.length === 1 && !g.righe.length)); });
+            g.righe.slice(0, 40).forEach(function (x) {
+                var gg = L.giorno(x), quale = gg >= L.lunedi(oggi) ? data(gg, { weekday: 'short' }).replace('.', '') : data(gg, { day: 'numeric', month: 'short' });
+                dentro.append(tasto('ph-pr-r', function () { apriModifica(x.id); }, h('small', '', maiuscola(quale)), h('span', '', ore(x)), h('b', '', L.durata(x.sec))));
+            });
+            if (g.righe.length > 40) dentro.append(tasto('ph-testo blu ph-centro', function () { F.prog = g.p || -1; if (per && !fisso) F.quando = progPeriodo; vista = 'list'; segni(); disegna(); }, T('pomodoro.storico_carica_altri')));
+            box.append(dentro);
+            return box;
+        }
     }
 
     /* ---- in basso, mentre si sceglie ---- */
