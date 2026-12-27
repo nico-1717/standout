@@ -99,7 +99,7 @@ function pomo_leggi_stato(int $uid): array
 
     $lastSession = null;
     if (!$activeSession && !$pausaAttiva) {
-        $lastSession = sec_one("SELECT s.*, p.name AS pn, p.color AS pcolor FROM pomodoro_sessions s LEFT JOIN projects p ON p.id=s.project_id AND p.user_id=s.user_id WHERE s.user_id=? ORDER BY s.id DESC LIMIT 1",
+        $lastSession = sec_one("SELECT s.*, p.name AS pn, p.color AS pcolor FROM pomodoro_sessions s LEFT JOIN projects p ON p.id=s.project_id AND p.user_id=s.user_id WHERE s.user_id=? AND s.mode <> 2 ORDER BY s.id DESC LIMIT 1",
                                [$uid]);
         if ($lastSession && $lastSession['status'] !== 'completato') { $lastSession = null; }
     }
@@ -190,7 +190,7 @@ function pomo_giornata(int $uid): array
     $recenti = [];
     foreach (sec_all("SELECT s.project_id, s.mode, s.is_manual, s.planned_duration_min, p.name, p.color FROM pomodoro_sessions s
                       JOIN projects p ON p.id = s.project_id AND p.user_id = s.user_id
-                      WHERE s.user_id = ? ORDER BY s.start_time DESC LIMIT 200", [$uid], 'i') as $r) {
+                      WHERE s.user_id = ? AND s.mode <> 2 ORDER BY s.start_time DESC LIMIT 200", [$uid], 'i') as $r) {
         $id = (int)$r['project_id'];
         if (!isset($recenti[$id])) {
             if (count($recenti) >= 4) continue;

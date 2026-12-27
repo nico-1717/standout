@@ -3,7 +3,7 @@
  *
  * Le sessioni sono { id, s, f, sec, p, man, mode }: inizio e fine come li scrive
  * il server («2026-12-27 08:02:11»), secondi, progetto (0 = nessuno), provenienza
- * (0 misurata, 1 a mano, 2 fermata dall'app) e modo (0 timer, 1 cronometro).
+ * (0 misurata, 1 a mano, 2 fermata dall'app) e modo (0 timer, 1 cronometro, 2 flashcard).
  * I progetti sono { id: { nome, colore, padre } }. Il giorno di una sessione e'
  * sempre quello in cui e' COMINCIATA.
  *
@@ -43,7 +43,7 @@
 
     /* ---------------- filtri ----------------
        F = { quando: all|today|week|month|custom, da, a, prog: 0 tutti | -1 nessuno | id,
-             lung: any|u30|mid|o60, come: any|timer|crono|mano } */
+             lung: any|u30|mid|o60, come: any|timer|crono|flash|mano } */
     function vuoto() { return { quando: 'all', da: '', a: '', prog: 0, lung: 'any', come: 'any' }; }
     function quanti(F) { return (F.quando !== 'all') + (F.prog !== 0) + (F.lung !== 'any') + (F.come !== 'any'); }
     function periodo(F, oggi) {
@@ -64,7 +64,7 @@
             if (F.lung === 'u30' && m >= 30) return false;
             if (F.lung === 'mid' && (m < 30 || m > 60)) return false;
             if (F.lung === 'o60' && m <= 60) return false;
-            if (F.come === 'mano' ? x.man !== 1 : F.come === 'crono' ? (x.man === 1 || x.mode !== 1) : F.come === 'timer' ? (x.man === 1 || x.mode === 1) : false) return false;
+            if (F.come === 'mano' ? x.man !== 1 : F.come === 'crono' ? (x.man === 1 || x.mode !== 1) : F.come === 'timer' ? (x.man === 1 || x.mode !== 0) : F.come === 'flash' ? (x.man === 1 || x.mode !== 2) : false) return false;
             if (!C) return true;
             if (C.date && (g < C.date.da || g > C.date.a)) return false;
             if (C.dur && (m < C.dur.min || m > C.dur.max)) return false;

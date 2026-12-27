@@ -15,6 +15,7 @@
    ===================================================================== */
 
 require_once __DIR__ . '/fc/fc_impostazioni.php';
+require_once __DIR__ . '/fc_tempo.php';
 
 /** Una data (YYYY-MM-DD) del filo; null = non valida. */
 function sync_fc2_data($v): ?string {
@@ -280,6 +281,7 @@ function sync_fc_durate_applica(int $uid, string $uuid, string $op, array $patch
     }
     if ($riga) {
         sec_q("UPDATE fc_game_durations SET duration_seconds = ?, updated_at = NOW() WHERE id = ?", [$sec, (int)$riga['id']]);
+        fc_tempo_segna($uid, (int)$riga['id']);   // il tempo di gioco e' tempo di concentrazione
         return ['status' => 'applied'];
     }
     [$gid, $er] = sync_fc2_partita($uid, $patch['game_uuid'] ?? null, 'game_uuid', null);
@@ -288,6 +290,7 @@ function sync_fc_durate_applica(int $uid, string $uuid, string $op, array $patch
     if ($inizio === null) return sync_rifiuto('validation', 'start_time', 'start_time must be YYYY-MM-DD HH:MM:SS');
     if ($er = sync_fc2_inserisci('fc_game_durations', $uuid,
         "INSERT INTO fc_game_durations (game_id, start_time, duration_seconds, updated_at) VALUES (?,?,?,NOW())", [$gid, $inizio, $sec])) return $er;
+    if ($sec > 0 && ($nuova = sec_one("SELECT id FROM fc_game_durations WHERE uuid = ? AND game_id = ?", [$uuid, $gid]))) fc_tempo_segna($uid, (int)$nuova['id']);
     return ['status' => 'applied'];
 }
 
@@ -516,17 +519,12 @@ function sync_fc_bozze_applica(int $uid, string $uuid, string $op, array $patch)
     return ['status' => 'applied'];
 }
 
-/** Il mazzo e i suoi discendenti e antenati: se uno di loro e' gia' di un altro progetto, la materia non e' libera (progetti.php, prog_category_link_blocked). */
+/** Il mazzo e i suoi antenati: se uno di loro e' gia' di un altro progetto, la materia non e' libera. Un discendente collegato altrove non blocca: tiene il suo (vince il collegamento piu' vicino, lib/fc_tempo.php). */
 function sync_fc_mazzo_occupato(int $uid, int $mazzo, int $escludiProgetto): bool {
-    $padre = []; $figli = [];
-    foreach (sec_all("SELECT id, parent_id FROM fc_study_decks WHERE user_id = ?", [$uid]) as $r) {
-        $padre[(int)$r['id']] = (int)$r['parent_id'];
-        $figli[(int)$r['parent_id']][] = (int)$r['id'];
-    }
+    $padre = [];
+    foreach (sec_all("SELECT id, parent_id FROM fc_study_decks WHERE user_id = ?", [$uid]) as $r) $padre[(int)$r['id']] = (int)$r['parent_id'];
     $catena = [$mazzo];
     for ($w = $padre[$mazzo] ?? 0, $g = 0; $w > 0 && $g < 100; $g++, $w = $padre[$w] ?? 0) $catena[] = $w;
-    $pila = $figli[$mazzo] ?? []; $g = 0;
-    while ($pila && $g++ < 5000) { $c = array_pop($pila); $catena[] = $c; foreach ($figli[$c] ?? [] as $x) $pila[] = $x; }
     $catena = array_values(array_unique($catena));
     $segn = implode(',', array_fill(0, count($catena), '?'));
     return sec_one("SELECT 1 AS x FROM fc_study_deck_projects WHERE fc_category_id IN ($segn) AND project_id != ? LIMIT 1",
@@ -550,5 +548,6 @@ function sync_fc_collegamenti_applica(int $uid, string $uuid, string $op, array 
     sec_q("DELETE FROM fc_study_deck_projects WHERE project_id = ?", [$pid]);
     if ($er = sync_fc2_inserisci('fc_study_deck_projects', $uuid,
         "INSERT INTO fc_study_deck_projects (project_id, fc_category_id) VALUES (?,?)", [$pid, $mid])) return $er;
+    fc_tempo_orfane($uid);
     return ['status' => 'applied'];
 }

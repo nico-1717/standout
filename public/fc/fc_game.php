@@ -23,6 +23,7 @@ require_once __DIR__ . '/../../lib/fc/fc_vocab_gap.php';
 require_once __DIR__ . '/../../lib/fc/fc_vocab_gioco.php';
 require_once __DIR__ . '/../../lib/fc/fc_parti.php';
 require_once __DIR__ . '/../../lib/fc/fc_ai_saved.php';
+require_once __DIR__ . '/../../lib/fc_tempo.php';   // il tempo di gioco e' tempo di concentrazione
 
 /**
  * Vero se il campo (answer_desc, question_desc...) non contiene testo o
@@ -561,6 +562,7 @@ if ($azione === 'grade') {
               SET duration_seconds = duration_seconds + LEAST(TIMESTAMPDIFF(SECOND, updated_at, NOW()), " . STANDOUT_PAUSA_MAX . "),
                   updated_at = NOW()
             WHERE game_id = ? ORDER BY id DESC LIMIT 1", [$game_id]);
+    fc_tempo_partita((int)$current_user_id, (int)$game_id);
     $unanswered = (int)(sec_one("SELECT COUNT(*) AS c FROM " . fc_t('plays') . " WHERE game_id = ? AND position = ? AND user_answer = ''",
                                 [$game_id, $position])['c'] ?? 0);
 
@@ -692,6 +694,7 @@ if ($chrono_last) {
                   SET duration_seconds = duration_seconds + LEAST(TIMESTAMPDIFF(SECOND, updated_at, NOW()), " . STANDOUT_PAUSA_MAX . "),
                       updated_at = NOW()
                 WHERE id = ?", [(int)$chrono_last['id']]);
+        fc_tempo_segna((int)$current_user_id, (int)$chrono_last['id']);
     }
 
     /* Il totale e' la somma di quanto EFFETTIVAMENTE giocato in tutte le
@@ -7438,6 +7441,9 @@ function navigateTo (url, opts) {
     <?php include __DIR__ . '/fc_examples_modal.php'; ?>
 
     <?php include __DIR__ . '/fc_voice_mode.php'; ?>
+
+    <?php /* un mazzo senza progetto: si chiede quale, cosi' il tempo giocato conta */
+    if (!fc_is_vocab() && $game_id > 0) { $fc_collega = fc_tempo_senza_progetto((int)$current_user_id, (int)$game_id); include __DIR__ . '/fc_collega.php'; } ?>
 
 </body>
 

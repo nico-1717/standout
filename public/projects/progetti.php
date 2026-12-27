@@ -219,7 +219,11 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'collega_deck') {
     sec_q("DELETE FROM fc_study_deck_projects WHERE project_id = ?", [$pid], 'i');
     if ($cat > 0) {
         $ok = sec_one("SELECT id FROM fc_study_decks WHERE id = ? AND user_id = ?", [$cat, $uid], 'ii');
-        if ($ok) sec_q("INSERT INTO fc_study_deck_projects (project_id, fc_category_id) VALUES (?, ?)", [$pid, $cat], 'ii');
+        if ($ok) {
+            sec_q("INSERT INTO fc_study_deck_projects (project_id, fc_category_id) VALUES (?, ?)", [$pid, $cat], 'ii');
+            require_once __DIR__ . '/../../lib/fc_tempo.php';
+            fc_tempo_orfane($uid);   // il tempo giocato quando il mazzo non aveva un progetto
+        }
     }
     die(json_encode(['ok' => true]));
 }
@@ -490,6 +494,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     // materia libera (lei, i suoi figli e i suoi padri non sono di un altro progetto): ok collegare
                     sec_q("DELETE FROM fc_study_deck_projects WHERE project_id=?", [$progId]);
                     sec_q("INSERT INTO fc_study_deck_projects (project_id, fc_category_id) VALUES (?, ?)", [$progId, $fcCategoryId]);
+                    require_once __DIR__ . '/../../lib/fc_tempo.php';
+                    fc_tempo_orfane((int)$current_user_id);
                 }
                 // se bloccata, ignoriamo silenziosamente la richiesta: la UI non avrebbe dovuto permetterla
             } else {

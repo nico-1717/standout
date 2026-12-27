@@ -178,7 +178,7 @@ function sync_pomo_ora($v): ?string {
 }
 
 function sync_pomo_applica(int $uid, string $uuid, string $op, array $patch): array {
-    $riga = sec_one("SELECT id, end_time FROM pomodoro_sessions WHERE user_id = ? AND uuid = ?", [$uid, $uuid]);
+    $riga = sec_one("SELECT id, end_time, `mode` FROM pomodoro_sessions WHERE user_id = ? AND uuid = ?", [$uid, $uuid]);
     $id = $riga ? (int)$riga['id'] : null;
     if ($op === 'delete') {
         if ($id !== null) sec_q("DELETE FROM pomodoro_sessions WHERE id = ? AND user_id = ?", [$id, $uid], 'ii');
@@ -189,9 +189,9 @@ function sync_pomo_applica(int $uid, string $uuid, string $op, array $patch): ar
 
     $set = [];
     if (array_key_exists('mode', $patch)) {
-        if ($id !== null) return sync_rifiuto('validation', 'mode', 'mode cannot change');
-        if ($patch['mode'] !== 0 && $patch['mode'] !== 1) return sync_rifiuto('validation', 'mode', 'mode must be 0 (pomodoro) or 1 (stopwatch)');
-        $set['mode'] = $patch['mode'];
+        if (!in_array($patch['mode'], [0, 1, 2], true)) return sync_rifiuto('validation', 'mode', 'mode must be 0 (pomodoro), 1 (stopwatch) or 2 (flashcards)');
+        if ($id === null) $set['mode'] = $patch['mode'];
+        elseif ((int)$riga['mode'] !== $patch['mode']) return sync_rifiuto('validation', 'mode', 'mode cannot change');
     }
     foreach (['start_time', 'end_time', 'resume_time'] as $c) {
         if (!array_key_exists($c, $patch)) continue;

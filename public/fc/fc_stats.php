@@ -276,7 +276,7 @@ foreach ($catGameSizes as $cat => $sizes) { $catAvgGameSize[$cat] = round(array_
 //    se la tabella non è stata ancora creata, la pagina degrada senza errori.
 $catProjectLink = []; // cat => ['progetto_id'=>, 'progetto_nome'=>, 'pomodoro_secondi'=>]
 $plq = sec_all("SELECT pcf.fc_category_id, pcf.project_id, p.name,
-        COALESCE((SELECT SUM(ps.duration_seconds) FROM pomodoro_sessions ps WHERE ps.project_id = pcf.project_id AND ps.user_id = ?), 0) AS pomo_secs
+        COALESCE((SELECT SUM(ps.duration_seconds) FROM pomodoro_sessions ps WHERE ps.project_id = pcf.project_id AND ps.user_id = ? AND ps.`mode` <> 2), 0) AS pomo_secs
     FROM fc_study_deck_projects pcf
     JOIN projects p ON p.id = pcf.project_id AND p.user_id = ?
     JOIN fc_study_decks c ON c.id = pcf.fc_category_id AND c.user_id = ?", [$current_user_id, $current_user_id, $current_user_id]);

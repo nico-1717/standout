@@ -111,7 +111,8 @@ function st_task_out(array $r): array {
    funziona finché la si chiama lì dentro, e smette il giorno che qualcuno la
    chiama da un'altra parte. */
 function st_settimana(int $uid, string $da, string $a): array {
-    $p = sec_one("SELECT COUNT(*) AS n, COALESCE(SUM(duration_seconds),0) AS s,
+    /* mode 2 = tempo giocato con le flashcard: conta nel tempo, non nel numero dei pomodori */
+    $p = sec_one("SELECT COALESCE(SUM(`mode` <> 2),0) AS n, COALESCE(SUM(duration_seconds),0) AS s,
                          COUNT(DISTINCT DATE(start_time)) AS giorni
                   FROM pomodoro_sessions
                   WHERE user_id = ? AND end_time IS NOT NULL
@@ -245,14 +246,14 @@ if ($ajax === 'stato') {
        otto al giorno. In mezzo c'è il numero che serve a capire se ce la fai. */
     $r = sec_one("SELECT COUNT(*) AS n, COUNT(DISTINCT DATE(start_time)) AS giorni
                   FROM pomodoro_sessions
-                  WHERE user_id = ? AND end_time IS NOT NULL
+                  WHERE user_id = ? AND end_time IS NOT NULL AND `mode` <> 2
                     AND start_time >= DATE_SUB(CURDATE(), INTERVAL 60 DAY)", [$uid], 'i');
     $ritmo = ((int)($r['giorni'] ?? 0) > 0) ? ((int)$r['n'] / (int)$r['giorni']) : 0.0;
 
     /* QUANTO TI SBAGLI A STIMARE. Il rapporto fra pomodori fatti e stimati su
        tutti gli argomenti già chiusi che avevano una stima. Sotto 1 vuol dire
        che sovrastimi, sopra 1 che sottostimi — ed è quasi sempre sopra. */
-    $st = sec_all("SELECT p.study_pomodori_stimati AS stima, COUNT(s.id) AS fatti, p.study_start
+    $st = sec_all("SELECT p.study_pomodori_stimati AS stima, COUNT(CASE WHEN s.`mode` <> 2 THEN s.id END) AS fatti, p.study_start
                    FROM projects p
                    LEFT JOIN pomodoro_sessions s
                           ON s.project_id = p.id AND s.user_id = p.user_id AND s.end_time IS NOT NULL
@@ -306,7 +307,7 @@ if ($ajax === 'stato') {
         $ph = implode(',', array_fill(0, count($idBlocchi), '?'));
         $tk = sec_all(
             "SELECT p.id, p.status, p.study_event_id, p.study_pomodori_stimati,
-                    COUNT(s.id) AS fatti
+                    COUNT(CASE WHEN s.`mode` <> 2 THEN s.id END) AS fatti
              FROM projects p
              LEFT JOIN pomodoro_sessions s
                     ON s.project_id = p.id AND s.user_id = p.user_id AND s.end_time IS NOT NULL
@@ -542,7 +543,7 @@ if ($ajax === 'oggi') {
         $arg = sec_all(
             "SELECT p.id, p.name, p.color, p.status, p.study_event_id,
                     p.study_ripasso_di, p.study_fc_categoria, p.study_pomodori_stimati,
-                    COUNT(s.id) AS fatti
+                    COUNT(CASE WHEN s.`mode` <> 2 THEN s.id END) AS fatti
              FROM projects p
              LEFT JOIN pomodoro_sessions s
                     ON s.project_id = p.id AND s.user_id = p.user_id AND s.end_time IS NOT NULL
@@ -690,12 +691,12 @@ if ($ajax === 'pianifica') {
        già sbagliato del 60%. */
     $rr = sec_one("SELECT COUNT(*) AS n, COUNT(DISTINCT DATE(start_time)) AS giorni
                    FROM pomodoro_sessions
-                   WHERE user_id = ? AND end_time IS NOT NULL
+                   WHERE user_id = ? AND end_time IS NOT NULL AND `mode` <> 2
                      AND start_time >= DATE_SUB(CURDATE(), INTERVAL 60 DAY)", [$uid], 'i');
     $ritmo = ((int)($rr['giorni'] ?? 0) > 0) ? ((int)$rr['n'] / (int)$rr['giorni']) : 4.0;
     if ($ritmo < 1) $ritmo = 4.0;
 
-    $sr = sec_all("SELECT p.study_pomodori_stimati AS stima, COUNT(s.id) AS fatti
+    $sr = sec_all("SELECT p.study_pomodori_stimati AS stima, COUNT(CASE WHEN s.`mode` <> 2 THEN s.id END) AS fatti
                    FROM projects p
                    LEFT JOIN pomodoro_sessions s
                           ON s.project_id = p.id AND s.user_id = p.user_id AND s.end_time IS NOT NULL
@@ -909,7 +910,7 @@ if ($ajax === 'settimana') {
        fra una cosa e sé stessa non è un confronto. */
     $perMateria = sec_all(
         "SELECT COALESCE(p2.name, p.name) AS nome, COALESCE(p2.color, p.color) AS colore,
-                COUNT(s.id) AS n
+                COUNT(CASE WHEN s.`mode` <> 2 THEN s.id END) AS n
          FROM pomodoro_sessions s
          JOIN projects p ON p.id = s.project_id AND p.user_id = s.user_id
          LEFT JOIN projects p2 ON p2.id = p.parent_id AND p2.user_id = s.user_id
@@ -939,7 +940,7 @@ if ($ajax === 'esami_fatti') {
     $righe = sec_all(
         "SELECT x.id, x.name, x.cfu, x.grade, x.has_honors, x.exam_date,
                 e.project_id,
-                COUNT(DISTINCT s.id) AS pomodori,
+                COUNT(DISTINCT CASE WHEN s.`mode` <> 2 THEN s.id END) AS pomodori,
                 COALESCE(SUM(s.duration_seconds), 0) AS secondi
          FROM university_exams x
          JOIN planner_events e ON e.study_exam_id = x.id AND e.user_id = x.user_id
@@ -1173,7 +1174,7 @@ if ($ajax === 'eventi') {
         $tk = sec_all(
             "SELECT p.id, p.name, p.color, p.status, p.study_event_id, p.study_start, p.study_end,
                     p.study_pomodori_stimati, p.study_ripasso_di, p.study_fc_categoria,
-                    COUNT(s.id) AS pomodori_fatti,
+                    COUNT(CASE WHEN s.`mode` <> 2 THEN s.id END) AS pomodori_fatti,
                     COALESCE(SUM(s.duration_seconds), 0) AS secondi_fatti
              FROM projects p
              LEFT JOIN pomodoro_sessions s
@@ -1361,7 +1362,7 @@ if ($ajax === 'list') {
     $rows = sec_all(
         "SELECT p.id, p.name, p.color, p.status, p.study_event_id, p.study_start, p.study_end,
                 p.study_pomodori_stimati, p.study_ripasso_di, p.study_fc_categoria,
-                COUNT(s.id)                     AS pomodori_fatti,
+                COUNT(CASE WHEN s.`mode` <> 2 THEN s.id END)                     AS pomodori_fatti,
                 COALESCE(SUM(s.duration_seconds), 0) AS secondi_fatti
          FROM projects p
          LEFT JOIN pomodoro_sessions s

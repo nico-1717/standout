@@ -529,7 +529,7 @@ if (!function_exists('ps_recenti')) {
         static $ids = null;
         if ($ids === null) {
             $ids = array_map(fn($r) => (int)$r['project_id'],
-                sec_all("SELECT project_id FROM pomodoro_sessions WHERE user_id = ? AND project_id IS NOT NULL
+                sec_all("SELECT project_id FROM pomodoro_sessions WHERE user_id = ? AND project_id IS NOT NULL AND `mode` <> 2
                          GROUP BY project_id ORDER BY MAX(start_time) DESC LIMIT 12", [$userId], 'i'));
         }
         return $ids;

@@ -214,7 +214,7 @@
         if (F.prog) segno(colore(F.prog), nome(F.prog), function () { cambiaF({ prog: 0 }); });
         if (F.quando !== 'all') segno('', nomeQuando(), function () { cambiaF({ quando: 'all', da: '', a: '' }); });
         if (F.lung !== 'any') segno('#8E8E93', T('pomodoro.' + { u30: 'st_meno30', mid: 'st_30_60', o60: 'st_piu60' }[F.lung]), function () { cambiaF({ lung: 'any' }); });
-        if (F.come !== 'any') segno('#8E8E93', T('pomodoro.' + { timer: 'st_timer', crono: 'st_crono', mano: 'st_a_mano' }[F.come]), function () { cambiaF({ come: 'any' }); });
+        if (F.come !== 'any') segno('#8E8E93', T('pomodoro.' + { timer: 'st_timer', crono: 'st_crono', flash: 'st_flash', mano: 'st_a_mano' }[F.come]), function () { cambiaF({ come: 'any' }); });
         if (c.children.length > 1) c.append(tasto('ph-testo blu ph-azzera', function () { F = L.vuoto(); testo = ''; C = null; testata(); disegna(); }, T('pomodoro.storico_azzera')));
         c.hidden = !c.children.length;
     }
@@ -554,7 +554,7 @@
             sez(T('pomodoro.st_quando') + (F.quando === 'custom' && F.da ? ' · ' + nomeQuando() : ''), interruttore([['today', T('pomodoro.st_oggi')], ['week', T('pomodoro.st_settimana')], ['month', T('pomodoro.st_mese')], ['all', T('pomodoro.st_tutto')], ['custom', T('pomodoro.st_scegli_date')]], F.quando, function (v) { metti({ quando: v, da: '', a: '' }); })), cal,
             sez(T('pomodoro.storico_progetto'), pr),
             sez(T('pomodoro.st_lunghezza'), interruttore([['any', T('pomodoro.st_qualsiasi')], ['u30', T('pomodoro.st_meno30')], ['mid', T('pomodoro.st_30_60')], ['o60', T('pomodoro.st_piu60')]], F.lung, function (v) { metti({ lung: v }); })),
-            sez(T('pomodoro.st_come'), interruttore([['any', T('pomodoro.st_qualsiasi')], ['timer', T('pomodoro.st_timer')], ['crono', T('pomodoro.st_crono')], ['mano', T('pomodoro.st_a_mano')]], F.come, function (v) { metti({ come: v }); })),
+            sez(T('pomodoro.st_come'), interruttore([['any', T('pomodoro.st_qualsiasi')], ['timer', T('pomodoro.st_timer')], ['crono', T('pomodoro.st_crono')], ['flash', T('pomodoro.st_flash')], ['mano', T('pomodoro.st_a_mano')]], F.come, function (v) { metti({ come: v }); })),
             tasto('ph-voce ph-voce-viste', function () { foglioViste(false); }, T('pomodoro.st_viste'), h('small', '', leggi('ph_viste', []).length || ''), ic('dx'))]);
     }
     function calendario(tocca, stato, ridisegna) {
@@ -575,7 +575,7 @@
         var V = leggi('ph_viste', []), uguale = function (a) { return JSON.stringify(a) === JSON.stringify(F); };
         var righe = V.map(function (v, i) {
             var R = L.filtra(mie(), v.F, null, P, oggi), sotto = [v.F.prog ? nome(v.F.prog) : '', v.F.quando !== 'all' ? (function () { var t = F; F = v.F; var n = nomeQuando(); F = t; return n; })() : '',
-                v.F.lung !== 'any' ? T('pomodoro.' + { u30: 'st_meno30', mid: 'st_30_60', o60: 'st_piu60' }[v.F.lung]) : '', v.F.come !== 'any' ? T('pomodoro.' + { timer: 'st_timer', crono: 'st_crono', mano: 'st_a_mano' }[v.F.come]) : ''].filter(Boolean).join(' · ');
+                v.F.lung !== 'any' ? T('pomodoro.' + { u30: 'st_meno30', mid: 'st_30_60', o60: 'st_piu60' }[v.F.lung]) : '', v.F.come !== 'any' ? T('pomodoro.' + { timer: 'st_timer', crono: 'st_crono', flash: 'st_flash', mano: 'st_a_mano' }[v.F.come]) : ''].filter(Boolean).join(' · ');
             return tasto('ph-vista', function () {
                 if (modifica) { V.splice(i, 1); scrivi('ph_viste', V); foglioViste(true); return; }
                 F = Object.assign(L.vuoto(), v.F); segni(); disegna(); foglioViste(false);

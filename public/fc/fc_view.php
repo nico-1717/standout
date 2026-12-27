@@ -128,73 +128,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         echo json_encode(['success' => false, 'error' => t('fc.vis_categoria_non_valida')]); exit();
     }
     // e anche il progetto scelto
-    $prjRow = sec_one("SELECT id, color, color_edited FROM projects WHERE id = ? AND user_id = ?",
-                      [$projectId, $current_user_id]);
-    if (!$prjRow) { echo json_encode(['success' => false, 'error' => t('fc.vis_progetto_non_valido')]); exit(); }
+    if (!sec_owns('projects', $projectId, (int)$current_user_id)) { echo json_encode(['success' => false, 'error' => t('fc.vis_progetto_non_valido')]); exit(); }
 
-    // colore ereditato dal progetto scelto (catena dei padri, come fa project_selector)
-    if (!function_exists('fc_resolve_project_color')) {
-                function fc_resolve_project_color($parentId, $userId) {
-            $parentId = intval($parentId); $guard = 0;
-            while ($parentId > 0 && $guard < 50) {
-                $guard++;
-                $row = sec_one("SELECT parent_id, color, color_edited FROM projects WHERE id = ? AND user_id = ?",
-                               [$parentId, (int)$userId]);
-                if (!$row) break;
-                if (intval($row['color_edited']) === 1 && !empty($row['color'])) return $row['color'];
-                $parentId = intval($row['parent_id']);
-            }
-            return '#8E8E93';
-        }
-    }
-        $newColor = (intval($prjRow['color_edited']) === 1 && !empty($prjRow['color']))
-        ? $prjRow['color'] : fc_resolve_project_color($projectId, $current_user_id);
-
-    // Prima di creare, controlla se esiste già un progetto "Flashcards" da riutilizzare:
-    // 1) il progetto cliccato è già chiamato "Flashcards" -> lega quello
-    // 2) ha un sotto-progetto chiamato "Flashcards" -> lega quello
-    // 3) altrimenti crea un nuovo sotto-progetto "Flashcards"
-    $targetProjectId = 0;
-    $targetName = 'Flashcards';
-
-    $selfName = '';
-        $sr = sec_one("SELECT name FROM projects WHERE id = ? AND user_id = ?", [$projectId, $current_user_id]);
-    if ($sr) { $selfName = $sr['name']; }
-
-    if (mb_strtolower(trim($selfName)) === 'flashcards') {
-        // il progetto scelto è già "Flashcards"
-        $targetProjectId = $projectId;
-        $targetName = $selfName;
-    } else {
-        // cerca un sotto-progetto diretto chiamato "Flashcards"
-                $cr = sec_one("SELECT id, name FROM projects WHERE user_id = ? AND parent_id = ? AND LOWER(name) = 'flashcards' LIMIT 1",
-                      [$current_user_id, $projectId]);
-        if ($cr) {
-            $targetProjectId = (int)$cr['id'];
-            $targetName = $cr['name'];
-        }
-    }
-
-    if ($targetProjectId === 0) {
-        // nessuno esistente: crea il sotto-progetto "Flashcards"
-                $nextOrder = (int)(sec_one("SELECT COALESCE(MAX(custom_order), -1) + 1 AS next_order FROM projects WHERE user_id = ? AND parent_id = ?",
-                                   [$current_user_id, $projectId])['next_order'] ?? 0);
-        sec_q("INSERT INTO projects (user_id, parent_id, name, color, color_edited, status, custom_order, created_at)
-               VALUES (?, ?, 'Flashcards', ?, 0, 'in_progress', ?, NOW())",
-              [$current_user_id, $projectId, $newColor, $nextOrder]);
-        $targetProjectId = sec_insert_id();
-        if ($targetProjectId <= 0) { echo json_encode(['success' => false, 'error' => t('fc.vis_creazione_fallita')]); exit(); }
-        $created = true;
-    } else {
-        $created = false;
-    }
-
-    // collega il progetto (nuovo o riutilizzato) a questa categoria (evita doppioni)
-        sec_q("DELETE FROM fc_study_deck_projects WHERE fc_category_id = ? AND project_id IN (SELECT id FROM projects WHERE user_id = ?)",
-          [$catId, $current_user_id]);
-    sec_q("INSERT INTO fc_study_deck_projects (project_id, fc_category_id) VALUES (?, ?)", [$targetProjectId, $catId]);
-
-    echo json_encode(['success' => true, 'project_id' => $targetProjectId, 'name' => $targetName, 'color' => $newColor, 'created' => $created]);
+    /* Il sotto-progetto «Flashcards» del progetto scelto (quello che c'e' o uno nuovo); se e' gia' di un altro
+       mazzo, un sotto-progetto col nome di questo (lib/fc_tempo.php). */
+    require_once __DIR__ . '/../../lib/fc_tempo.php';
+    $lk = fc_tempo_collega((int)$current_user_id, $catId, $projectId);
+    if (!$lk) { echo json_encode(['success' => false, 'error' => t('fc.vis_creazione_fallita')]); exit(); }
+    echo json_encode(['success' => true, 'project_id' => $lk['id'], 'name' => $lk['name'], 'color' => $lk['color'], 'created' => $lk['created']]);
     exit();
 }
 

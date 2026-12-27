@@ -189,6 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             [$xCol, $xPh, $xVal] = fc_mazzo_nuovo_extra();
             sec_q("INSERT INTO " . fc_t('decks') . " (name, parent_id, color, color_edited, icon, exam_date, user_id$xCol) VALUES (?, ?, ?, ?, ?, ?, ?$xPh)",
                   array_merge([$catName, $parentId, $finalColor, $colorEditedFlag, $icona, $esame, (int)$current_user_id], $xVal));
+            $fcCollegaNuovo = sec_insert_id();
             $okParam = 'added';
         } else {
             sec_q("UPDATE " . fc_t('decks') . " SET name = ?, parent_id = ?, color = ?, color_edited = ?, icon = ?, exam_date = ? WHERE id = ? AND user_id = ?",
@@ -391,7 +392,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
 
 
-    header('Location: ' . fc_url('fc_decks.php', $okParam ? ['ok' => $okParam] : []));
+    /* un mazzo nuovo senza progetto (nemmeno dai suoi antenati): la pagina chiede subito quale */
+    header('Location: ' . fc_url('fc_decks.php', ($okParam ? ['ok' => $okParam] : []) + (!fc_is_vocab() && !empty($fcCollegaNuovo) ? ['collega' => (int)$fcCollegaNuovo] : [])));
 
     exit;
 
@@ -3578,6 +3580,15 @@ fcRestoreTreeFocus();
 </script>
 
 
+
+<?php
+$fc_collega = [];
+if (!fc_is_vocab() && ($cl = sec_int($_GET['collega'] ?? 0, 0)) > 0 && ($clM = sec_one("SELECT id, name FROM fc_study_decks WHERE id = ? AND user_id = ?", [$cl, (int)$current_user_id], 'ii'))) {
+    require_once __DIR__ . '/../../lib/fc_tempo.php';
+    if (!isset(fc_tempo_mazzi_progetti((int)$current_user_id)[$cl])) $fc_collega = [['id' => $cl, 'nome' => $clM['name']]];
+}
+include __DIR__ . '/fc_collega.php';
+?>
 
 </body>
 </html>

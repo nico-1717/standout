@@ -606,6 +606,7 @@ if (!function_exists('ie_parse_mode')) {
         $n = ie_norm($raw);
         if ($n === '') return 0;
         $stopwatch = ['stopwatch','cronometro','crono','chrono','countup','freetimer','manual'];
+        if (strpos($n, 'flashcard') !== false) return 2;   // tempo giocato con le flashcard (esportato da qui)
         foreach ($stopwatch as $k) { if (strpos($n, $k) !== false) return 1; }
         return 0;
     }
@@ -912,7 +913,7 @@ if ($ie_direct && isset($_GET['ie_ajax']) && $_GET['ie_ajax'] === 'save') {
             $startTs = strtotime($start);
             if ($startTs === false) continue;
 
-            $mode = (intval($s['mode'] ?? 0) === 1) ? 1 : 0;
+            $mode = in_array(intval($s['mode'] ?? 0), [1, 2], true) ? intval($s['mode']) : 0;
             $tk = (string)($s['titleKey'] ?? '');
             $lk = (string)($s['listKey'] ?? '');
             $projId = 0;
@@ -982,7 +983,7 @@ if (!function_exists('ie_export_rows')) {
                 'date'    => date('Y-m-d', $startTs),
                 'start'   => date('Y-m-d H:i', $startTs),
                 'end'     => date('Y-m-d H:i', $endTs),
-                'type'    => ((int)$r['mode'] === 1) ? 'Stopwatch' : 'Pomo',
+                'type'    => [1 => 'Stopwatch', 2 => 'Flashcards'][(int)$r['mode']] ?? 'Pomo',
                 'title'   => ($r['proj_name'] === null || $r['proj_name'] === '') ? '/' : $r['proj_name'],
                 'dur'     => ie_fmt_hms($sec),
                 'content' => ($r['proj_name'] === null) ? '/' : 'Task',
