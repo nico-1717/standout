@@ -81,6 +81,25 @@ function gira(minuti, daGradi, aGradi) {
     return Math.max(1, Math.min(600, minuti + d / 6));
 }
 
+/* ---- quello che si ripete: sette minuti, lunedi' primo (lib/piano_ripete.php) ---- */
+/* i minuti che si scelgono trascinando un giorno: di 5 fino a un'ora, poi di 15, poi di 30 */
+var SCALA = (function () { var l = [], m; for (m = 0; m <= 60; m += 5) l.push(m); for (m = 75; m <= 240; m += 15) l.push(m); for (m = 270; m <= 600; m += 30) l.push(m); return l; })();
+function sposta(min, passi) {
+    var i = 0; while (i < SCALA.length - 1 && SCALA[i + 1] <= min) i++;
+    return SCALA[Math.max(0, Math.min(SCALA.length - 1, i + passi))];
+}
+/* quali giorni: 'tutti', 'feriali' (lun-ven) o l'elenco dei giorni (0 = lunedi') */
+function qualiGiorni(sett) {
+    var g = []; sett.forEach(function (m, i) { if (m > 0) g.push(i); });
+    return g.length === 7 ? 'tutti' : g.join() === '0,1,2,3,4' ? 'feriali' : g;
+}
+/* i minuti della settimana in breve: «25m», o «25m – 50m» se cambiano */
+function minutiSettimana(sett) {
+    var l = sett.filter(function (m) { return m > 0; }), a = Math.min.apply(null, l), b = Math.max.apply(null, l);
+    return a === b ? breve(a * 60) : breve(a * 60) + ' – ' + breve(b * 60);
+}
+function giornoDellaSettimana(ms) { return (new Date(ms).getDay() + 6) % 7; }
+
 /* ---- preferenze ---- */
 var BASE = { goal: 120, remind: '20:30', nEnd: true, nStill: true, nBreak: true, len: {}, hideF: [], hideB: [] };
 function preferenze(p) {
@@ -92,6 +111,6 @@ function preferenze(p) {
 /* L'obiettivo va a mezz'ore: da «nessuno» a dodici ore */
 function obiettivo(min, verso) { return Math.max(0, Math.min(720, (verso > 0 ? Math.floor(min / 30) : Math.ceil(min / 30)) * 30 + verso * 30)); }
 
-root.PomoPagina = { tinte: tinte, contrasto: function (a, b) { return contrasto(rgb(a), rgb(b)); }, breve: breve, esatta: esatta, ora: ora, finoAlle: finoAlle, minutiA: minutiA, rigaDiOggi: rigaDiOggi, gira: gira, preferenze: preferenze, obiettivo: obiettivo };
+root.PomoPagina = { tinte: tinte, contrasto: function (a, b) { return contrasto(rgb(a), rgb(b)); }, breve: breve, esatta: esatta, ora: ora, due: due, finoAlle: finoAlle, minutiA: minutiA, rigaDiOggi: rigaDiOggi, gira: gira, preferenze: preferenze, obiettivo: obiettivo, sposta: sposta, qualiGiorni: qualiGiorni, minutiSettimana: minutiSettimana, giornoDellaSettimana: giornoDellaSettimana };
 if (typeof module !== 'undefined' && module.exports) module.exports = root.PomoPagina;
 })(typeof window !== 'undefined' ? window : globalThis);

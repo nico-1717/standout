@@ -15,6 +15,8 @@
    blocco ajax sia alla pulizia in fondo. */
 const POMO_LIMITE_SECONDI = 36000;
 
+require_once __DIR__ . '/../../lib/piano_ripete.php';   // cosa c'e' da fare oggi
+
 /* ==========================================================================
    STATO ATTUALE
    ========================================================================== */
@@ -169,7 +171,7 @@ function pomo_leggi_stato(int $uid): array
 
 /* =====================================================================
    LA GIORNATA — per la pagina pomodoro: i pezzi di studio di oggi (la riga in basso), quello che c'e' da
-   fare ogni giorno e oggi manca ancora, i progetti da
+   fare oggi (si ripete, o e' sul calendario: lib/piano_ripete.php), i progetti da
    riprendere con un tocco (gli ultimi studiati, con la durata dell'ultima volta) e quanto si e' fatto
    questa settimana per ogni progetto (la schermata finale).
    ===================================================================== */
@@ -199,46 +201,11 @@ function pomo_giornata(int $uid): array
         // la durata e' quella dell'ultimo timer: le sessioni scritte a mano hanno durate qualsiasi
         if ($recenti[$id]['min'] === null && (int)$r['mode'] === 0 && (int)$r['is_manual'] === 0 && $r['planned_duration_min'] !== null) $recenti[$id]['min'] = (int)$r['planned_duration_min'];
     }
-    return ['oggi' => $oggi, 'settimana' => (object)$settimana, 'recenti' => array_values($recenti), 'ogni_giorno' => pomo_ogni_giorno($uid)];
+    return ['oggi' => $oggi, 'settimana' => (object)$settimana, 'recenti' => array_values($recenti), 'fare' => array_map('pomo_con_colore', pr_da_fare($uid, date('Y-m-d')))];
 }
 
-/* I progetti «ogni giorno» del Piano ancora da fare oggi, con i minuti che mancano, prima i piu' importanti:
-   accesi, dentro le loro date (anche ereditate) e nei giorni evidenziati se ce ne sono. Come nella pagina del
-   progetto, nove decimi del tempo valgono come fatto. Le stesse regole sono nell'app: features/plan/daily.ts. */
-function pomo_ogni_giorno(int $uid): array
+/* Una voce di lib/piano_ripete.php col colore pulito, per la pagina. */
+function pomo_con_colore(array $r): array
 {
-    if (!sec_one("SHOW TABLES LIKE 'plan_goals'")) return [];
-    $g = [];
-    foreach (sec_all("SELECT project_id, active, minutes, kind, priority, start_date, deadline FROM plan_goals WHERE user_id = ?", [$uid], 'i') as $r) $g[(int)$r['project_id']] = $r;
-    if (!in_array('daily', array_column($g, 'kind'), true)) return [];
-    $p = [];
-    foreach (sec_all("SELECT id, parent_id, name, color, status FROM projects WHERE user_id = ? ORDER BY custom_order, id", [$uid], 'i') as $r) $p[(int)$r['id']] = $r;
-    $fatti = [];
-    foreach (sec_all("SELECT project_id, SUM(duration_seconds) AS n FROM pomodoro_sessions
-                      WHERE user_id = ? AND project_id IS NOT NULL AND start_time >= CURDATE() AND start_time < CURDATE() + INTERVAL 1 DAY
-                      GROUP BY project_id", [$uid], 'i') as $r) $fatti[(int)$r['project_id']] = (int)$r['n'];
-    $oggi = date('Y-m-d');
-    $evid = [];
-    if (sec_one("SHOW TABLES LIKE 'plan_paint'"))
-        foreach (sec_all("SELECT project_id, day FROM plan_paint WHERE user_id = ? AND day >= ?", [$uid, $oggi], 'is') as $r) $evid[(int)$r['project_id']][(string)$r['day']] = true;
-    $out = [];
-    foreach ($p as $id => $n) {
-        $o = $g[$id] ?? null;
-        if (!$o || $o['kind'] !== 'daily' || !(int)$o['active'] || (int)$o['minutes'] <= 0 || $n['status'] === 'completed') continue;
-        $inizio = $o['start_date'] ?: null; $fine = $o['deadline'] ?: null; $giorni = $evid[$id] ?? null;
-        $spento = false; $guard = 0;
-        for ($a = (int)$n['parent_id']; $a && isset($p[$a]) && $guard++ < 30; $a = (int)$p[$a]['parent_id']) {
-            // un antenato spento o completato spegne tutto il ramo
-            if ($p[$a]['status'] === 'completed' || (isset($g[$a]) && !(int)$g[$a]['active'] && (int)$g[$a]['minutes'] > 0)) $spento = true;
-            $inizio = $inizio ?: ($g[$a]['start_date'] ?? null); $fine = $fine ?: ($g[$a]['deadline'] ?? null);
-            $giorni = $giorni ?? ($evid[$a] ?? null);
-        }
-        if ($spento || ($inizio && $oggi < $inizio) || ($fine && $oggi > $fine) || ($giorni !== null && empty($giorni[$oggi]))) continue;
-        $min = (int)$o['minutes']; $sec = $fatti[$id] ?? 0;
-        if ($sec >= $min * 60 * 0.9) continue;
-        $out[] = ['id' => $id, 'nome' => $n['name'], 'colore' => pomo_color($n['color']), 'min' => max(1, (int)round($min - $sec / 60)), 'daily' => t('piano.tipo_daily'),
-                  'rango' => ['must' => 0, 'should' => 1, 'nice' => 2][$o['priority']] ?? 1];
-    }
-    usort($out, function ($x, $y) { return $x['rango'] <=> $y['rango']; });
-    return $out;
+    return ['colore' => pomo_color($r['colore'])] + $r;
 }

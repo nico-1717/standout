@@ -3,7 +3,7 @@
    La pagina pomodoro: disegna quello che dice il motore (pomodoro_core.js) e gli passa le azioni. I conti
    stanno nel motore e in pomodoro_pagina_logica.js.
    La pagina e' una schermata sola del colore del progetto e cambia con la fase (body[data-phase]):
-     idle          il tempo grande, Start, «ho iniziato prima», due progetti da riprendere, la riga di oggi
+     idle          il tempo grande, Start, «ho iniziato prima», cosa c'e' da fare oggi, la riga di oggi
      running       una delle tre viste (body[data-vista]): cerchio, clessidra (senza il tempo), tempo grande
      paused_task   la stessa vista, ferma; dopo un quarto d'ora chiede com'e' andata (body.pp-dimenticata)
      pausa_*       l'anello verde-acqua e la scena che si muove
@@ -20,7 +20,7 @@ var soliti = { f: STATE0.settings.ultima_durata_pomodoro_min, b: STATE0.settings
 var durF = soliti.f, durB = soliti.b;
 var finoMs = null;                                         // «fino alle»: vince su durF, finche' non passa
 var projectId = 0, projectName = '', projectColor = '';
-var giornata = STATE0.giornata || { oggi: [], settimana: {}, recenti: [] };
+var giornata = STATE0.giornata || { oggi: [], settimana: {}, recenti: [], fare: [] };
 var phase = 'idle';        // idle | running | paused_task | completed | pausa_running | pausa_done
 var activeSessionId = null, activeMode = 0, activeDurataMin = null;
 var inizioMs = null;                                       // quando e' cominciata (per «dalle 14:28» e la fine)
@@ -220,42 +220,70 @@ $('ppDimConta').addEventListener('click', function () {
     fase('running'); batti();
 });
 
-/* ---- in basso: i progetti da riprendere e la riga di oggi ---- */
-var bassoFirma = '';
-/* prima quello che si fa ogni giorno e oggi manca ancora, poi gli ultimi studiati */
-function proposte() {
-    var altri = function (r) { return r.id !== projectId; };
-    var fare = (giornata.ogni_giorno || []).filter(altri).slice(0, 3);
-    return fare.concat(giornata.recenti.filter(altri).filter(function (r) { return !fare.some(function (f) { return f.id === r.id; }); })).slice(0, Math.max(2, fare.length));
+/* ---- in basso: cosa c'e' da fare oggi (si ripete, o e' sul calendario) e la riga di oggi ----
+   Senza niente da fare restano gli ultimi due progetti studiati, da riprendere con un tocco. */
+var bassoFirma = '', tuttiFare = false, FARE_VISTI = window.innerHeight < 700 ? 2 : 3;
+function viaDi(id, nome) { return (STATE0.project_paths && STATE0.project_paths[id]) || [nome]; }
+function nomiGiorni(sett) {
+    var q = P.qualiGiorni(sett);
+    return q === 'tutti' ? T('pomodoro.pp_ogni_giorno') : q === 'feriali' ? T('pomodoro.pp_feriali') : elencoGiorni(q);
 }
+var LINGUA = !T.lingua || T.lingua === 'en' ? 'en-GB' : T.lingua;   // «28 January», «Mon, Wed and Fri»
+function giorno(i, come) { return new Date(2024, 0, 1 + i).toLocaleDateString(LINGUA, { weekday: come }); }   // il primo gennaio 2024 era lunedi'
+function elencoGiorni(l) {
+    var n = l.map(function (i) { return giorno(i, l.length > 2 ? 'short' : 'long'); });
+    try { return new Intl.ListFormat(LINGUA, { type: 'conjunction' }).format(n); } catch (e) { return n.join(', '); }
+}
+function quanto(r) {
+    var quando = r.ripete && r.settimana ? nomiGiorni(r.settimana) : T('pomodoro.pp_calendario');
+    if (!r.manca) return quando + ', ' + T('pomodoro.pp_fatta');
+    if (!r.fatti) return quando;
+    return quando + ', ' + (r.min < 60 ? T('pomodoro.pp_di_min', { d: r.fatti, g: r.min }) : T('pomodoro.pp_di', { d: P.breve(r.fatti * 60), g: P.breve(r.min * 60) }));
+}
+var VIA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>', FATTO = '<svg class="l" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.6 4.6L19 7.4"/></svg>';
+function rigaFare(r) {
+    var m = P.breve(r.manca * 60), f = r.manca ? Math.min(1, r.fatti / r.min) : 1;
+    return '<li' + (r.manca ? '' : ' class="fatta"') + '><button type="button" class="pp-rec" data-f="ob" data-id="' + r.id + '" title="' + esc(T('pomodoro.pp_cambia_ob', { nome: r.nome })) + '"><i style="background:' + P.tinte(r.colore).punto + '"></i><span class="c"><b>' + esc(r.nome) + '</b><small>' + esc(quanto(r)) + '</small></span>' + (r.manca ? '<em>' + m + '</em>' : '') + '</button>'
+        + (r.manca ? '<button type="button" class="pp-giri" data-f="via" data-id="' + r.id + '" aria-label="' + esc(T('pomodoro.pp_avvia', { nome: r.nome, dur: mode === 0 ? m : T('pomodoro.cronometro') })) + '"><svg class="a" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18.2"/><circle class="v" cx="20" cy="20" r="18.2" pathLength="100" stroke-dasharray="' + (f * 100).toFixed(1) + ' 100"' + (f ? '' : ' style="opacity:0"') + ' transform="rotate(-90 20 20)"/></svg>' + VIA + '</button>'
+            : '<span class="pp-giri si">' + FATTO + '</span>') + '</li>';
+}
+function rigaRecente(r) {
+    var m = P.breve(durataRecente(r) * 60);
+    return '<li><button type="button" class="pp-rec" data-f="scegli" data-id="' + r.id + '"><i style="background:' + P.tinte(r.colore).punto + '"></i><span class="c"><b>' + esc(r.nome) + '</b><small>' + esc(viaDi(r.id, r.nome).slice(0, -1).join(' · ')) + '</small></span>' + (mode === 0 ? '<em>' + m + '</em>' : '') + '</button>'
+        + '<button type="button" class="pp-giri" data-f="via" data-id="' + r.id + '" aria-label="' + esc(T('pomodoro.pp_avvia', { nome: r.nome, dur: mode === 0 ? m : T('pomodoro.cronometro') })) + '"><svg class="a" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18.2"/></svg>' + VIA + '</button></li>';
+}
+function proposte() { return (giornata.fare || []).length ? giornata.fare : giornata.recenti.filter(function (r) { return r.id !== projectId; }).slice(0, 2); }
 function disegnaBasso() {
-    var lista = proposte();
+    var fare = giornata.fare || [], lista = proposte();
     var oggi = giornata.oggi.map(function (p) { return { ms: Core.msDa(p.da), sec: p.sec, colore: p.colore || '#8E8E93' }; });
-    var firma = JSON.stringify([lista, oggi, prefs.len, mode, Math.floor(Date.now() / 60000), soliti.f]);
+    var firma = JSON.stringify([lista, oggi, prefs.len, mode, Math.floor(Date.now() / 60000), soliti.f, tuttiFare]);
     if (firma === bassoFirma) return; bassoFirma = firma;
-    $('ppRecenti').innerHTML = lista.map(function (r) {
-        var via = (STATE0.project_paths && STATE0.project_paths[r.id]) || [r.nome], m = P.breve(durataRecente(r) * 60);
-        return '<li><button type="button" class="pp-rec" data-id="' + r.id + '"><i style="background:' + P.tinte(r.colore).punto + '"></i><b>' + esc(r.nome) + '</b><span>' + esc((r.daily ? [r.daily] : []).concat(via.slice(0, -1)).join(' · ')) + '</span></button>'
-            + (mode === 0 ? '<em>' + m + '</em>' : '') + '<button type="button" class="pp-vai" data-id="' + r.id + '" aria-label="' + esc(T('pomodoro.pp_avvia', { nome: r.nome, dur: mode === 0 ? m : T('pomodoro.cronometro') })) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg></button></li>';
-    }).join('');
+    $('ppFareT').textContent = fare.length || !lista.length ? T('pomodoro.pp_da_fare') : T('pomodoro.pp_riprendi');
+    // una riga sola nascosta non vale un tasto
+    var visti = fare.length && !tuttiFare && lista.length > FARE_VISTI + 1 ? lista.slice(0, FARE_VISTI) : lista;
+    $('ppRecenti').innerHTML = visti.map(fare.length ? rigaFare : rigaRecente).join('')
+        + (visti.length < lista.length ? '<li><button type="button" class="pp-altri" data-f="altri">' + esc(T('pomodoro.pp_altri', { n: lista.length - visti.length })) + '</button></li>' : '');
     var riga = P.rigaDiOggi(oggi, Date.now()), tot = oggi.reduce(function (n, p) { return n + p.sec; }, 0);
     $('ppOggiTot').textContent = P.breve(Math.floor(tot / 60) * 60).replace(/^0s$/, '0m');
     $('ppOggiRiga').innerHTML = riga.blocchi.map(function (b) { return '<i style="left:' + b.x.toFixed(2) + '%;width:' + b.w.toFixed(2) + '%;background:' + esc(b.colore) + '"></i>'; }).join('') + '<u style="left:' + riga.adesso.toFixed(2) + '%"></u>';
 }
-function durataRecente(r) { if (r.daily) return r.min; var sua = durataDi(r.id); return sua ? sua[0] : (r.min || soliti.f); }
+function durataRecente(r) { if (r.manca) return r.manca; var sua = durataDi(r.id); return sua ? sua[0] : (r.min || soliti.f); }
 $('ppRecenti').addEventListener('click', function (e) {
-    var b = e.target.closest('button'); if (!b) return;
+    var b = e.target.closest('[data-f]'); if (!b) return;
+    var cosa = b.getAttribute('data-f');
+    if (cosa === 'altri') { tuttiFare = true; disegna(); return; }
     var r = proposte().filter(function (x) { return String(x.id) === b.getAttribute('data-id'); })[0]; if (!r) return;
+    if (cosa === 'ob') { if (r.ripete) apriRipete(r.id); else foglioDiOggi(r); return; }
     var m = durataRecente(r);
     finoMs = null; usaProgetto(r.id, r.nome, r.colore, true); durF = m; disegna();
-    if (b.classList.contains('pp-vai')) { chiediNotifiche(); avvia({ ricorda: 0 }); }
+    if (cosa === 'via') { chiediNotifiche(); avvia({ ricorda: 0 }); }
 });
 function rileggiGiornata() {
     fetch('pomodoro.php?ajax=giornata', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
         if (d && d.success) { giornata = d.giornata; bassoFirma = ''; disegna(); }
     }).catch(function () {});
 }
-Core.on('allineato', rileggiGiornata);
+Core.on('allineato', function () { ripeto = null; rileggiGiornata(); });
 document.addEventListener('visibilitychange', function () { if (!document.hidden) rileggiGiornata(); });
 /* chiudendo lo storico i numeri possono essere cambiati */
 (function () { var c = window.closePomodoroStorico; if (typeof c === 'function') window.closePomodoroStorico = function () { var r = c.apply(this, arguments); rileggiGiornata(); return r; }; })();
@@ -404,21 +432,28 @@ setInterval(function () { if (phase === 'idle' && !document.hidden) disegna(); }
 /* ==========================================================================
    I FOGLI: durata, una durata con l'anello, «ho iniziato prima», obiettivo e promemoria
    ========================================================================== */
-var velo = $('ppVelo'), foglio = $('ppFoglio'), focusPrima = null;
+var velo = $('ppVelo'), foglio = $('ppFoglio'), focusPrima = null, chiudendo = null;
 function apri(html, nome) {
     if (!velo.classList.contains('show')) focusPrima = document.activeElement;
-    foglio.innerHTML = '<span class="pp-presa" aria-hidden="true"></span>' + html; foglio.setAttribute('aria-label', nome || '');
-    velo.classList.add('show'); foglio.scrollTop = 0;
+    foglio.classList.remove('alto'); foglio.innerHTML = '<span class="pp-presa" aria-hidden="true"></span>' + html; foglio.setAttribute('aria-label', nome || '');
+    velo.classList.add('show'); document.body.classList.add('pp-aperto'); foglio.scrollTop = 0; chiudendo = null;
 }
-function chiudi() { velo.classList.remove('show'); if (focusPrima && focusPrima.focus) try { focusPrima.focus({ preventScroll: true }); } catch (e) {} }
+/* `chiudendo`: cosa fare quando il foglio aperto si chiude, in qualunque modo (i minuti dei giorni si salvano cosi') */
+function chiudi() {
+    var c = chiudendo; chiudendo = null; if (c) c();
+    velo.classList.remove('show'); document.body.classList.remove('pp-aperto');
+    if (focusPrima && focusPrima.focus) try { focusPrima.focus({ preventScroll: true }); } catch (e) {}
+}
 velo.addEventListener('click', function (e) { if (e.target === velo) chiudi(); });
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && velo.classList.contains('show')) chiudi(); });
 /* cosa fanno i pulsanti del foglio aperto: data-f = nome, data-v = valore */
 var fa = {};
 foglio.addEventListener('click', function (e) { var b = e.target.closest('[data-f]'); if (b && fa[b.getAttribute('data-f')]) fa[b.getAttribute('data-f')](b.getAttribute('data-v'), b); });
-function testa(sx, titolo, dx) {
-    return '<div class="pp-testa"><button type="button" class="sx" data-f="sx">' + esc(sx) + '</button><b>' + esc(titolo) + '</b><button type="button" class="dx" data-f="dx">' + esc(dx) + '</button></div>';
+/* il titolo grande con sotto una riga, e un tasto a destra; il tasto bianco in fondo e' quello che fa */
+function testa(titolo, sotto, tasto, f, icona) {
+    return '<div class="pp-testa"><div><h2>' + esc(titolo) + '</h2>' + (sotto ? '<p>' + esc(sotto) + '</p>' : '') + '</div>' + (tasto ? '<button type="button" class="pp-pill" data-f="' + f + '">' + (icona || '') + esc(tasto) + '</button>' : '') + '</div>';
 }
+function fondo(testo, spento) { return '<button type="button" class="pp-bianco" data-f="dx"' + (spento ? ' disabled' : '') + '>' + esc(testo) + '</button>'; }
 function interruttore(f, acceso, nome) { return '<button type="button" class="pp-int" role="switch" aria-checked="' + (acceso ? 'true' : 'false') + '" aria-label="' + esc(nome) + '" data-f="' + f + '"><i></i></button>'; }
 
 /* ---- durata ---- */
@@ -435,13 +470,13 @@ function foglioDurata() {
     // la durata scelta si vede sempre, anche se non e' fra le salvate (arriva da un'attivita' o da un progetto)
     var con = function (l, m) { return l.indexOf(m) < 0 ? l.concat(m).sort(function (a, b) { return a - b; }) : l; };
     var F = bozza.fino ? durate('f') : con(durate('f'), bozza.f);
-    apri(testa(T('comune.annulla'), T('pomodoro.st_lunghezza'), T('pomodoro.storico_fatto'))
+    apri(testa(T('pomodoro.st_lunghezza'), projectId ? projectName : '', T('comune.annulla'), 'sx')
         + '<div class="pp-et"><span>' + esc(T('pomodoro.pp_focus')) + '</span><small>' + esc(T('pomodoro.pp_tieni')) + '</small></div><div class="pp-griglia">' + F.map(function (m) { return cella('f', m, !bozza.fino && m === bozza.f); }).join('') + piu('f') + '</div>'
         + '<div class="pp-et"><span>' + esc(T('pomodoro.pp_o_fino')) + '</span></div><div class="pp-griglia quattro">' + P.finoAlle(Date.now()).map(function (x) {
             var on = bozza.fino === x.ms; return '<button type="button" class="pp-cella due' + (on ? ' on' : '') + '" data-f="fino" data-v="' + x.ms + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + P.ora(x.ms) + '<small>' + P.breve(x.min * 60) + '</small></button>';
         }).join('') + '</div>'
         + '<div class="pp-et"><span>' + esc(T('pomodoro.pausa')) + '</span></div><div class="pp-griglia">' + con(durate('b'), bozza.b).map(function (m) { return cella('b', m, m === bozza.b); }).join('') + piu('b') + '</div>'
-        + (projectId && uuidDi(projectId) ? '<div class="pp-riga su"><div><b>' + esc(T('pomodoro.pp_sempre', { nome: projectName })) + '</b></div>' + interruttore('sempre', bozza.sempre, T('pomodoro.pp_sempre', { nome: projectName })) + '</div>' : ''), T('pomodoro.st_lunghezza'));
+        + (projectId && uuidDi(projectId) ? '<div class="pp-riga su"><div><b>' + esc(T('pomodoro.pp_sempre', { nome: projectName })) + '</b></div>' + interruttore('sempre', bozza.sempre, T('pomodoro.pp_sempre', { nome: projectName })) + '</div>' : '') + fondo(T('pomodoro.storico_fatto')), T('pomodoro.st_lunghezza'));
     fa = {
         sx: chiudi, dx: usaDurata,
         scegli: function (v) { if (tenuto) { tenuto = false; return; } if (v[0] === 'f') { bozza.f = +v.slice(1); bozza.fino = null; } else bozza.b = +v.slice(1); foglioDurata(); },
@@ -480,9 +515,9 @@ function foglioAnello(k, vecchia) {
     for (var i = 0; i < 12; i++) tacche += '<line x1="125" y1="1" x2="125" y2="8" transform="rotate(' + i * 30 + ' 125 125)"' + (i % 3 ? ' class="t"' : '') + '/>';
     var titolo = vecchia ? T('pomodoro.pp_cambia', { dur: P.breve(vecchia * 60) }) : T('pomodoro.pp_nuova');
     var l = k === 'f' ? STATE0.presets_pomodoro : STATE0.presets_pausa, salvata = vecchia && durate(k).indexOf(vecchia) >= 0;
-    apri(testa(T('comune.indietro'), titolo, T('pomodoro.st_salva'))
+    apri(testa(titolo, T('pomodoro.pp_gira'), T('comune.indietro'), 'sx')
         + '<div class="pp-giro' + (k === 'b' ? ' pausa' : '') + '" role="slider" tabindex="0" aria-label="' + esc(titolo) + '" aria-valuemin="1" aria-valuemax="600"><svg viewBox="0 0 250 250" aria-hidden="true">' + tacche + '<circle class="p" cx="125" cy="125" r="111"/><circle class="v" cx="125" cy="125" r="111" transform="rotate(-90 125 125)"/><circle class="m" r="13"/></svg><div><b></b><span></span></div></div>'
-        + '<p class="pp-nota">' + esc(T('pomodoro.pp_gira')) + '</p>'
+        + fondo(T('pomodoro.st_salva'))
         + (salvata && durate(k).length > 1 ? '<button type="button" class="pp-togli" data-f="togli">' + esc(T('pomodoro.st_togli', { nome: P.breve(vecchia * 60) })) + '</button>' : ''), titolo);
     var g = foglio.querySelector('.pp-giro'), arco = g.querySelector('.v'), palla = g.querySelector('.m'), L = 2 * Math.PI * 111;
     function mostra() {
@@ -526,9 +561,9 @@ function foglioAnello(k, vecchia) {
 $('ppPrima').addEventListener('click', function () {
     var m = minuti(), max = mode === 0 ? Math.max(1, m - 1) : 600, fa_ = Math.min(10, max);
     (function mostra() {
-        apri(testa(T('comune.annulla'), T('pomodoro.pp_prima'), T('pomodoro.start'))
+        apri(testa(T('pomodoro.pp_prima'), '', T('comune.annulla'), 'sx')
             + '<div class="pp-prima"><b>' + esc(T('pomodoro.pp_fa', { dur: P.breve(fa_ * 60) })) + '</b><div><button type="button" class="pp-cinque" data-f="meno" aria-label="' + esc(T('pomodoro.pp_meno')) + '"' + (fa_ <= 1 ? ' disabled' : '') + '>−5</button><span>' + esc(T('pomodoro.pp_alle', { ora: P.ora(Date.now() - fa_ * 60000) })) + '</span><button type="button" class="pp-cinque" data-f="piu" aria-label="' + esc(T('pomodoro.pp_piu')) + '"' + (fa_ >= max ? ' disabled' : '') + '>+5</button></div></div>'
-            + '<p class="pp-nota">' + esc(mode === 0 ? T('pomodoro.pp_prima_timer', { n: m - fa_, m: m }) : T('pomodoro.pp_prima_crono', { dur: P.breve(fa_ * 60) })) + '</p>', T('pomodoro.pp_prima'));
+            + '<p class="pp-nota">' + esc(mode === 0 ? T('pomodoro.pp_prima_timer', { n: m - fa_, m: m }) : T('pomodoro.pp_prima_crono', { dur: P.breve(fa_ * 60) })) + '</p>' + fondo(T('pomodoro.start')), T('pomodoro.pp_prima'));
         fa = {
             sx: chiudi, dx: function () { chiudi(); chiediNotifiche(); avvia({ prima: fa_ * 60, ricorda: finoMs || durataDi(projectId) ? 0 : 1 }); },
             meno: function () { fa_ = Math.max(1, fa_ % 5 ? Math.floor(fa_ / 5) * 5 : fa_ - 5); mostra(); }, piu: function () { fa_ = Math.min(max, fa_ < 5 ? 5 : fa_ + 5); mostra(); }
@@ -539,7 +574,7 @@ $('ppPrima').addEventListener('click', function () {
 /* ---- obiettivo e promemoria ---- */
 $('ppCampana').addEventListener('click', function foglioObiettivo() {
     var riga = function (nome, sotto, dx) { return '<div class="pp-riga"><div><b>' + esc(nome) + '</b>' + (sotto ? '<small>' + esc(sotto) + '</small>' : '') + '</div>' + dx + '</div>'; };
-    apri('<div class="pp-testa"><span></span><b>' + esc(T('pomodoro.pp_promemoria')) + '</b><button type="button" class="dx" data-f="dx">' + esc(T('pomodoro.storico_fatto')) + '</button></div>'
+    apri(testa(T('pomodoro.pp_promemoria'), '', T('pomodoro.storico_fatto'), 'dx')
         + riga(T('pomodoro.pp_obiettivo'), '', '<span class="pp-passi"><button type="button" class="pp-cinque" data-f="meno" aria-label="' + esc(T('pomodoro.pp_meno')) + '"' + (prefs.goal ? '' : ' disabled') + '>−</button><b>' + esc(prefs.goal ? P.breve(prefs.goal * 60) : T('pomodoro.pp_nessuno')) + '</b><button type="button" class="pp-cinque" data-f="piu" aria-label="' + esc(T('pomodoro.pp_piu')) + '">+</button></span>')
         + (prefs.goal ? riga(T('pomodoro.pp_ricorda'), T('pomodoro.pp_ricorda_s'), '<input type="time" class="pp-ora" value="' + prefs.remind + '" aria-label="' + esc(T('pomodoro.pp_ricorda')) + '">') : '')
         + riga(T('pomodoro.pp_n_fine'), T('pomodoro.pp_n_fine_s'), interruttore('nEnd', prefs.nEnd, T('pomodoro.pp_n_fine')))
@@ -553,6 +588,200 @@ $('ppCampana').addEventListener('click', function foglioObiettivo() {
         nEnd: cambia('nEnd'), nStill: cambia('nStill'), nBreak: cambia('nBreak')
     };
 });
+
+/* ---- quello che si ripete ----
+   Tre fogli: i giorni di un progetto (una colonna per giorno, si trascina), la scelta del progetto da aggiungere e
+   l'elenco di tutto. `ripeto` si legge la prima volta che serve e dopo ogni salvataggio. */
+var ripeto = null;
+function leggiRipeto(poi) {
+    if (ripeto) { poi(); return; }
+    fetch('pomodoro.php?ajax=ripeti', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d && d.success) { ripeto = d.ripeto; poi(); } else toast(T('comune.errore_generico'));
+    }).catch(function () { toast(T('comune.errore_rete')); });
+}
+function salvaRipete(nome, dati, poi) {
+    post(nome, dati).then(function (d) {
+        if (d && d.success) { if (d.giornata) { giornata = d.giornata; ripeto = d.ripeto; bassoFirma = ''; disegna(); } if (poi) poi(); return; }
+        ripeto = null; rileggiGiornata(); toast(T(d && d.sql ? 'pomodoro.pp_sql' : 'comune.errore_generico'));
+    }).catch(function () { ripeto = null; toast(T('comune.errore_rete')); });
+}
+function oggiISO() { var d = new Date(); return d.getFullYear() + '-' + P.due(d.getMonth() + 1) + '-' + P.due(d.getDate()); }
+function dataLunga(iso) { var d = new Date(iso + 'T12:00:00'); return d.toLocaleDateString(LINGUA, { day: 'numeric', month: 'long', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); }
+var PIU = '<svg class="l" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>', AVANTI = '<svg class="l" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+function voce(f, nome, valore, freccia, classe) { return '<button type="button" class="pp-voce' + (classe ? ' ' + classe : '') + '" data-f="' + f + '"><b>' + esc(nome) + '</b><span>' + esc(valore || '') + '</span>' + (freccia ? AVANTI : '') + '</button>'; }
+
+/* le sette colonne: si trascinano, si toccano (mette e toglie il giorno), o con le frecce */
+function colonne() {
+    var oggi = P.giornoDellaSettimana(Date.now()), h = '';
+    for (var i = 0; i < 7; i++) h += '<div class="pp-col' + (i === oggi ? ' oggi' : '') + '" role="slider" tabindex="0" data-i="' + i + '" aria-valuemin="0" aria-valuemax="600" aria-label="' + esc(T('pomodoro.pp_minuti_di', { giorno: giorno(i, 'long') })) + '"><em></em><i>' + PIU + '</i><span>' + esc(giorno(i, 'short').replace('.', '')) + '</span></div>';
+    return '<div class="pp-colonne">' + h + '</div>';
+}
+function viviColonne(sett, base, cambiato) {
+    var box = foglio.querySelector('.pp-colonne'), cc = [].slice.call(box.children), tolti = [];
+    function mostra() {
+        var max = Math.max(60, Math.max.apply(null, sett));
+        cc.forEach(function (c, i) {
+            var m = sett[i]; c.classList.toggle('vuota', !m);
+            c.querySelector('i').style.height = m ? Math.max(20, Math.round(m / max * 164)) + 'px' : '';
+            c.querySelector('em').textContent = m ? P.breve(m * 60) : '';
+            c.setAttribute('aria-valuenow', m); c.setAttribute('aria-valuetext', m ? P.breve(m * 60) : '0');
+        });
+        if (cambiato) cambiato();
+    }
+    function tocca(i) { if (sett[i]) { tolti[i] = sett[i]; sett[i] = 0; } else sett[i] = tolti[i] || base(); buzz(8); mostra(); }
+    var presa_ = null;
+    box.addEventListener('pointerdown', function (e) {
+        var c = e.target.closest('.pp-col'); if (!c || (e.button && e.button > 0)) return;
+        presa_ = { i: +c.getAttribute('data-i'), y: e.clientY, da: sett[+c.getAttribute('data-i')], mossa: false };
+        try { box.setPointerCapture(e.pointerId); } catch (x) {} c.classList.add('presa');
+    });
+    box.addEventListener('pointermove', function (e) {
+        if (!presa_) return; var dy = presa_.y - e.clientY;
+        if (!presa_.mossa && Math.abs(dy) < 6) return; presa_.mossa = true;
+        var m = P.sposta(presa_.da, Math.round(dy / 13)); if (m === sett[presa_.i]) return;
+        sett[presa_.i] = m; buzz(5); mostra();
+    });
+    ['pointerup', 'pointercancel'].forEach(function (n) { box.addEventListener(n, function () { if (!presa_) return; var p = presa_; presa_ = null; cc[p.i].classList.remove('presa'); if (n === 'pointerup' && !p.mossa) tocca(p.i); }); });
+    box.addEventListener('keydown', function (e) {
+        var c = e.target.closest('.pp-col'); if (!c) return; var i = +c.getAttribute('data-i');
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tocca(i); return; }
+        var d = { ArrowUp: 1, ArrowDown: -1, PageUp: 3, PageDown: -3 }[e.key]; if (d) { e.preventDefault(); sett[i] = P.sposta(sett[i], d); mostra(); return; }
+        d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); cc[(i + d + 7) % 7].focus(); }
+    });
+    mostra(); return mostra;
+}
+function doveSta(id, nome) { return viaDi(id, nome).slice(0, -1).join(', '); }
+function tuttiZero(l) { return !l.some(function (m) { return m > 0; }); }
+
+/* 1. cambiare: si salva chiudendo, in qualunque modo */
+function apriRipete(id, torna) {
+    leggiRipeto(function () {
+        var r = ripeto.filter(function (x) { return x.id === id; })[0]; if (!r) { rileggiGiornata(); return; }
+        foglioRipete({ id: r.id, nome: r.nome, colore: r.colore, settimana: r.settimana.slice(), fino: r.fino, salta: r.salta === oggiISO() ? r.salta : null }, r, torna);
+    });
+}
+function foglioRipete(b, prima, torna) {
+    var dove = doveSta(b.id, b.nome), oggi = P.giornoDellaSettimana(Date.now()), sempre = P.qualiGiorni(b.settimana) === 'tutti';
+    apri(testa(b.nome, (dove ? dove + '. ' : '') + T('pomodoro.pp_trascina'), T('pomodoro.storico_fatto'), 'dx') + colonne()
+        + '<div class="pp-voci">' + voce('fino', T('pomodoro.pp_fino_a'), b.fino ? dataLunga(b.fino) : T('pomodoro.pp_lo_tolgo'), true)
+        + (b.settimana[oggi] || b.salta ? voce('no', T('pomodoro.pp_oggi_no'), T(b.salta ? 'pomodoro.pp_saltato' : 'pomodoro.pp_salta'), false) : '')
+        + voce('via', T(sempre ? 'pomodoro.pp_smetti' : 'pomodoro.pp_smetti2'), '', false, 'via') + '</div>', b.nome);
+    viviColonne(b.settimana, function () { return Math.max.apply(null, prima.settimana); });
+    function salva() {
+        var vuota = tuttiZero(b.settimana);
+        if (!vuota && b.settimana.join() === prima.settimana.join() && b.fino === prima.fino && b.salta === (prima.salta === oggiISO() ? prima.salta : null)) return;
+        salvaRipete('ripeti_salva', { project_id: b.id, settimana: vuota ? '' : b.settimana.join(), fino: b.fino || '', salta: b.salta || '' }, torna);
+        return true;
+    }
+    function finito() { if (!torna) { chiudi(); return; } chiudendo = null; if (!salva()) torna(); }   // dall'elenco si torna all'elenco
+    chiudendo = salva;
+    fa = {
+        dx: finito,
+        fino: function () { foglioFino(b, function () { foglioRipete(b, prima, torna); }, salva); },
+        no: function () { b.salta = b.salta ? null : oggiISO(); buzz(8); if (b.salta) finito(); else foglioRipete(b, prima, torna); },
+        via: function () { b.settimana = [0, 0, 0, 0, 0, 0, 0]; finito(); }
+    };
+}
+/* fino a quando */
+function foglioFino(b, indietro, salva) {
+    var mese = new Date(); mese.setMonth(mese.getMonth() + 1); var fra = mese.getFullYear() + '-' + P.due(mese.getMonth() + 1) + '-' + P.due(mese.getDate());
+    var riga = function (f, nome, valore, on) { return '<button type="button" class="pp-voce" data-f="' + f + '" aria-pressed="' + (on ? 'true' : 'false') + '"><b>' + esc(nome) + '</b><span>' + esc(valore) + '</span>' + (on ? FATTO : '') + '</button>'; };
+    apri(testa(T('pomodoro.pp_fino_a'), b.nome, T('comune.indietro'), 'sx') + '<div class="pp-voci">'
+        + riga('mai', T('pomodoro.pp_lo_tolgo').replace(/^./, function (c) { return c.toUpperCase(); }), T('pomodoro.pp_lo_tolgo_s'), !b.fino) + riga('mese', T('pomodoro.pp_un_mese'), dataLunga(fra), b.fino === fra)
+        + '<label class="pp-voce"><b>' + esc(T('pomodoro.pp_un_giorno')) + '</b><span>' + esc(b.fino && b.fino !== fra ? dataLunga(b.fino) : '') + '</span>' + (b.fino && b.fino !== fra ? FATTO : AVANTI) + '<input type="date" min="' + oggiISO() + '" value="' + (b.fino || '') + '" aria-label="' + esc(T('pomodoro.pp_un_giorno')) + '"></label></div>', T('pomodoro.pp_fino_a'));
+    chiudendo = salva;
+    var i = foglio.querySelector('input');
+    i.addEventListener('click', function () { try { i.showPicker(); } catch (e) {} });
+    i.addEventListener('change', function () { if (/^\d{4}-\d\d-\d\d$/.test(i.value) && i.value >= oggiISO()) { b.fino = i.value; indietro(); } });
+    fa = { sx: indietro, mai: function () { b.fino = null; indietro(); }, mese: function () { b.fino = fra; indietro(); } };
+}
+
+/* un blocco del calendario, solo per oggi */
+function foglioDiOggi(r) {
+    var m = r.min;
+    (function mostra() {
+        apri(testa(r.nome, T('pomodoro.pp_oggi_cal'), T('pomodoro.storico_fatto'), 'dx')
+            + '<div class="pp-prima"><b>' + P.breve(m * 60) + '</b><div><button type="button" class="pp-cinque" data-f="meno" aria-label="' + esc(T('pomodoro.pp_meno')) + '"' + (m <= 5 ? ' disabled' : '') + '>−</button><button type="button" class="pp-cinque" data-f="piu" aria-label="' + esc(T('pomodoro.pp_piu')) + '">+</button></div></div>'
+            + '<div class="pp-voci">' + voce('ripeti', T('pomodoro.pp_ripetilo'), '', true) + voce('no', T('pomodoro.pp_oggi_no'), T('pomodoro.pp_via_oggi'), false) + '</div>', r.nome);
+        chiudendo = function () { if (m !== r.min) salvaRipete('oggi_min', { project_id: r.id, minuti: m }); };
+        fa = {
+            dx: chiudi, meno: function () { m = Math.max(5, P.sposta(m, -1)); mostra(); }, piu: function () { m = P.sposta(m, 1); mostra(); },
+            ripeti: function () { chiudendo = null; foglioGiorni(r); },
+            no: function () { m = 0; chiudi(); }
+        };
+    })();
+}
+
+/* 2. aggiungere: quale progetto */
+var aperti = {};
+function foglioQuale(torna) {
+    var figli = {}, colore = {}, chiuso = {};
+    (STATE0.progetti || []).forEach(function (p) { (figli[p[1]] = figli[p[1]] || []).push(p[0]); colore[p[0]] = p[2]; if (p[3]) chiuso[p[0]] = true; });
+    var nome = function (id) { var v = viaDi(id, ''); return v[v.length - 1]; }, scelto = null;
+    var riga = function (id, liv, dove) {
+        var ha = liv !== null && (figli[id] || []).some(function (f) { return !chiuso[f]; }), c = P.tinte(colore[id]).punto;
+        return '<div class="pp-scelta" style="--c1:' + c + ';padding-left:' + (liv || 0) * 22 + 'px"><button type="button" data-f="prendi" data-v="' + id + '" class="' + (scelto === id ? 'on' : '') + '"><i>' + FATTO + '</i><span class="c"><b>' + esc(nome(id)) + '</b>' + (dove ? '<small>' + esc(dove) + '</small>' : '') + '</span></button>'
+            + (ha ? '<button type="button" class="pp-apri' + (aperti[id] ? ' giu' : '') + '" data-f="apri" data-v="' + id + '" aria-expanded="' + (aperti[id] ? 'true' : 'false') + '" aria-label="' + esc(T('pomodoro.pp_apri_sotto', { nome: nome(id) })) + '">' + AVANTI + '</button>' : '') + '</div>';
+    };
+    function albero(padre, liv) { return (figli[padre] || []).filter(function (id) { return !chiuso[id]; }).map(function (id) { return riga(id, liv, '') + (aperti[id] ? albero(id, liv + 1) : ''); }).join(''); }
+    apri(testa(T('pomodoro.pp_quale'), T('pomodoro.pp_quale_s'), T('comune.annulla'), 'sx')
+        + '<label class="pp-cerca"><svg class="l" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" placeholder="' + esc(T('pomodoro.pp_cerca')) + '" aria-label="' + esc(T('pomodoro.pp_cerca')) + '" autocomplete="off" enterkeyhint="search"></label><div class="pp-lista"></div>', T('pomodoro.pp_quale'));
+    foglio.classList.add('alto');
+    var q = foglio.querySelector('.pp-cerca input'), box = foglio.querySelector('.pp-lista');
+    function lista() {
+        var t = q.value.trim().toLowerCase(), h = '';
+        if (t) {
+            var trovati = (STATE0.progetti || []).map(function (p) { return p[0]; }).filter(function (id) { return !chiuso[id] && nome(id).toLowerCase().indexOf(t) >= 0; });
+            trovati.sort(function (a, b) { return (nome(a).toLowerCase().indexOf(t) === 0 ? 0 : 1) - (nome(b).toLowerCase().indexOf(t) === 0 ? 0 : 1); });
+            h = trovati.slice(0, 60).map(function (id) { return riga(id, null, doveSta(id, '')); }).join('') || '<p class="pp-nota">' + esc(T('pomodoro.pp_nessuno_t')) + '</p>';
+        } else {
+            var ultimi = giornata.recenti.slice(0, 3).filter(function (r) { return colore[r.id] !== undefined; });
+            h = (ultimi.length ? '<div class="pp-et"><span>' + esc(T('pomodoro.pp_ultimi')) + '</span></div>' + ultimi.map(function (r) { return riga(r.id, null, doveSta(r.id, r.nome)); }).join('') : '')
+                + '<div class="pp-et"><span>' + esc(T('pomodoro.pp_tutti')) + '</span></div>' + albero(0, 0);
+        }
+        box.innerHTML = h;
+    }
+    lista(); q.addEventListener('input', lista);
+    fa = {
+        sx: torna || chiudi,
+        apri: function (v) { aperti[v] = !aperti[v]; lista(); },
+        prendi: function (v) {
+            scelto = +v; lista(); buzz(8);
+            setTimeout(function () {
+                if (scelto !== +v || !velo.classList.contains('show')) return;
+                leggiRipeto(function () { if (ripeto.some(function (r) { return r.id === scelto; })) apriRipete(scelto, torna); else foglioGiorni({ id: scelto, nome: nome(scelto), colore: colore[scelto] }, torna); });
+            }, 180);
+        }
+    };
+}
+/* 3. aggiungere: in quali giorni */
+function foglioGiorni(r, torna) {
+    var sett = [0, 0, 0, 0, 0, 0, 0], dove = doveSta(r.id, r.nome), sua = durataDi(r.id), base = r.min || (sua ? sua[0] : soliti.f);
+    apri(testa(r.nome, (dove ? dove + '. ' : '') + T('pomodoro.pp_tocca_g'), T('comune.annulla'), 'sx') + colonne()
+        + '<div class="pp-detto"><b></b><button type="button" class="pp-pill" data-f="uguali">' + esc(T('pomodoro.pp_stessi')) + '</button></div>' + fondo(T('comune.aggiungi'), true), r.nome);
+    var detto = foglio.querySelector('.pp-detto b'), ok = foglio.querySelector('.pp-bianco');
+    var mostra = viviColonne(sett, function () { return Math.max.apply(null, sett) || base; }, function () {
+        var q = P.qualiGiorni(sett), no = tuttiZero(sett), dur = no ? '' : P.minutiSettimana(sett); ok.disabled = no;
+        detto.textContent = no ? T('pomodoro.pp_scegli_g') : q === 'tutti' ? T('pomodoro.pp_ogni_g', { dur: dur }) : q === 'feriali' ? T('pomodoro.pp_feriali') + ', ' + dur : T('pomodoro.pp_ogni', { giorni: elencoGiorni(q), dur: dur });
+    });
+    fa = {
+        sx: torna || chiudi,
+        uguali: function () { var m = Math.max.apply(null, sett) || base; for (var i = 0; i < 7; i++) sett[i] = m; buzz(8); mostra(); },
+        dx: function () { salvaRipete('ripeti_salva', { project_id: r.id, settimana: sett.join(), fino: '', salta: '' }, torna); if (!torna) chiudi(); }
+    };
+}
+/* 4. tutto quello che ripeto */
+function foglioRipeto() {
+    leggiRipeto(function () {
+        apri(testa(T('pomodoro.pp_ripeto'), '', T('comune.aggiungi'), 'piu', PIU)
+            + (ripeto.length ? '<div class="pp-voci">' + ripeto.map(function (r) {
+                return '<button type="button" class="pp-voce tanta" data-f="uno" data-v="' + r.id + '"><i style="background:' + P.tinte(r.colore).punto + '"></i><span class="c"><b>' + esc(r.nome) + '</b><small>' + esc(nomiGiorni(r.settimana)) + '</small></span><em>' + P.minutiSettimana(r.settimana) + '</em>' + AVANTI + '</button>';
+            }).join('') + '</div>' : '<p class="pp-nota">' + esc(T('pomodoro.pp_ripeto_vuoto')) + '</p>'), T('pomodoro.pp_ripeto'));
+        fa = { piu: function () { foglioQuale(foglioRipeto); }, uno: function (v) { apriRipete(+v, foglioRipeto); } };
+    });
+}
+$('ppFareT').addEventListener('click', foglioRipeto);
+$('ppFarePiu').addEventListener('click', function () { foglioQuale(null); });
 
 /* ---------------- domande ---------------- */
 var confirmCallback = null;

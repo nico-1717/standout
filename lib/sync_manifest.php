@@ -374,6 +374,10 @@ const SYNC_MANIFESTO = [
             'since'        => ['tipo' => 'd'],
             'items'        => ['tipo' => 'i'],
             'unit_minutes' => ['tipo' => 'i'],
+            // quello che si ripete (lib/piano_ripete.php): arriva con sql/migrations/2026-12-28_si_ripete.sql
+            'week_minutes' => ['tipo' => 's', 'se_colonna' => true],
+            'repeat_until' => ['tipo' => 'd', 'se_colonna' => true],
+            'repeat_skip'  => ['tipo' => 'd', 'se_colonna' => true],
             'updated_at'   => ['tipo' => 's', 'solo_lettura' => true],
         ],
     ],

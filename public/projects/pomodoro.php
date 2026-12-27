@@ -58,7 +58,7 @@ if (isset($_GET['ajax'])) {
         sec_guard_write((int)($utente_corrente['id'] ?? 0), 'pomodoro', 0, 300, 60);
     }
     /* Con GET si può solo leggere lo stato: le altre azioni sono POST. */
-    sec_solo_post_se_scrive(sec_str($ajax, 30), ['stato', 'giornata']);
+    sec_solo_post_se_scrive(sec_str($ajax, 30), ['stato', 'giornata', 'ripeti']);
 
     /* Lo stato, cosi' com'e' adesso. Lo chiede il controllo periodico del
        motore (per accorgersi di cosa e' stato fatto da un altro dispositivo)
@@ -72,6 +72,30 @@ if (isset($_GET['ajax'])) {
 
     if ($ajax === 'giornata') {
         pomo_json(['success' => true, 'giornata' => pomo_giornata((int)$current_user_id)]);
+    }
+
+    /* Quello che si ripete (lib/piano_ripete.php): l'elenco, salvare o togliere un progetto, e i minuti di oggi di un
+       blocco del calendario. Dopo una scrittura la risposta porta gia' la giornata nuova. */
+    if ($ajax === 'ripeti') {
+        pomo_json(['success' => true, 'ripeto' => array_map('pomo_con_colore', pr_elenco((int)$current_user_id))]);
+    }
+    if ($ajax === 'ripeti_salva' || $ajax === 'oggi_min') {
+        $uid = (int)$current_user_id; $pid = sec_int($_POST['project_id'] ?? 0, 0);
+        if ($pid <= 0 || !sec_owns('projects', $pid, $uid)) pomo_json(['success' => false]);
+        if ($ajax === 'ripeti_salva') {
+            $sett = sec_str($_POST['settimana'] ?? '', 40);
+            $ok = pr_salva($uid, $pid, pr_leggi_settimana($sett), sec_date($_POST['fino'] ?? '', null), sec_date($_POST['salta'] ?? '', null));
+            if (!$ok) pomo_json(['success' => false, 'sql' => true]);
+        } else {
+            $min = sec_int($_POST['minuti'] ?? 0, 0, 600, 0);
+            if ($min <= 0) sec_q("DELETE FROM plan_days WHERE user_id = ? AND day = ? AND project_id = ?", [$uid, date('Y-m-d'), $pid], 'isi');
+            else {
+                sec_q("DELETE FROM plan_days WHERE user_id = ? AND day = ? AND project_id = ? AND kind = 'review'", [$uid, date('Y-m-d'), $pid], 'isi');   // i minuti scelti sono tutti
+                sec_q("INSERT INTO plan_days (user_id, day, project_id, kind, minutes, source) VALUES (?,?,?,?,?, 'manual')
+                       ON DUPLICATE KEY UPDATE minutes = VALUES(minutes), source = 'manual'", [$uid, date('Y-m-d'), $pid, 'study', $min], 'isisi');
+            }
+        }
+        pomo_json(['success' => true, 'giornata' => pomo_giornata($uid), 'ripeto' => array_map('pomo_con_colore', pr_elenco($uid))]);
     }
 
     /* Obiettivo, promemoria, durate dei progetti: tutto insieme (lib/pomodoro_prefs.php). */
@@ -360,7 +384,9 @@ if ($preselectProjectId > 0) {
    per mostrare "nonno • padre • progetto" nel tag del progetto collegato */
 $pomoProjMap = [];
 $pomoProjUuid = [];
-foreach (sec_all("SELECT id, uuid, name, parent_id FROM projects WHERE user_id = ?", [(int)$current_user_id]) as $pmRow) {
+$pomoAlbero = [];   // [id, padre, colore, completato]: la scelta di cosa ripetere
+foreach (sec_all("SELECT id, uuid, name, parent_id, color, status FROM projects WHERE user_id = ? ORDER BY custom_order, id", [(int)$current_user_id]) as $pmRow) {
+    $pomoAlbero[] = [(int)$pmRow['id'], (int)$pmRow['parent_id'], pomo_color($pmRow['color']), $pmRow['status'] === 'completed' ? 1 : 0];
     $pomoProjMap[(int)$pmRow['id']] = ['name' => $pmRow['name'], 'parent' => $pmRow['parent_id'] === null ? 0 : (int)$pmRow['parent_id']];
     $pomoProjUuid[(int)$pmRow['id']] = (string)$pmRow['uuid'];
 }
@@ -388,6 +414,7 @@ $jsState = $statoCorrente + [
     'preselect' => $preselectInfo ? ['id' => (int)$preselectInfo['id'], 'name' => $preselectInfo['name'], 'color' => pomo_color($preselectInfo['color'])] : null,
     'project_paths' => $pomoProjPaths,
     'project_uuids' => (object)$pomoProjUuid,
+    'progetti' => $pomoAlbero,
     'giornata' => pomo_giornata((int)$current_user_id),
     'limite' => POMO_LIMITE_SECONDI,
     'prefs' => pomo_prefs_json(pomo_prefs_leggi($imp)) ?? null,
@@ -512,6 +539,7 @@ $viaIc = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path 
     </div>
 
     <div class="pp-basso">
+        <div class="pp-fare-testa"><button type="button" id="ppFareT"></button><button type="button" id="ppFarePiu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><?php te('comune.aggiungi'); ?></button></div>
         <ul id="ppRecenti"></ul>
         <button type="button" class="pp-oggi" id="ppOggi">
             <span><?php te('pomodoro.st_oggi'); ?></span><b id="ppOggiTot"></b>

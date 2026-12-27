@@ -14,6 +14,8 @@
    solo forma e limiti di ogni riga, e che i progetti siano dell'utente.
    ===================================================================== */
 
+require_once __DIR__ . '/piano_ripete.php';
+
 const SYNC_PIANO_KINDS = ['plain', 'exam', 'steady', 'course', 'count', 'daily'];
 const SYNC_PIANO_PRIO  = ['must', 'should', 'nice'];
 
@@ -92,6 +94,18 @@ function sync_pgoal_applica(int $uid, string $uuid, string $op, array $patch): a
           [$uid, $pid, (int)$v['active'], (int)$v['minutes'], (int)$v['locked'], $v['kind'], $v['priority'],
            $v['start_date'], $v['deadline'], $v['since'], $v['items'], $v['unit_minutes']],
           'iiiiisssssii');
+    // quello che si ripete: colonne di una migrazione, finche' mancano si ignorano
+    $rip = array_intersect_key($patch, ['week_minutes' => 1, 'repeat_until' => 1, 'repeat_skip' => 1]);
+    if (!array_key_exists('week_minutes', $patch)) pr_allinea($uid, $pid, $riga ?: null, $v['kind'], (int)$v['minutes']);
+    if ($rip && pr_colonne()) {
+        if (array_key_exists('week_minutes', $rip) && $rip['week_minutes'] !== null) {
+            $sett = pr_leggi_settimana($rip['week_minutes']);
+            if (!$sett) return sync_rifiuto('validation', 'week_minutes', 'week_minutes must be seven minutes, Monday first');
+            $rip['week_minutes'] = implode(',', $sett);
+        }
+        foreach (['repeat_until', 'repeat_skip'] as $c) { [$d, $er] = sync_piano_data($patch, $c); if ($er) return $er; if (array_key_exists($c, $rip)) $rip[$c] = $d; }
+        sec_q("UPDATE plan_goals SET " . implode(', ', array_map(fn($c) => "$c = ?", array_keys($rip))) . " WHERE user_id = ? AND project_id = ?", [...array_values($rip), $uid, $pid]);
+    }
     return ['status' => 'applied'];
 }
 

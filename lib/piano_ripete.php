@@ -1,0 +1,173 @@
+<?php
+/* =====================================================================
+   STANDOUT — quello che si ripete (ogni giorno, ogni lunedi'…)
+
+   Un progetto si puo' ripetere: i minuti per ogni giorno della settimana, fino a quando, e «oggi no».
+   Sta nella riga del progetto in plan_goals:
+     week_minutes   'lun,mar,mer,gio,ven,sab,dom' in minuti (NULL = le righe di prima: kind 'daily', `minutes` tutti i giorni)
+     repeat_until   l'ultimo giorno (NULL = finche' non lo tolgo)
+     repeat_skip    il giorno saltato («oggi no»: uno solo, l'ultimo chiesto)
+   Vale per ogni tipo di obiettivo: un esame da 45 ore si puo' fare anche mezz'ora tutti i lunedi', e quel tempo conta
+   dentro le 45 ore. Le colonne arrivano con sql/migrations/2026-12-28_si_ripete.sql: finche' mancano funzionano solo i
+   progetti «ogni giorno» con gli stessi minuti tutti i giorni.
+   Le stesse regole sono nell'app: src/features/plan/repeat.ts.
+   ===================================================================== */
+
+function pr_colonne(): bool {
+    static $c = null;
+    if ($c === null) $c = (bool)sec_one("SELECT 1 AS x FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'plan_goals' AND COLUMN_NAME = 'week_minutes'");
+    return $c;
+}
+
+/** 'lun,…,dom' (o un elenco) → sette numeri fra 0 e 600, o null se non lo e' o se sono tutti zero. */
+function pr_leggi_settimana($v): ?array {
+    if (is_string($v)) $v = $v === '' ? [] : explode(',', $v);
+    if (!is_array($v) || count($v) !== 7) return null;
+    $out = [];
+    foreach ($v as $m) {
+        if (!is_int($m) && !(is_string($m) && ctype_digit($m))) return null;
+        $out[] = min(600, max(0, (int)$m));
+    }
+    return array_sum($out) > 0 ? $out : null;
+}
+
+/** I minuti di ogni giorno della settimana (lunedi' primo) di un obiettivo, o null se non si ripete. */
+function pr_settimana(array $o): ?array {
+    if (!(int)$o['active']) return null;
+    $w = pr_leggi_settimana($o['week_minutes'] ?? null);
+    if ($w) return $w;
+    return $o['kind'] === 'daily' && (int)$o['minutes'] > 0 ? array_fill(0, 7, (int)$o['minutes']) : null;
+}
+
+/** I minuti chiesti in un giorno dalla ripetizione da sola: la settimana, «fino a», «oggi no». Le date ereditate le guarda chi chiama. */
+function pr_minuti(array $o, string $giorno): int {
+    $w = pr_settimana($o);
+    if (!$w || (!empty($o['repeat_until']) && $giorno > $o['repeat_until']) || ($o['repeat_skip'] ?? null) === $giorno) return 0;
+    return $w[(int)date('N', strtotime($giorno)) - 1];
+}
+
+/** La riga e' di prima (minuti uguali tutti i giorni, senza settimana)? Solo quelle si fermano ai giorni evidenziati. */
+function pr_di_prima(array $o): bool { return pr_leggi_settimana($o['week_minutes'] ?? null) === null; }
+
+/** Progetti, obiettivi e colori dell'utente, letti una volta: [progetti per id, obiettivi per progetto]. */
+function pr_leggi(int $uid): array {
+    $p = [];
+    foreach (sec_all("SELECT id, parent_id, name, color, status FROM projects WHERE user_id = ? ORDER BY custom_order, id", [$uid], 'i') as $r) $p[(int)$r['id']] = $r;
+    $g = [];
+    if (sec_one("SHOW TABLES LIKE 'plan_goals'"))
+        foreach (sec_all("SELECT * FROM plan_goals WHERE user_id = ?", [$uid], 'i') as $r) $g[(int)$r['project_id']] = $r;
+    return [$p, $g];
+}
+
+/** Salendo dal progetto: [spento da un antenato, inizio, fine] con le date ereditate. */
+function pr_sopra(array $p, array $g, int $id): array {
+    $spento = false; $inizio = null; $fine = null; $guard = 0;
+    for ($a = $id; $a && isset($p[$a]) && $guard++ < 30; $a = (int)$p[$a]['parent_id']) {
+        // un antenato spento o completato spegne tutto il ramo
+        if ($p[$a]['status'] === 'completed' || (isset($g[$a]) && !(int)$g[$a]['active'] && (int)$g[$a]['minutes'] > 0)) $spento = true;
+        $inizio = $inizio ?: ($g[$a]['start_date'] ?? null); $fine = $fine ?: ($g[$a]['deadline'] ?? null);
+    }
+    return [$spento, $inizio ?: null, $fine ?: null];
+}
+
+/**
+ * Da fare in un giorno: quello che si ripete e i blocchi messi sul calendario, con quanto e' gia' fatto (contando anche i
+ * sotto-progetti). Nove decimi del tempo valgono come fatto. Prima quello che manca, dal piu' importante.
+ */
+function pr_da_fare(int $uid, string $giorno): array {
+    [$p, $g] = pr_leggi($uid);
+    if (!$p) return [];
+    $fatti = [];
+    foreach (sec_all("SELECT project_id, SUM(duration_seconds) AS n FROM pomodoro_sessions
+                      WHERE user_id = ? AND project_id IS NOT NULL AND end_time IS NOT NULL AND start_time >= ? AND start_time < ? + INTERVAL 1 DAY
+                      GROUP BY project_id", [$uid, $giorno, $giorno], 'iss') as $r) $fatti[(int)$r['project_id']] = (int)$r['n'];
+    $ramo = [];   // [progetto] => secondi suoi e dei suoi sotto-progetti
+    foreach ($fatti as $id => $s) { $guard = 0; for ($a = $id; $a && isset($p[$a]) && $guard++ < 30; $a = (int)$p[$a]['parent_id']) $ramo[$a] = ($ramo[$a] ?? 0) + $s; }
+    $blocchi = [];
+    if (sec_one("SHOW TABLES LIKE 'plan_days'"))
+        foreach (sec_all("SELECT project_id, SUM(minutes) AS m FROM plan_days WHERE user_id = ? AND day = ? GROUP BY project_id", [$uid, $giorno], 'is') as $r) $blocchi[(int)$r['project_id']] = (int)$r['m'];
+    $evid = [];
+    if (sec_one("SHOW TABLES LIKE 'plan_paint'"))
+        foreach (sec_all("SELECT project_id, day FROM plan_paint WHERE user_id = ? AND day >= ?", [$uid, $giorno], 'is') as $r) $evid[(int)$r['project_id']][(string)$r['day']] = true;
+    $out = []; $pos = 0;
+    foreach ($p as $id => $n) {
+        $o = $g[$id] ?? null; $pos++;
+        $rip = $o ? pr_minuti($o, $giorno) : 0; $blocco = $blocchi[$id] ?? 0;
+        if (!$rip && !$blocco) continue;
+        // «oggi no» toglie anche il blocco che il piano aveva messo per la ripetizione
+        if ($o && !$rip && ($o['repeat_skip'] ?? null) === $giorno) continue;
+        [$spento, $inizio, $fine] = pr_sopra($p, $g, $id);
+        if ($spento) continue;
+        if ($rip) {
+            if (($inizio && $giorno < $inizio) || ($fine && $giorno > $fine)) $rip = 0;
+            elseif (pr_di_prima($o)) {
+                $dip = null; $guard = 0;
+                for ($a = $id; $a && isset($p[$a]) && $guard++ < 30 && $dip === null; $a = (int)$p[$a]['parent_id']) $dip = $evid[$a] ?? null;
+                if ($dip !== null && empty($dip[$giorno])) $rip = 0;
+            }
+        }
+        $min = max($rip, $blocco);
+        if ($min <= 0) continue;
+        $sec = $ramo[$id] ?? 0; $fatto = $sec >= $min * 60 * 0.9;
+        $out[] = ['id' => $id, 'nome' => $n['name'], 'colore' => $n['color'], 'min' => $min, 'fatti' => min($min, (int)floor($sec / 60)),
+                  'manca' => $fatto ? 0 : max(1, (int)round($min - $sec / 60)), 'ripete' => $rip > 0,
+                  'settimana' => $rip > 0 ? pr_settimana($o) : null,
+                  '_o' => [$fatto ? 1 : 0, ['must' => 0, 'should' => 1, 'nice' => 2][$o['priority'] ?? 'should'] ?? 1, $rip > 0 ? 0 : 1, $pos]];
+    }
+    usort($out, fn($x, $y) => $x['_o'] <=> $y['_o']);
+    return array_map(function ($r) { unset($r['_o']); return $r; }, $out);
+}
+
+/** Tutto quello che si ripete, per la finestra «Cosa ripeto» e per modificarlo. */
+function pr_elenco(int $uid): array {
+    [$p, $g] = pr_leggi($uid);
+    $out = [];
+    foreach ($p as $id => $n) {
+        $o = $g[$id] ?? null; $w = $o ? pr_settimana($o) : null;
+        if (!$w || $n['status'] === 'completed') continue;
+        [, , $fine] = pr_sopra($p, $g, $id);
+        $fino = array_filter([$o['repeat_until'] ?? null, $o['kind'] === 'daily' ? $fine : null]);
+        $out[] = ['id' => $id, 'nome' => $n['name'], 'colore' => $n['color'], 'settimana' => $w, 'fino' => $fino ? min($fino) : null, 'salta' => $o['repeat_skip'] ?? null];
+    }
+    return $out;
+}
+
+/**
+ * Salva la ripetizione di un progetto. $settimana null = non si ripete piu'. Ritorna false se servono le colonne nuove.
+ * Un progetto senza ore proprie diventa «ogni giorno» (kind daily, come lo capiva gia' il piano); uno che ha le sue ore
+ * le tiene, e la ripetizione si aggiunge.
+ */
+function pr_salva(int $uid, int $id, ?array $settimana, ?string $fino, ?string $salta): bool {
+    $o = sec_one("SELECT * FROM plan_goals WHERE user_id = ? AND project_id = ?", [$uid, $id], 'ii');
+    $col = pr_colonne(); $oggi = date('Y-m-d');
+    $suo = $o && $o['kind'] !== 'daily' && (int)$o['minutes'] > 0;   // ha gia' un tempo totale suo
+    if ($settimana === null) {
+        if (!$o) return true;
+        if ($o['kind'] === 'daily') sec_q("UPDATE plan_goals SET kind = 'plain', minutes = 0, deadline = NULL WHERE user_id = ? AND project_id = ?", [$uid, $id], 'ii');
+        if ($col) sec_q("UPDATE plan_goals SET week_minutes = NULL, repeat_until = NULL, repeat_skip = NULL WHERE user_id = ? AND project_id = ?", [$uid, $id], 'ii');
+        return true;
+    }
+    $uguali = count(array_unique($settimana)) === 1;
+    if (!$col && ($suo || !$uguali || $salta !== null)) return false;
+    $csv = implode(',', $settimana); $max = max($settimana);
+    if ($suo) {
+        sec_q("UPDATE plan_goals SET active = 1, week_minutes = ?, repeat_until = ?, repeat_skip = ? WHERE user_id = ? AND project_id = ?", [$csv, $fino, $salta, $uid, $id], 'sssii');
+        return true;
+    }
+    if (!$o) sec_q("INSERT INTO plan_goals (user_id, project_id, active, minutes, kind, since) VALUES (?, ?, 1, ?, 'daily', ?)", [$uid, $id, $max, $oggi], 'iiis');
+    // «ogni giorno»: la fine e' la sua scadenza, come nel piano
+    sec_q("UPDATE plan_goals SET active = 1, minutes = ?, kind = 'daily', deadline = ? WHERE user_id = ? AND project_id = ?", [$max, $fino, $uid, $id], 'isii');
+    if ($col) sec_q("UPDATE plan_goals SET week_minutes = ?, repeat_until = NULL, repeat_skip = ? WHERE user_id = ? AND project_id = ?", [$csv, $salta, $uid, $id], 'ssii');
+    return true;
+}
+
+/**
+ * Il tempo o il tipo cambiati da un posto che non conosce la settimana (l'editor del piano, un'app di prima): chi resta
+ * «ogni giorno» con altri minuti li ha tutti i giorni, chi smette di essere «ogni giorno» non si ripete piu'.
+ */
+function pr_allinea(int $uid, int $id, ?array $prima, string $tipo, int $minuti): void {
+    if (!pr_colonne() || !$prima || $prima['kind'] !== 'daily') return;
+    if ($tipo !== 'daily') sec_q("UPDATE plan_goals SET week_minutes = NULL, repeat_until = NULL, repeat_skip = NULL WHERE user_id = ? AND project_id = ?", [$uid, $id], 'ii');
+    elseif ($minuti !== (int)$prima['minutes'] && !empty($prima['week_minutes']))
+        sec_q("UPDATE plan_goals SET week_minutes = ? WHERE user_id = ? AND project_id = ?", [$minuti > 0 ? implode(',', array_fill(0, 7, min(600, $minuti))) : null, $uid, $id], 'sii');
+}

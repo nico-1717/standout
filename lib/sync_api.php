@@ -131,6 +131,7 @@ function sync_leggi_righe(string $tbl, int $uid, ?array $uuids, int $dopoId = 0,
     foreach ($righe as $r) {
         $o = ['_id' => (int)$r['_id']];
         foreach ($man['campi'] as $nome => $def) {
+            if (!empty($def['se_colonna']) && !array_key_exists($nome, $r)) continue;   // la colonna non c'e' ancora: il telefono tiene il suo valore
             $v = $r[$nome] ?? null;
             if ($v !== null) {
                 switch ($def['tipo']) {

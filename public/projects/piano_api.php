@@ -28,6 +28,7 @@
 require_once __DIR__ . '/../../lib/bootstrap.php';
 require_once __DIR__ . '/../../lib/security_core.php';
 require_once __DIR__ . '/../../lib/auth_check_api.php';
+require_once __DIR__ . '/../../lib/piano_ripete.php';
 
 $uid = (int)$utente_corrente['id'];
 date_default_timezone_set('Europe/Rome');
@@ -226,6 +227,7 @@ function pn_obiettivi(int $uid): array {
             'start' => $r['start_date'], 'deadline' => $r['deadline'], 'since' => $r['since'],
             'items' => $r['items'] === null ? null : (int)$r['items'],
             'unit_minutes' => $r['unit_minutes'] === null ? null : (int)$r['unit_minutes'],
+            'week' => pr_leggi_settimana($r['week_minutes'] ?? null), 'until' => $r['repeat_until'] ?? null, 'skip' => $r['repeat_skip'] ?? null,
         ];
     }
     return $g;
@@ -301,10 +303,10 @@ function pn_pianifica(int $uid, int $radice, array $imp): array {
 
     /* le unità */
     $unita = [];
-    $giornalieri = [];           // [progetto] => obiettivo, solo kind=daily
+    $giornalieri = [];           // [progetto] => obiettivo, quello che si ripete (kind=daily o con una settimana)
     foreach ($ambito as $id) {
         $o = $g[$id] ?? null;
-        if (!$o || !$o['active'] || $o['minutes'] <= 0) continue;
+        if (!$o || !$o['active'] || ($o['minutes'] <= 0 && !$o['week'])) continue;
         if (($p[$id]['status'] ?? '') === 'completed') continue;
         // un antenato spento o completato spegne tutto il ramo
         $ok = true; $a = $p[$id]['parent']; $guard = 0;
@@ -317,8 +319,10 @@ function pn_pianifica(int $uid, int $radice, array $imp): array {
         /* «ogni giorno»: i minuti sono PER GIORNO e non si dividono né si
            accumulano (un podcast da 10 minuti ogni giorno). Non entra nel
            calcolo del bisogno: si appoggia prima, sui giorni, e toglie la
-           sua parte alla capienza degli altri. */
-        if ($o['kind'] === 'daily') { $giornalieri[$id] = $o; continue; }
+           sua parte alla capienza degli altri. Un progetto con le sue ore può
+           anche ripetersi: quei minuti si mettono prima e contano nelle ore. */
+        if ($o['kind'] === 'daily' || $o['week']) $giornalieri[$id] = $o;
+        if ($o['kind'] === 'daily' || $o['minutes'] <= 0) continue;
         // se un figlio ha il suo tempo, è il figlio l'unità
         $figlio = false;
         foreach ($p[$id]['kids'] as $k) if (!empty($g[$k]['active']) && ($g[$k]['minutes'] ?? 0) > 0) { $figlio = true; break; }
@@ -373,23 +377,31 @@ function pn_pianifica(int $uid, int $radice, array $imp): array {
     /* le attività «ogni giorno»: i loro minuti si mettono per primi, ogni giorno
        con posto, dentro le loro date (e sui giorni dipinti, se ce ne sono).
        Tolgono tempo alla capienza degli altri, perché ci sono comunque. */
-    $righeGiornaliere = [];
+    $righeGiornaliere = []; $giaMessi = [];      // [progetto] => minuti messi dalla ripetizione
     foreach ($giornalieri as $id => $o) {
         $ini = pn_eredita($p, $g, $id, 'start');
         $scad = pn_eredita($p, $g, $id, 'deadline');
         $dip = null; $a = $id; $guard = 0;
-        while ($a !== null && $guard++ < 30) { if (!empty($dipinti[$a])) { $dip = $dipinti[$a]; break; } $a = $p[$a]['parent'] ?? null; }
+        // con una settimana scelta i giorni li dice lei: gli evidenziati e il giorno di riposo non la fermano
+        if (!$o['week']) while ($a !== null && $guard++ < 30) { if (!empty($dipinti[$a])) { $dip = $dipinti[$a]; break; } $a = $p[$a]['parent'] ?? null; }
         foreach ($giorni as $d) {
             if ($ini && $d < $ini) continue;
             if ($scad && $d > $scad) continue;
-            if ($dip !== null && empty($dip[$d])) continue;
-            if ($capGiorno[$d] <= 0) continue;
-            $m = min((int)$o['minutes'], (int)$capGiorno[$d]);
+            if (($o['until'] && $d > $o['until']) || $o['skip'] === $d) continue;
+            if ($o['week']) $m = isset($manuali[$d][$id]) ? 0 : $o['week'][(int)date('N', strtotime($d)) - 1];   // un blocco messo a mano vince
+            else {
+                if ($dip !== null && empty($dip[$d])) continue;
+                if ($capGiorno[$d] <= 0) continue;
+                $m = min((int)$o['minutes'], (int)$capGiorno[$d]);
+            }
             if ($m <= 0) continue;
             $righeGiornaliere[$d][$id]['study'] = $m;
-            $capGiorno[$d] -= $m;
+            $capGiorno[$d] = max(0, $capGiorno[$d] - $m);
+            // quello che oggi e' gia' fatto e' gia' tolto da quanto resta
+            $giaMessi[$id] = ($giaMessi[$id] ?? 0) + ($d === $oggi ? max(0, $m - pn_fatto_nodo($p, $fatto, $id, $oggi)) : $m);
         }
     }
+    foreach ($giaMessi as $id => $m) if (isset($info[$id])) $info[$id]['resta'] = $info[$id]['tot'] = max(0, $info[$id]['resta'] - $m);
 
     /* i giorni utili di ogni unità: dentro le sue date, sui giorni dipinti
        se ce ne sono, e solo dove c'è posto */
@@ -512,7 +524,7 @@ function pn_pianifica(int $uid, int $radice, array $imp): array {
             $m = min($m, $u['resta'], $libero);
             if ($u['resta'] - $m > 0 && $u['resta'] - $m < 10 && $libero - $m >= $u['resta'] - $m) $m = $u['resta'];   // niente avanzi da 5 minuti
             if ($m > 0) {
-                $righe[$d][$c['id']]['study'] = $m;
+                $righe[$d][$c['id']]['study'] = ($righe[$d][$c['id']]['study'] ?? 0) + $m;
                 $u['resta'] -= $m;
                 $libero -= $m;
                 $ultimoStudio[$c['id']][$d] = $m;
@@ -527,7 +539,7 @@ function pn_pianifica(int $uid, int $radice, array $imp): array {
             if ($stanza >= 15) {
                 $pool = []; $sw = 0;
                 foreach ($righe[$d] as $pid => $kk) {
-                    if (!isset($kk['study']) || $info[$pid]['resta'] <= 0) continue;
+                    if (!isset($kk['study']) || ($info[$pid]['resta'] ?? 0) <= 0) continue;
                     $w = $info[$pid]['resta'] * $peso[$info[$pid]['prio']];
                     $pool[$pid] = $w; $sw += $w;
                 }
@@ -673,6 +685,7 @@ if ($ajax === 'goal_save') {
              items=VALUES(items), unit_minutes=VALUES(unit_minutes)",
           [$uid, $id, $active, $minutes, $locked, $kind, $prio, $st, $dl, $since, $items, $unit],
           'iiiiisssssii');
+    pr_allinea($uid, $id, $old ?: null, $kind, $minutes);
     /* «scadenza e priorità anche ai figli»: comodo quando si imposta un esame intero */
     if (sec_bool(sec_in('cascade', 0))) {
         $p = pn_progetti($uid);
@@ -812,8 +825,8 @@ if ($ajax === 'daily_log') {
     if (!pn_posseduto($uid, $id)) sec_die_json(t('piano.api_progetto_non_trovato'), 404, 'not_found');
     $ora = sec_str(sec_in('start'), 5);
     if (!preg_match('/^([01][0-9]|2[0-3]):[0-5][0-9]$/', $ora)) sec_die_json(t('piano.api_dati_non_validi'), 400, 'bad_request');
-    $g = sec_one("SELECT minutes FROM plan_goals WHERE user_id = ? AND project_id = ? AND kind = 'daily' AND active = 1", [$uid, $id], 'ii');
-    $min = (int)($g['minutes'] ?? 0);
+    $g = sec_one("SELECT * FROM plan_goals WHERE user_id = ? AND project_id = ?", [$uid, $id], 'ii');
+    $min = $g ? pr_minuti($g, pn_oggi()) : 0;
     if ($min <= 0) sec_die_json(t('piano.api_dati_non_validi'), 400, 'bad_request');
     $inizio = pn_oggi() . ' ' . $ora . ':00';
     $fine = date('Y-m-d H:i:s', strtotime($inizio . ' +' . $min . ' minutes'));
@@ -1011,8 +1024,8 @@ if ($ajax === 'skip_fix') {
     $ieri = pn_piu(pn_oggi(), -1);
     $mode = sec_enum(sec_in('mode'), ['move', 'leave'], 'leave');
     /* un'attività «ogni giorno» non si recupera: domani c'è comunque la sua parte */
-    $og = sec_one("SELECT kind FROM plan_goals WHERE user_id = ? AND project_id = ?", [$uid, $id], 'ii');
-    if ($og && $og['kind'] === 'daily') $mode = 'leave';
+    $og = sec_one("SELECT * FROM plan_goals WHERE user_id = ? AND project_id = ?", [$uid, $id], 'ii');
+    if ($og && pr_settimana($og)) $mode = 'leave';
     $riga = sec_one("SELECT minutes FROM plan_days WHERE user_id = ? AND day = ? AND project_id = ? AND kind = 'study'", [$uid, $ieri, $id], 'isi');
     if ($riga) {
         $fatto = pn_fatto($uid, $ieri);

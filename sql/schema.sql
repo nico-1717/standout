@@ -1510,6 +1510,9 @@ CREATE TABLE `plan_goals` (
   `since` date DEFAULT NULL COMMENT 'da quando si contano i pomodori fatti',
   `items` int DEFAULT NULL COMMENT 'solo kind=count: quante voci',
   `unit_minutes` int DEFAULT NULL COMMENT 'solo kind=count: minuti per voce',
+  `week_minutes` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'si ripete: minuti lun,mar,mer,gio,ven,sab,dom (lib/piano_ripete.php)',
+  `repeat_until` date DEFAULT NULL COMMENT 'si ripete fino a questo giorno',
+  `repeat_skip` date DEFAULT NULL COMMENT 'il giorno saltato («oggi no»)',
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

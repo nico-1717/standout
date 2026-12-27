@@ -122,6 +122,16 @@ def main():
         r = A.push([mut('plan_goals', nuovo(), {'project_uuid': P1, 'minutes': 5})]); ok(esito(r)['status'] == 'rejected', 'uuid che non e quello calcolato: rifiutato')
         r = A.push([mut('plan_goals', u5('plan_goals|' + nuovo()), {'project_uuid': nuovo(), 'minutes': 5})]); ok(esito(r)['status'] == 'rejected' and esito(r)['code'] == 'not_found', 'progetto che non esiste')
         r = A.push([mut('plan_goals', g1, {'minutes': 7200})]); ok(esito(r)['status'] == 'applied', 'rimandata la stessa modifica: va bene')
+        # quello che si ripete (solo se la migrazione 2026-12-28_si_ripete.sql e' stata eseguita)
+        if 'week_minutes' in B.copia[('plan_goals', g1)]:
+            r = A.push([mut('plan_goals', g1, {'week_minutes': '50,0,0,0,0,0,30', 'repeat_until': '2030-02-01', 'repeat_skip': '2030-01-07'})]); B.aggiorna(); c = B.copia[('plan_goals', g1)]
+            ok((c['week_minutes'], c['repeat_until'], c['repeat_skip'], c['minutes'], c['kind']) == ('50,0,0,0,0,0,30', '2030-02-01', '2030-01-07', 7200, 'count'), 'si ripete: arriva, e le ore del progetto restano')
+            for sett in ('50,0', '0,0,0,0,0,0,0', 'a,b,c,d,e,f,g', '-5,0,0,0,0,0,0'):
+                r = A.push([mut('plan_goals', g1, {'week_minutes': sett})]); ok(esito(r)['status'] == 'rejected', f'settimana sbagliata ({sett}): rifiutata')
+            r = A.push([mut('plan_goals', g1, {'week_minutes': None, 'repeat_until': None, 'repeat_skip': None})]); B.aggiorna(); ok(B.copia[('plan_goals', g1)]['week_minutes'] is None, 'non si ripete piu')
+            r = A.push([mut('plan_goals', g2, {'kind': 'daily', 'minutes': 50, 'week_minutes': '25,25,25,25,25,50,0'})]); B.aggiorna(); ok(B.copia[('plan_goals', g2)]['week_minutes'] == '25,25,25,25,25,50,0', 'ogni giorno, con minuti diversi')
+            r = A.push([mut('plan_goals', g2, {'minutes': 30})]); B.aggiorna(); ok(B.copia[('plan_goals', g2)]['week_minutes'] == ','.join(['30'] * 7), 'i minuti cambiati da un app di prima valgono tutti i giorni')
+            r = A.push([mut('plan_goals', g2, {'kind': 'plain', 'minutes': 1200})]); B.aggiorna(); ok(B.copia[('plan_goals', g2)]['week_minutes'] is None, 'non piu ogni giorno: la settimana se ne va')
 
         print('2. giorni evidenziati')
         d1 = u5(f'plan_paint|{P1}|2030-01-10'); d2 = u5(f'plan_paint|{P1}|2030-01-11')

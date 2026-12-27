@@ -1476,8 +1476,8 @@ if ($deckProprio) {
        Il verde di oggi viene dalle sessioni, come il «fatto» del piano. */
     $dailyMin = 0; $dailyFatto = false;
     if (sec_one("SHOW TABLES LIKE 'plan_goals'")) {
-        $gd = sec_one("SELECT minutes FROM plan_goals WHERE user_id = ? AND project_id = ? AND kind = 'daily' AND active = 1 AND minutes > 0", [(int)$current_user_id, $selId], 'ii');
-        $dailyMin = (int)($gd['minutes'] ?? 0);
+        $gd = sec_one("SELECT * FROM plan_goals WHERE user_id = ? AND project_id = ?", [(int)$current_user_id, $selId], 'ii');
+        $dailyMin = $gd ? pr_minuti($gd, date('Y-m-d')) : 0;
         if ($dailyMin > 0) {
             $dd = sec_one("SELECT COALESCE(SUM(duration_seconds),0) AS s FROM pomodoro_sessions WHERE user_id = ? AND project_id = ? AND DATE(start_time) = ?", [(int)$current_user_id, $selId, date('Y-m-d')], 'iis');
             $dailyFatto = (int)($dd['s'] ?? 0) >= $dailyMin * 60 * 0.9;
