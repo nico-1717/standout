@@ -417,7 +417,7 @@ if (!function_exists('ps_get_project_tree')) {
 
         $childrenOf = [];
 
-        $treeRows = sec_all("SELECT id, parent_id, name, color, color_edited, status AS stato FROM projects WHERE user_id = ? ORDER BY custom_order ASC, id ASC", [(int)$userId], 'i');
+        $treeRows = sec_all("SELECT id, parent_id, name, color, color_edited, status AS stato, is_favorite FROM projects WHERE user_id = ? ORDER BY custom_order ASC, id ASC", [(int)$userId], 'i');
 
         foreach ($treeRows as $row) {
 
@@ -483,106 +483,56 @@ if (!function_exists('ps_get_project_tree')) {
 
 if (!function_exists('ps_render_node')) {
 
-    function ps_render_node($node, $inFav = false, $path = '') {
-
+    function ps_render_node($node) {
         $color = (!empty($node['color']) && preg_match('/^#[0-9A-Fa-f]{6}$/', $node['color'])) ? $node['color'] : '#8E8E93';
-
         $hasChildren = !empty($node['children']);
-
         $nameEsc = htmlspecialchars($node['name'], ENT_QUOTES);
-
         $searchKey = htmlspecialchars(ps_lower($node['name']), ENT_QUOTES);
-
         $isDone = ($node['stato'] === 'completed');
-
-        $isDisabled = !empty($node['is_disabled']); // <--- Controllo disabilitazione
-
+        $isDisabled = !empty($node['is_disabled']);
+        $id = (int)$node['id'];
         ?>
-
-        <?php
-        /* Dentro i preferiti lo stesso progetto compare due volte: in cima
-           come scorciatoia e più sotto al posto suo nell'albero. Nella copia
-           l'attributo che lo identifica cambia nome, se no psExpandTo()
-           troverebbe per prima la scorciatoia e srotolerebbe quella invece del
-           ramo vero. Aprire e chiudere i figli invece funziona in tutt'e due
-           le copie senza fare niente, perché la freccetta lavora sul riquadro
-           che ha intorno e non sull'identificativo. */
-        ?>
-        <div class="ps-row-wrap<?php echo $inFav ? ' ps-fav-node' : ''; ?>" <?php echo $inFav ? 'data-ps-fav-id' : 'data-ps-id'; ?>="<?php echo (int)$node['id']; ?>" style="--row-color:<?php echo $isDisabled ? '#8E8E93' : $color; ?>;">
-
+        <div class="ps-row-wrap" data-ps-id="<?php echo $id; ?>" style="--row-color:<?php echo $color; ?>;">
             <div class="ps-row">
-
-                <?php if ($hasChildren): ?>
-
-                <button type="button" class="ps-arrow" data-on-click="window.psToggleTree(<?php echo (int)$node['id']; ?>, this)" aria-label="<?php te('progetti.ps_espandi'); ?>">
-
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
-
-                </button>
-
-                <?php else: ?>
-
-                <span class="ps-spacer"></span>
-
-                <?php endif; ?>
-
-                <span class="ps-dot" style="<?php echo $isDisabled ? 'background:#8E8E93;' : ''; ?>"></span>
-
-                
-
-                <!-- Aggiunta classe ps-name-disabled se il progetto è disabilitato -->
-
-                <span class="ps-name<?php echo $hasChildren ? ' ps-name-strong' : ''; ?><?php echo $isDone ? ' ps-name-done' : ''; ?><?php echo $isDisabled ? ' ps-name-disabled' : ''; ?>"
-
-                      <?php if (!$isDisabled): ?>
-
-                      data-ps-select="<?php echo (int)$node['id']; ?>"
-
+                <span class="ps-dot"></span>
+                <span class="ps-name<?php echo $isDone ? ' ps-name-done' : ''; ?><?php echo $isDisabled ? ' ps-name-disabled' : ''; ?>"
+                      <?php if (!$isDisabled): ?>data-ps-select="<?php echo $id; ?>"<?php endif; ?>
                       data-ps-name="<?php echo $nameEsc; ?>"
-
                       data-ps-color="<?php echo $color; ?>"
-
-                      <?php endif; ?>
-
-                      data-ps-search="<?php echo $searchKey; ?>">
-
-                    <?php echo $nameEsc; ?><?php if ($isDone): ?><span class="ps-done-check">✓</span><?php endif; ?>
-                </span>
-                <?php if ($path !== ''): ?>
-                <span class="ps-fav-path"><?php echo htmlspecialchars($path, ENT_QUOTES); ?></span>
+                      data-ps-search="<?php echo $searchKey; ?>"><?php echo $nameEsc; ?><?php if ($isDone): ?><span class="ps-done-check">✓</span><?php endif; ?></span>
+                <?php /* la spunta: la accende il JS sul progetto scelto adesso */ ?>
+                <svg class="ps-si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>
+                <?php if ($hasChildren): ?>
+                <button type="button" class="ps-arrow" data-on-click="window.psToggleTree(<?php echo $id; ?>, this)" aria-label="<?php te('progetti.ps_espandi'); ?>">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+                </button>
                 <?php endif; ?>
+                <button type="button" class="ps-stella<?php echo !empty($node['is_favorite']) ? ' on' : ''; ?>" data-ps-stella="<?php echo $id; ?>" aria-pressed="<?php echo !empty($node['is_favorite']) ? 'true' : 'false'; ?>" aria-label="<?php te('progetti.ps_preferito'); ?>">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.8 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3.1 1.2-6.2L3 9.6l6.3-.8z"/></svg>
+                </button>
             </div>
             <?php if ($hasChildren): ?>
             <div class="ps-children collapsed">
-                <?php /* i figli di un preferito restano dentro i preferiti: se no
-                          la scorciatoia e il ramo vero si mescolerebbero */ ?>
-                <?php foreach ($node['children'] as $child) { ps_render_node($child, $inFav); } ?>
+                <?php foreach ($node['children'] as $child) { ps_render_node($child); } ?>
             </div>
             <?php endif; ?>
-
         </div>
-
         <?php
-
     }
-
 }
 
-
-
-/* Il ramo di un progetto dentro l'albero già costruito. Si riusa quello e non
-   si rifà una lettura apposta: l'albero sa già chi è escluso e chi è
-   disabilitato, e due letture diverse potrebbero dire due cose diverse. */
-if (!function_exists('ps_find_in_tree')) {
-    function ps_find_in_tree($nodi, $id) {
-        foreach ($nodi as $n) {
-            if ((int)$n['id'] === (int)$id) return $n;
-            if (!empty($n['children'])) {
-                $trovato = ps_find_in_tree($n['children'], $id);
-                if ($trovato) return $trovato;
-            }
+/* I progetti usati per ultimi (dai pomodori), per la sezione «Recenti». Uguali
+   per tutti i selettori della pagina: si chiedono una volta. Quelli scelti da
+   poco in altre pagine li aggiunge il browser (ps_recenti). */
+if (!function_exists('ps_recenti')) {
+    function ps_recenti(int $userId): array {
+        static $ids = null;
+        if ($ids === null) {
+            $ids = array_map(fn($r) => (int)$r['project_id'],
+                sec_all("SELECT project_id FROM pomodoro_sessions WHERE user_id = ? AND project_id IS NOT NULL
+                         GROUP BY project_id ORDER BY MAX(start_time) DESC LIMIT 12", [$userId], 'i'));
         }
-        return null;
+        return $ids;
     }
 }
 
@@ -618,293 +568,164 @@ if (!empty($ps_selected_id) && $ps_has_value === false) {
 <?php if (!defined('PS_ASSETS_EMITTED')): define('PS_ASSETS_EMITTED', true); ?>
 
 <style nonce="<?php echo sec_nonce(); ?>">
-
 .ps-widget{ display:inline-block; width:100%; }
-
 .ps-trigger{
-
     display:flex; align-items:center; gap:10px; width:100%;
-
     background:var(--surface-2, #F5F1EA); border:none; border-radius:var(--r-btn, 15px);
-
     padding:13px 14px; font-size:15px; font-weight:600; color:var(--text, #4A443D);
-
     box-shadow:inset 0 0 0 .5px var(--hairline, rgba(74,68,61,.12)); cursor:pointer; text-align:left;
-
     transition:transform .18s var(--spring), background-color .2s;
-
 }
-
 .ps-trigger:active{ transform:scale(.98); background:var(--surface); }
-
 .ps-trigger::before{
-
     content:''; width:11px; height:11px; border-radius:50%; flex-shrink:0;
-
     background:var(--row-color, var(--text-3, #B7AEA3));
-
     box-shadow:0 0 0 3px color-mix(in srgb, var(--row-color, var(--text-3, #B7AEA3)) 20%, transparent);
-
 }
-
 .ps-trigger:not(.ps-has-value)::before{ background:var(--text-3, #B7AEA3); box-shadow:none; }
-
 .ps-trigger-text{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-
 .ps-trigger:not(.ps-has-value) .ps-trigger-text{ color:var(--text-2, #8A8177); font-weight:500; }
-
 .ps-trigger-chev{ color:var(--text-3, #B7AEA3); flex-shrink:0; width:16px; height:16px; }
 
-
-
 /* ---------------- variante "a pillola" (riusabile ovunque: sopra al timer,
-
-   inserimento manuale, ecc.) — attivata passando $ps_trigger_class = 'ps-trigger-pill' ---------------- */
-
+   ecc.) — attivata passando $ps_trigger_class = 'ps-trigger-pill' ---------------- */
 .ps-trigger.ps-trigger-pill{
-
     background:color-mix(in srgb, var(--surface) 78%, transparent);
-
     -webkit-backdrop-filter:blur(18px) saturate(180%); backdrop-filter:blur(18px) saturate(180%);
-
     box-shadow:inset 0 0 0 .5px var(--hairline, rgba(74,68,61,.12)), 0 4px 14px -6px rgba(0,0,0,.18);
-
     border-radius:999px; padding:9px 16px 9px 12px;
-
 }
-
 .ps-trigger.ps-trigger-pill:active{ transform:scale(.98); background:var(--surface-2, #F5F1EA); }
-
 .ps-trigger.ps-trigger-pill .ps-trigger-text{ font-weight:600; font-size:14.5px; }
-
 .ps-trigger.ps-trigger-pill .ps-trigger-chev{ display:none; }
 
-
-
+/* ================================================================
+   IL FOGLIO (rifatto il 27/12/2026): ricerca, preferiti, recenti e poi
+   tutti, ad albero o a cerchi. Linee sottili e testo, niente riquadri.
+   Le variabili --surface, --text ecc. esistono in progetti e pomodoro ma
+   non in planner, diario e attività: da qui i valori di ripiego.
+   ================================================================ */
 .ps-modal-overlay{
-
+    --ps-t:var(--text, #1C1C1E); --ps-t2:color-mix(in srgb, var(--text, #1C1C1E) 80%, var(--surface, #fff)); --ps-t3:color-mix(in srgb, var(--text, #1C1C1E) 60%, var(--surface, #fff));
+    --ps-linea:var(--hairline, rgba(120,120,128,.24)); --ps-blu:var(--blue, #007AFF); --ps-fondo:var(--surface, #fff);
     position:fixed; inset:0; z-index:9800; display:flex; align-items:flex-end; justify-content:center;
-
     background:rgba(0,0,0,.4); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);
-
-    opacity:0; pointer-events:none; transition:opacity .28s var(--spring);
-
+    opacity:0; pointer-events:none; transition:opacity .28s var(--spring, ease);
 }
-
 .ps-modal-overlay.ps-open{ opacity:1; pointer-events:auto; }
-
+.ps-modal-overlay button{ font-family:inherit; -webkit-tap-highlight-color:transparent; }
 .ps-sheet-panel{
-
-    /* Le variabili --surface, --text ecc. esistono in progetti e pomodoro ma
-
-       non in planner, diario e attività: senza un valore di ripiego il
-
-       pannello restava trasparente e si vedeva il velo scuro attraverso. */
-
-    width:100%; max-width:640px; max-height:82vh; background:var(--surface, #FDFCF9);
-
-    border-radius:24px 24px 0 0; box-shadow:0 -10px 40px rgba(0,0,0,.3);
-
+    position:relative; width:100%; max-width:560px; height:min(740px, 86vh); height:min(740px, 86dvh); background:var(--ps-fondo); color:var(--ps-t);
+    border-radius:26px 26px 0 0; box-shadow:0 -14px 44px rgba(0,0,0,.34);
     display:flex; flex-direction:column; transform:translateY(100%);
-
-    transition:transform .38s var(--spring);
-
-    padding-bottom:var(--safe-bottom, 0px);
-
+    transition:transform .38s var(--spring, ease); padding:14px 20px var(--safe-bottom, 0px); box-sizing:border-box;
 }
+.ps-sheet-panel::before{ content:''; position:absolute; top:7px; left:50%; width:38px; height:5px; margin-left:-19px; border-radius:3px; background:var(--ps-linea); }
+.ps-modal-overlay.ps-open .ps-sheet-panel{ transform:none; }
+@media (min-width:700px){ .ps-modal-overlay{ align-items:center; } .ps-sheet-panel{ border-radius:26px; } }
+.ps-sheet-head{ display:flex; align-items:center; gap:8px; flex-shrink:0; }
+.ps-lato{ flex:1; min-width:0; display:flex; }
+.ps-lato:last-child{ justify-content:flex-end; }
+.ps-sheet-title{ margin:0; max-width:56%; font-size:17px; font-weight:800; text-align:center; line-height:1.2; }
+.ps-all-option, .ps-annulla, .ps-sheet-close{ min-height:44px; padding:0; border:none; background:none; font-size:16px; cursor:pointer; }
+.ps-all-option, .ps-annulla{ max-width:100%; color:var(--ps-t2); font-weight:600; text-align:left; line-height:1.15; }
+.ps-all-option.is-scelta{ color:var(--ps-t); font-weight:800; }
+.ps-sheet-close{ color:var(--ps-blu); font-weight:700; }
+.ps-all-option:active, .ps-annulla:active, .ps-sheet-close:active{ opacity:.55; }
 
-.ps-modal-overlay.ps-open .ps-sheet-panel{ transform:translateY(0); }
-
-.ps-sheet-head{ display:flex; align-items:center; justify-content:space-between; padding:16px 18px 10px; border-bottom:.5px solid var(--hairline, rgba(74,68,61,.12)); flex-shrink:0; }
-
-.ps-sheet-title{ margin:0; font-size:17px; font-weight:800; }
-
-.ps-sheet-close{ width:30px; height:30px; border-radius:50%; border:none; background:var(--surface-2, #F5F1EA); color:var(--text-2, #8A8177); display:flex; align-items:center; justify-content:center; cursor:pointer; }
-
-.ps-sheet-close:active{ transform:scale(.9); }
-
-
-
-.ps-search-box{ margin:12px 16px; display:flex; align-items:center; gap:8px; background:var(--surface-2, #F5F1EA); border-radius:12px; padding:10px 12px; flex-shrink:0; }
-
-.ps-search-box svg{ width:16px; height:16px; color:var(--text-2, #8A8177); flex-shrink:0; }
-
-.ps-search-box input{ flex:1; min-width:0; border:none; outline:none; background:transparent; color:var(--text, #4A443D); font-size:15px; font-family:inherit; }
-
-
-
+.ps-search-box{ display:flex; align-items:center; gap:10px; min-height:46px; padding:0 4px; border-bottom:1px solid var(--ps-linea); flex-shrink:0; transition:border-color .2s; }
+.ps-search-box:focus-within{ border-color:var(--ps-blu); }
+.ps-search-box svg{ width:18px; height:18px; color:var(--ps-t3); flex-shrink:0; }
+.ps-search-box input{ flex:1; min-width:0; padding:0; border:none; outline:none; background:transparent; color:var(--ps-t); font-size:16.5px; font-weight:500; font-family:inherit; box-shadow:none; -webkit-appearance:none; appearance:none; }
+.ps-search-box input::placeholder{ color:var(--ps-t3); opacity:1; }
 .ps-view-tree{ display:flex; flex-direction:column; flex:1; min-height:0; }
 
-.ps-fav-head{
+.ps-strada{ display:flex; align-items:center; gap:6px; overflow-x:auto; border-bottom:1px solid var(--ps-linea); flex-shrink:0; scrollbar-width:none; }
+.ps-strada[hidden]{ display:none; }
+.ps-strada::-webkit-scrollbar{ display:none; }
+.ps-strada button{ min-height:42px; padding:0; border:none; background:none; color:var(--ps-blu); font-size:14px; font-weight:600; white-space:nowrap; cursor:pointer; }
+.ps-strada button:last-child{ color:var(--ps-t); font-weight:800; }
+.ps-strada svg{ width:12px; height:12px; color:var(--ps-t3); flex-shrink:0; }
 
-    font-size:9px; font-weight:600; letter-spacing:.18em; text-transform:uppercase;
+/* la barra di scorrimento si vede: con molti livelli dice quanto c'e' sotto */
+.ps-tree-scroll{ flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; margin:0 -14px; padding:0 14px 20px; scrollbar-width:thin; scrollbar-color:color-mix(in srgb, var(--ps-t) 32%, transparent) transparent; }
+.ps-tree-scroll::-webkit-scrollbar{ width:5px; }
+.ps-tree-scroll::-webkit-scrollbar-thumb{ border-radius:3px; background:color-mix(in srgb, var(--ps-t) 32%, transparent); }
+.ps-testo-sez{ padding:14px 0 4px; color:var(--ps-t2); font-size:13px; font-weight:700; }
 
-    color:var(--text-3, #B7AEA3); padding:10px 6px 6px;
+/* righe: preferiti, recenti, risultati e albero */
+.ps-riga{ display:flex; align-items:center; gap:6px; border-bottom:1px solid var(--ps-linea); }
+.ps-riga:last-child{ border-bottom:0; }
+.ps-riga-tasto{ flex:1; min-width:0; min-height:48px; display:flex; align-items:center; gap:12px; padding:0; border:none; background:none; color:var(--ps-t); text-align:left; cursor:pointer; }
+.ps-riga-tasto:active{ opacity:.55; }
+.ps-riga-testi{ flex:1; min-width:0; display:flex; flex-direction:column; }
+.ps-riga-testi b{ font-size:16px; font-weight:600; line-height:1.25; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ps-riga-testi small{ font-size:12.5px; font-weight:600; color:var(--ps-t3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ps-riga-testi mark{ background:none; color:var(--ps-blu); }
+.is-scelta > .ps-riga-tasto b{ font-weight:800; }
+.ps-punto, .ps-dot{ width:9px; height:9px; border-radius:50%; background:var(--row-color, #8E8E93); flex-shrink:0; }
+.ps-si{ width:17px; height:17px; color:var(--ps-blu); flex-shrink:0; }
+.ps-stella{ width:36px; min-height:42px; padding:0; border:none; background:none; color:var(--ps-t3); display:flex; align-items:center; justify-content:flex-end; flex-shrink:0; cursor:pointer; }
+.ps-stella svg{ width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; }
+.ps-stella.on{ color:#FF9F0A; }
+.ps-stella.on svg{ fill:currentColor; }
 
-}
+.ps-tutti-testa{ display:flex; align-items:center; gap:18px; margin-top:6px; padding-top:4px; border-top:1px solid var(--ps-linea); }
+.ps-tutti-testa > span{ flex:1; color:var(--ps-t2); font-size:13px; font-weight:700; }
+.ps-tutti-testa button{ position:relative; min-height:44px; padding:0; border:none; background:none; color:var(--ps-t3); font-size:13.5px; font-weight:600; cursor:pointer; }
+.ps-tutti-testa button.on{ color:var(--ps-t); font-weight:800; }
+.ps-tutti-testa button.on::after{ content:''; position:absolute; left:0; right:0; bottom:6px; height:2px; border-radius:2px; background:var(--ps-blu); }
 
-.ps-fav-row{
-
-    display:flex; align-items:baseline; gap:8px; width:100%; text-align:left;
-
-    padding:9px 8px; border:none; background:none; cursor:pointer; border-radius:12px;
-
-    font:inherit; color:var(--text, #4A443D);
-
-}
-
-.ps-fav-row:active{ background:var(--surface-2, #F5F1EA); }
-
-.ps-fav-dot{ width:9px; height:9px; border-radius:50%; flex-shrink:0; align-self:center; }
-
-.ps-fav-name{ font-size:15px; }
-
-.ps-fav-path{
-
-    font-size:11px; color:var(--text-3, #B7AEA3); margin-left:auto;
-
-    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:48%;
-
-}
-
-.ps-fav-sep{ height:1px; background:var(--hairline, rgba(74,68,61,.12)); margin:8px 6px 4px; }
-/* Il percorso accanto al nome, dentro i preferiti: dice da dove viene quel
-   progetto senza dover aprire l'albero. Va in fondo alla riga e si stringe per
-   primo, perché il nome è quello che si legge. */
-.ps-fav-node > .ps-row > .ps-fav-path{
-    margin-left:auto; padding-left:8px; flex:0 1 auto; min-width:0;
-    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-}
-/* solo la riga in cima porta il percorso: sui figli sarebbe la stessa cosa
-   ripetuta, e il posto lo prendono meglio i loro nomi */
-.ps-fav-node .ps-children .ps-fav-path{ display:none; }
-
-
-
-.ps-tree-scroll{ flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:2px 10px 14px; }
-
-.ps-all-option{
-
-    width:100%; display:flex; align-items:center; gap:10px; padding:12px 10px; border:none; background:none;
-
-    font-size:15px; font-weight:600; color:var(--text, #4A443D); border-radius:12px; cursor:pointer; text-align:left;
-
-}
-
-.ps-all-option:active{ background:var(--surface-2, #F5F1EA); }
-
-.ps-all-option::before{ content:''; width:11px; height:11px; border-radius:50%; background:var(--text-3, #B7AEA3); flex-shrink:0; }
-
-
-
+/* l'albero */
 .ps-row-wrap{ position:relative; }
+.ps-row{ display:flex; align-items:center; gap:11px; min-height:44px; }
+.ps-name{ flex:1; min-width:0; padding:10px 0; font-size:16px; font-weight:600; line-height:1.25; color:var(--ps-t2); cursor:pointer; overflow:hidden; text-overflow:ellipsis; }
+.ps-tree-radice > .ps-row-wrap > .ps-row .ps-name{ color:var(--ps-t); font-weight:700; }
+.ps-row-wrap.is-scelta > .ps-row .ps-name{ color:var(--ps-t); font-weight:800; }
+.ps-row > .ps-si{ display:none; }
+.ps-row-wrap.is-scelta > .ps-row > .ps-si{ display:block; }
+.ps-name-done{ opacity:.7; }
+.ps-name.ps-name-disabled{ color:var(--ps-t3) !important; opacity:.6; cursor:not-allowed; font-style:italic; }
+.ps-done-check{ color:var(--green, #34C759); margin-left:6px; font-weight:700; }
+.ps-arrow{ width:34px; height:42px; padding:0; border:none; background:none; color:var(--ps-t3); display:flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0; }
+.ps-arrow svg{ width:14px; height:14px; transition:transform .24s var(--spring, ease); }
+.ps-arrow.open svg{ transform:rotate(90deg); }
+.ps-row .ps-arrow + .ps-stella{ margin-left:-8px; }
+.ps-children{ margin-left:4px; padding-left:19px; border-left:1px solid color-mix(in srgb, var(--ps-t) 20%, transparent); }
+.ps-children.collapsed{ display:none; }
 
-.ps-row{ display:flex; align-items:center; gap:6px; padding:2px 0; }
+/* i cerchi */
+.ps-cerchi{ display:grid; grid-template-columns:repeat(auto-fill, minmax(62px, 1fr)); row-gap:8px; padding:6px 0 4px; }
+.ps-cerchio{ min-width:0; min-height:62px; padding:0 2px; border:none; background:none; color:var(--ps-t2); display:flex; flex-direction:column; align-items:center; gap:5px; cursor:pointer; }
+.ps-cerchio i{ position:relative; width:38px; height:38px; box-sizing:border-box; border-radius:50%; border:1.5px solid color-mix(in srgb, var(--ps-t) 20%, transparent); display:flex; align-items:center; justify-content:center; color:var(--row-color, #8E8E93); font-style:normal; font-size:15.5px; font-weight:800; transition:transform .16s var(--spring, ease), border-color .2s; }
+.ps-cerchio:active i{ transform:scale(.9); }
+.ps-cerchio.is-scelta i{ border:2.5px solid var(--row-color, #8E8E93); }
+.ps-cerchio span{ max-width:100%; font-size:12px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ps-cerchio.is-scelta span{ color:var(--ps-t); font-weight:800; }
+.ps-cerchio.is-spento{ opacity:.4; }
+.ps-cerchio i svg{ position:absolute; top:-5px; right:-6px; width:12px; height:12px; padding:1px; border-radius:8px; background:var(--ps-fondo); fill:#FF9F0A; }
 
-.ps-arrow{ width:34px; height:34px; margin:-4px 0; border:none; background:none; color:var(--text-3, #B7AEA3); display:flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0; transition:transform .28s var(--spring); }
-
-.ps-arrow svg{ width:13px; height:13px; flex-shrink:0; }
-
-.ps-arrow.open{ transform:rotate(90deg); }
-
-.ps-spacer{ width:34px; flex-shrink:0; }
-
-.ps-dot{ width:9px; height:9px; border-radius:50%; background:var(--row-color); flex-shrink:0; }
-
-.ps-name{ flex:1; padding:11px 8px; border-radius:11px; font-size:15px; font-weight:500; color:var(--text, #4A443D); cursor:pointer; }
-
-.ps-name:active{ background:var(--surface-2, #F5F1EA); }
-
-.ps-name-strong{ font-weight:700; }
-
-.ps-name-done{ color:var(--text-2, #8A8177); }
-
-.ps-name-disabled {
-
-    color: var(--text-3, #8E8E93) !important;
-
-    cursor: not-allowed !important;
-
-    font-style: italic;
-
-}
-
-.ps-name-disabled:active {
-
-    background: none !important; /* Rimuove l'effetto click grigio */
-
-}
-
-.ps-done-check{ color:var(--green); margin-left:6px; font-weight:700; }
-
-.ps-children{ margin-left:26px; border-left:1.5px solid var(--hairline, rgba(74,68,61,.12)); padding-left:6px; overflow:hidden; max-height:2000px; transition:max-height .32s var(--spring), opacity .25s; }
-
-.ps-children.collapsed{ max-height:0; opacity:0; pointer-events:none; }
-
-
-
-.ps-create-trigger{
-
-    display:flex; align-items:center; gap:8px; width:100%; margin-top:8px; padding:12px; border-radius:12px;
-
-    border:1.5px dashed var(--hairline-2); background:none; color:var(--blue); font-weight:700; font-size:14px; cursor:pointer;
-
-}
-
-.ps-create-trigger:active{ background:var(--blue-soft); }
-
-/* "Crea «...»" in fondo a una ricerca senza risultati. Ha il peso di un
-   invito, non di un errore: quando non si trova quello che si cerca, la cosa
-   utile da offrire e' farlo, non dire che non c'e'. */
-.ps-crea-vuoto{
-    display:flex; align-items:center; justify-content:center; gap:8px;
-    width:calc(100% - 32px); margin:14px 16px; padding:13px;
-    border:none; border-radius:13px; cursor:pointer; font:inherit; font-size:14.5px; font-weight:600;
-    background:var(--blue-soft, rgba(0,122,255,.09)); color:var(--blue, #007AFF);
-}
-.ps-crea-vuoto:active{ transform:scale(.98); }
-.ps-new-parent{
-    width:100%; padding:12px 13px; font-family:inherit; font-size:15px; font-weight:600;
-    color:var(--text, #4A443D); background:var(--surface-2, #F5F1EA);
-    border:none; border-radius:13px; -webkit-appearance:none; appearance:none;
-}
-
-.ps-view-create{ display:none; flex-direction:column; padding:16px 18px calc(18px + var(--safe-bottom, 0px)); }
-
+.ps-vuoto{ padding:24px 8px; text-align:center; color:var(--ps-t2); font-size:14px; font-weight:600; }
+.ps-create-trigger{ display:flex; align-items:center; gap:10px; width:100%; min-height:48px; padding:0; border:none; background:none; color:var(--ps-blu); font-size:15.5px; font-weight:600; text-align:left; cursor:pointer; }
+.ps-create-trigger:active{ opacity:.55; }
+.ps-view-create{ display:none; flex-direction:column; gap:16px; padding:12px 0 18px; }
 .ps-view-create.ps-active{ display:flex; }
-
 .ps-view-tree.ps-hidden{ display:none; }
-
-.ps-field label{ display:block; font-size:12px; font-weight:700; color:var(--text-2, #8A8177); text-transform:uppercase; letter-spacing:.5px; margin-bottom:6px; }
-
-.ps-field input{ width:100%; padding:13px 14px; border-radius:13px; border:none; background:var(--surface-2, #F5F1EA); color:var(--text, #4A443D); font-size:16px; font-family:inherit; box-shadow:inset 0 0 0 .5px var(--hairline, rgba(74,68,61,.12)); }
-
-.ps-create-actions{ display:flex; gap:10px; margin-top:16px; }
-
-.ps-btn{ flex:1; padding:13px; border-radius:13px; border:none; font-size:15px; font-weight:700; cursor:pointer; }
-
-.ps-btn-cancel{ background:var(--surface-2, #F5F1EA); color:var(--text, #4A443D); }
-
-.ps-btn-save{ background:var(--blue); color:#fff; box-shadow:var(--btn-hl); }
-
-.ps-btn-save:active, .ps-btn-cancel:active{ transform:scale(.97); }
-
-
-
+.ps-field label{ display:block; font-size:13px; font-weight:700; color:var(--ps-t2); }
+.ps-field input, .ps-new-parent{ width:100%; box-sizing:border-box; padding:11px 0; border:none; border-bottom:1px solid var(--ps-linea); border-radius:0; background:transparent; color:var(--ps-t); font-family:inherit; font-size:16.5px; font-weight:600; outline:none; box-shadow:none; -webkit-appearance:none; appearance:none; }
+.ps-field input:focus, .ps-new-parent:focus{ border-color:var(--ps-blu); }
+.ps-new-parent option{ color:#111; }
+.ps-create-actions{ display:flex; justify-content:space-between; }
+.ps-btn{ min-height:46px; padding:0; border:none; background:none; font-size:16px; font-weight:700; cursor:pointer; }
+.ps-btn-cancel{ color:var(--ps-t2); font-weight:600; }
+.ps-btn-save{ color:var(--ps-blu); }
 .ps-toast{
-
     position:fixed; left:50%; bottom:calc(28px + var(--safe-bottom, 0px)); transform:translate(-50%, 12px);
-
     background:rgba(28,28,30,.92); color:#fff; padding:11px 18px; border-radius:14px; font-size:13.5px; font-weight:600;
-
-    z-index:9900; opacity:0; pointer-events:none; transition:opacity .25s, transform .25s var(--spring);
-
-    -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
-
+    z-index:9900; opacity:0; pointer-events:none; transition:opacity .25s, transform .25s var(--spring, ease);
 }
-
 .ps-toast.show{ opacity:1; transform:translate(-50%, 0); }
-
+@media (prefers-reduced-motion: reduce){ .ps-sheet-panel, .ps-arrow svg, .ps-cerchio i{ transition:none; } }
 </style>
 
 <?php endif; ?>
@@ -931,728 +752,79 @@ if (!empty($ps_selected_id) && $ps_has_value === false) {
 
 
 
-<div id="<?php echo $ps_modal_id; ?>" class="ps-modal-overlay" data-sb-popup data-ps-uid="<?php echo htmlspecialchars($ps_uid, ENT_QUOTES); ?>" data-ps-hidden="<?php echo $ps_hidden_id; ?>" data-ps-text="<?php echo $ps_text_id; ?>" data-ps-widget="<?php echo $ps_widget_id; ?>" data-ps-title="<?php echo htmlspecialchars($ps_title, ENT_QUOTES); ?>">
-
-    <div class="ps-sheet-panel">
-
+<div id="<?php echo $ps_modal_id; ?>" class="ps-modal-overlay" data-sb-popup data-ps-uid="<?php echo htmlspecialchars($ps_uid, ENT_QUOTES); ?>" data-ps-hidden="<?php echo $ps_hidden_id; ?>" data-ps-text="<?php echo $ps_text_id; ?>" data-ps-widget="<?php echo $ps_widget_id; ?>" data-ps-title="<?php echo htmlspecialchars($ps_title, ENT_QUOTES); ?>" data-ps-current="<?php echo (int)$ps_selected_id; ?>" data-ps-recenti="<?php echo implode(',', ps_recenti((int)$current_user_id)); ?>">
+    <div class="ps-sheet-panel" role="dialog" aria-modal="true">
         <div class="ps-sheet-head">
-
+            <span class="ps-lato">
+                <?php if ($ps_show_all_option): ?>
+                <button type="button" class="ps-all-option" data-ps-select="0" data-ps-name="<?php echo htmlspecialchars($ps_all_option_label, ENT_QUOTES); ?>" data-ps-color=""><?php echo htmlspecialchars($ps_all_option_label, ENT_QUOTES); ?></button>
+                <?php else: ?>
+                <button type="button" class="ps-annulla" data-on-click="window.psClose(this.closest('.ps-modal-overlay'))"><?php te('comune.annulla'); ?></button>
+                <?php endif; ?>
+            </span>
             <h3 class="ps-sheet-title"><?php echo htmlspecialchars($ps_title, ENT_QUOTES); ?></h3>
-
-            <button type="button" class="ps-sheet-close" data-on-click="window.psClose(document.getElementById('<?php echo $ps_modal_id; ?>'))" aria-label="<?php te('comune.chiudi'); ?>">
-
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-
-            </button>
-
+            <span class="ps-lato"><button type="button" class="ps-sheet-close" data-on-click="window.psFatto(this.closest('.ps-modal-overlay'))"><?php te('progetti.ps_fatto'); ?></button></span>
         </div>
-
-
 
         <div class="ps-view-tree">
-
-            <div class="ps-search-box">
-
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-
-                <input type="text" placeholder="<?php te('progetti.ps_cerca'); ?>" data-on-input="window.psFilterTree(this.closest('.ps-modal-overlay'), this.value)" autocomplete="off">
-
-            </div>
-
-
-
+            <label class="ps-search-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+                <input type="text" placeholder="<?php te($ps_allow_create ? 'progetti.ps_cerca_o_crea' : 'progetti.ps_cerca'); ?>" aria-label="<?php te('progetti.ps_cerca'); ?>" autocomplete="off" autocapitalize="off">
+            </label>
+            <div class="ps-strada" hidden></div>
+            <?php /* Preferiti, recenti, risultati e cerchi li disegna il JS leggendo
+                     l'ALBERO: e' l'unico posto dove sta chi c'e', chi e' spento e
+                     chi e' nascosto (progetti.php e l'import lo ritoccano). */ ?>
             <div class="ps-tree-scroll">
-
-                <?php if ($ps_show_all_option): ?>
-
-                <button type="button" class="ps-all-option" data-ps-select="0" data-ps-name="<?php echo htmlspecialchars($ps_all_option_label, ENT_QUOTES); ?>" data-ps-color="">
-
-                    <?php echo htmlspecialchars($ps_all_option_label, ENT_QUOTES); ?>
-
-                </button>
-
-                <?php endif; ?>
-
-
-
-                <?php
-
-                /* Preferiti: in cima, con accanto il percorso in piccolo così
-
-                   si capisce da dove vengono senza aprire tutto l'albero. */
-
-                $ps_favs = [];
-
-                $ps_favs = sec_all("SELECT id, name, color, parent_id FROM projects WHERE user_id = ? AND is_favorite = 1 ORDER BY name", [(int)$current_user_id], 'i');
-
-
-
-                if (!empty($ps_favs)):
-
-                    /* percorso: risaliamo i genitori una volta sola per tutti */
-
-                    $psNames = [];
-
-                    $psParents = [];
-
-                    $psAllRows = sec_all("SELECT id, name, parent_id FROM projects WHERE user_id = ?", [(int)$current_user_id], 'i');
-                    if ($psAllRows) {
-                        foreach ($psAllRows as $ar) {
-
-                            $psNames[(int)$ar['id']] = $ar['name'];
-
-                            $psParents[(int)$ar['id']] = $ar['parent_id'] !== null ? (int)$ar['parent_id'] : 0;
-
-                        }
-
-                    }
-
-                ?>
-
-                <div class="ps-fav-block">
-                <div class="ps-fav-head"><?php te('progetti.ps_preferiti'); ?></div>
-                <?php foreach ($ps_favs as $fav):
-                    $path = [];
-                    $cur = isset($psParents[(int)$fav['id']]) ? $psParents[(int)$fav['id']] : 0;
-                    $guard = 0;
-                    while ($cur > 0 && $guard++ < 12) {
-                        if (isset($psNames[$cur])) array_unshift($path, $psNames[$cur]);
-                        $cur = isset($psParents[$cur]) ? $psParents[$cur] : 0;
-                    }
-                    /* Il preferito si disegna come un nodo dell'albero e non
-                       come una riga piatta: così si porta dietro i suoi
-                       sotto-progetti e la freccetta per aprirli. Prima la
-                       scorciatoia mostrava solo il progetto in cima, e per
-                       arrivare a un suo figlio bisognava chiudere i preferiti
-                       e ritrovare il ramo nell'albero — cioè fare a mano
-                       proprio quello che il preferito doveva evitare.
-                       Se non si trova nell'albero vuol dire che è escluso
-                       (di solito perché è il progetto che si sta modificando):
-                       in quel caso si salta, come lo salta l'albero. */
-                    $favNode = ps_find_in_tree($ps_tree, (int)$fav['id']);
-                    if (!$favNode) continue;
-                    ps_render_node($favNode, true, implode(' › ', $path));
-                endforeach; ?>
-                <div class="ps-fav-sep"></div>
+                <div class="ps-sezioni"></div>
+                <div class="ps-tutti-testa"><span><?php te('progetti.ps_tutti'); ?></span>
+                    <button type="button" data-ps-vista="albero"><?php te('progetti.ps_albero'); ?></button>
+                    <button type="button" data-ps-vista="cerchi"><?php te('progetti.ps_cerchi'); ?></button>
                 </div>
-                <?php endif; ?>
-
-
-
-                <?php if (!empty($ps_tree)): ?>
-
-                    <?php foreach ($ps_tree as $ps_node) { ps_render_node($ps_node); } ?>
-
-                <?php else: ?>
-
-                    <div style="padding:24px 8px; text-align:center; color:var(--text-2, #8A8177); font-size:14px;"><?php te('progetti.ps_vuoto'); ?></div>
-
-                <?php endif; ?>
-
-            </div>
-
-
-
-            <?php if ($ps_allow_create): ?>
-
-            <div style="padding:0 16px calc(16px + var(--safe-bottom, 0px));">
-
+                <div class="ps-tree-radice"><?php foreach ($ps_tree as $ps_node) { ps_render_node($ps_node); } ?></div>
+                <div class="ps-cerchi-tutti" hidden></div>
+                <?php if (empty($ps_tree)): ?><div class="ps-vuoto"><?php te('progetti.ps_vuoto'); ?></div><?php endif; ?>
+                <div class="ps-trovati" hidden></div>
+                <?php if ($ps_allow_create): ?>
                 <button type="button" class="ps-create-trigger" data-on-click="window.psSwitchView(this.closest('.ps-modal-overlay'), 'create')">
-
-                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-
-                    Nuovo progetto
-
+                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                    <span><?php te('progetti.nuovo_progetto'); ?></span>
                 </button>
-
+                <?php endif; ?>
             </div>
-
-            <?php endif; ?>
-
         </div>
 
-
-
         <?php if ($ps_allow_create): ?>
-
         <div class="ps-view-create">
-
             <div class="ps-field">
-
                 <label><?php te('progetti.ps_nome'); ?></label>
-
                 <input type="text" class="ps-new-name" placeholder="<?php te('progetti.ps_esempio'); ?>">
-
             </div>
-
-            <!-- Dove va a finire. Prima ogni progetto creato al volo nasceva in
-                 cima all'albero, e chi lo creava da dentro un contesto preciso
-                 (una materia, un esame) doveva poi andarlo a spostare a mano in
-                 progetti: due passaggi che, avendo fretta, si saltano — e il
-                 progetto resta orfano alla radice. Qui si sceglie subito, e il
-                 valore proposto e' quello che si stava guardando. -->
+            <!-- Dove va a finire: si sceglie subito, e il valore proposto e'
+                 quello che si stava guardando. -->
             <div class="ps-field">
-
                 <label><?php te('progetti.ps_dentro_a'); ?></label>
-
                 <select class="ps-new-parent">
                     <option value="0"><?php echo sec_h(t('progetti.nessun_padre')); ?></option>
 <?php foreach ($ps_flat as $ps_riga): ?>
                     <option value="<?php echo (int)$ps_riga['id']; ?>"><?php echo str_repeat('&nbsp;&nbsp;', (int)$ps_riga['depth']) . sec_h($ps_riga['name']); ?></option>
 <?php endforeach; ?>
                 </select>
-
             </div>
-
             <div class="ps-create-actions">
-
                 <button type="button" class="ps-btn ps-btn-cancel" data-on-click="window.psSwitchView(this.closest('.ps-modal-overlay'), 'tree')"><?php te('comune.annulla'); ?></button>
-
                 <button type="button" class="ps-btn ps-btn-save" data-on-click="window.psSubmitCreate(this.closest('.ps-modal-overlay'))"><?php te('progetti.ps_crea'); ?></button>
-
             </div>
-
         </div>
-
         <?php endif; ?>
-
     </div>
-
 </div>
 
-
-
 <?php if (!defined('PS_SCRIPT_EMITTED')): define('PS_SCRIPT_EMITTED', true); ?>
-
-<script nonce="<?php echo sec_nonce(); ?>">
-
-(function () {
-
-    'use strict';
-
-
-
-    function psOpen(modal) {
-
-        if (!modal) return;
-
-        psPortalModals();
-
-        modal.classList.add('ps-open');
-
-        document.documentElement.classList.add('sb-locked');
-
-    }
-
-    function psClose(modal) {
-
-        if (!modal) return;
-
-        modal.classList.remove('ps-open');
-
-        setTimeout(function () {
-
-            if (!document.querySelector('.ps-modal-overlay.ps-open')) document.documentElement.classList.remove('sb-locked');
-
-        }, 300);
-
-    }
-
-
-
-    function psApplySelection(overlay, id, name, color) {
-
-        var hiddenId = overlay.getAttribute('data-ps-hidden');
-
-        var textId = overlay.getAttribute('data-ps-text');
-
-        var widgetId = overlay.getAttribute('data-ps-widget');
-
-        var hidden = document.getElementById(hiddenId);
-
-        var text = document.getElementById(textId);
-
-        var widget = document.getElementById(widgetId);
-
-        if (hidden) hidden.value = id;
-
-        /* Si tiene traccia di cosa e' selezionato adesso: e' quello che la
-           creazione propone come progetto padre. Sull'overlay e non in una
-           variabile perche' di selettori ce n'e' piu' d'uno per pagina, ognuno
-           con la sua scelta. */
-        overlay.setAttribute('data-ps-current', String(id || 0));
-
-        if (text) text.textContent = name;
-
-        var trigger = widget ? widget.querySelector('.ps-trigger') : null;
-
-        if (trigger) {
-
-            if (parseInt(id, 10) > 0) {
-
-                trigger.classList.add('ps-has-value');
-
-                trigger.style.setProperty('--row-color', color || '#8E8E93');
-
-            } else {
-
-                trigger.classList.remove('ps-has-value');
-
-                trigger.style.removeProperty('--row-color');
-
-            }
-
-        }
-
-        var detailUid = overlay.getAttribute('data-ps-uid');
-
-        var ev = new CustomEvent('projectselected', { bubbles: true, detail: { uid: detailUid, id: parseInt(id, 10), name: name, color: color } });
-
-        (widget || document).dispatchEvent(ev);
-
-        psClose(overlay);
-
-    }
-
-
-
-    function psSwitchView(overlay, view) {
-
-        var treeView = overlay.querySelector('.ps-view-tree');
-
-        var createView = overlay.querySelector('.ps-view-create');
-
-        if (!treeView || !createView) return;
-
-        if (view === 'create') {
-
-            treeView.classList.add('ps-hidden');
-
-            createView.classList.add('ps-active');
-
-            var nameInput = createView.querySelector('.ps-new-name');
-
-            /* Quello che si stava cercando diventa il nome del progetto nuovo:
-               chi cerca "Analisi 2" e non lo trova sta gia' dicendo come si
-               chiama. Riscriverlo daccapo e' il passaggio che fa rinunciare. */
-            var cerca = overlay.querySelector('.ps-search-box input');
-            if (nameInput && !nameInput.value && cerca && cerca.value.trim()) {
-                nameInput.value = cerca.value.trim();
-            }
-            /* Il padre proposto e' quello che si sta guardando: se il selettore
-               era gia' su un progetto, il nuovo nasce dentro quello. Resta
-               cambiabile — e' una proposta, non una decisione presa al posto
-               dell'utente. */
-            var parentSel = createView.querySelector('.ps-new-parent');
-            var giaScelto = overlay.getAttribute('data-ps-current') || '0';
-            if (parentSel && giaScelto !== '0' && parentSel.querySelector('option[value="' + giaScelto + '"]')) {
-                parentSel.value = giaScelto;
-            }
-
-            if (nameInput) { nameInput.value = ''; setTimeout(function () { nameInput.focus(); }, 280); }
-
-        } else {
-
-            treeView.classList.remove('ps-hidden');
-
-            createView.classList.remove('ps-active');
-
-        }
-
-    }
-
-
-
-    var psToastTimer = null;
-
-    function psShowToast(msg) {
-
-        var toast = document.querySelector('.ps-toast');
-
-        if (!toast) {
-
-            toast = document.createElement('div');
-
-            toast.className = 'ps-toast';
-
-            document.body.appendChild(toast);
-
-        }
-
-        toast.textContent = msg;
-
-        toast.classList.add('show');
-
-        clearTimeout(psToastTimer);
-
-        psToastTimer = setTimeout(function () { toast.classList.remove('show'); }, 2200);
-
-    }
-
-
-
-    function psEscapeHtml(s) {
-
-        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-
-        });
-
-    }
-
-
-
-    function psBuildNodeHTML(node) {
-
-        var color = node.color || '#8E8E93';
-
-        return '<div class="ps-row-wrap" style="--row-color:' + color + ';">' +
-
-            '<div class="ps-row"><span class="ps-spacer"></span><span class="ps-dot"></span>' +
-
-            '<span class="ps-name" data-ps-select="' + node.id + '" data-ps-name="' + psEscapeHtml(node.name) + '" data-ps-color="' + color + '" data-ps-search="' + psEscapeHtml(node.name.toLowerCase()) + '">' + psEscapeHtml(node.name) + '</span>' +
-
-            '</div></div>';
-
-    }
-
-
-
-    function psSubmitCreate(overlay) {
-
-        var createView = overlay.querySelector('.ps-view-create');
-
-        var nameInput = createView ? createView.querySelector('.ps-new-name') : null;
-
-        var name = nameInput ? nameInput.value.trim() : '';
-
-        if (!name) { if (nameInput) nameInput.focus(); return; }
-
-        var parentSel = createView ? createView.querySelector('.ps-new-parent') : null;
-        var parentId = parentSel ? (parseInt(parentSel.value, 10) || 0) : 0;
-
-        var saveBtn = overlay.querySelector('.ps-btn-save');
-
-        if (saveBtn) { saveBtn.disabled = true; saveBtn.style.opacity = '.6'; }
-
-
-
-        fetch('../projects/project_selector.php?ps_ajax=create_project', {
-
-            method: 'POST',
-
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-
-            body: 'name=' + encodeURIComponent(name) + '&parent_id=' + parentId
-
-        })
-
-        .then(function (r) { return r.json(); })
-
-        .then(function (data) {
-
-            if (saveBtn) { saveBtn.disabled = false; saveBtn.style.opacity = '1'; }
-
-            if (!data.success) { psShowToast(data.error || <?php echo json_encode(t('progetti.ps_errore_creazione'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>); return; }
-
-            var scroll = overlay.querySelector('.ps-tree-scroll');
-
-            if (scroll) scroll.insertAdjacentHTML('beforeend', psBuildNodeHTML(data));
-
-            psSwitchView(overlay, 'tree');
-
-            psApplySelection(overlay, data.id, data.name, data.color);
-
-            psShowToast(<?php echo json_encode(t('progetti.ps_creato'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>);
-
-        })
-
-        .catch(function () {
-
-            if (saveBtn) { saveBtn.disabled = false; saveBtn.style.opacity = '1'; }
-
-            psShowToast(<?php echo json_encode(t('progetti.ps_errore_rete'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>);
-
-        });
-
-    }
-
-
-
-    function psPortalModals() {
-
-        document.querySelectorAll('.ps-modal-overlay').forEach(function (m) {
-
-            if (m.parentElement !== document.body) document.body.appendChild(m);
-
-        });
-
-    }
-
-
-
-    document.addEventListener('click', function (e) {
-
-        var openBtn = e.target.closest('[data-ps-open]');
-
-        if (openBtn) { psOpen(document.getElementById(openBtn.getAttribute('data-ps-open'))); return; }
-
-
-
-        var selectEl = e.target.closest('[data-ps-select]');
-
-        if (selectEl) {
-
-            var overlay = selectEl.closest('.ps-modal-overlay');
-
-            if (overlay) psApplySelection(overlay, selectEl.getAttribute('data-ps-select'), selectEl.getAttribute('data-ps-name'), selectEl.getAttribute('data-ps-color'));
-
-            return;
-
-        }
-
-
-
-        var arrow = e.target.closest('.ps-arrow');
-
-        if (arrow) {
-
-            // Lasciamo gestire l'espansione all'attributo data-on-click (gestito da standout_events.js)
-
-            return;
-
-        }
-
-
-
-        if (e.target.classList && e.target.classList.contains('ps-modal-overlay')) {
-
-            psClose(e.target);
-
-        }
-
-    });
-
-
-
-    document.addEventListener('input', function (e) {
-
-        if (!e.target.matches('.ps-search-box input')) return;
-
-        var overlay = e.target.closest('.ps-modal-overlay');
-
-        if (overlay) psFilterTree(overlay, e.target.value);
-
-    });
-
-
-
-    /* Il blocco dei preferiti sparisce se la ricerca non ci trova niente
-       dentro: da quando i preferiti sono nodi veri il filtro li nasconde uno
-       a uno, e senza questo resterebbe in cima la scritta «Preferiti» con il
-       vuoto sotto. */
-    function psFavVisibili(overlay) {
-        var blocco = overlay.querySelector('.ps-fav-block');
-        if (!blocco) return;
-        var vivi = blocco.querySelectorAll('.ps-row-wrap');
-        var uno = false;
-        vivi.forEach(function (w) { if (w.style.display !== 'none') uno = true; });
-        blocco.style.display = uno ? '' : 'none';
-    }
-
-    function psFilterTree(overlay, raw) {
-        var q = ps_norm(raw);
-        var wraps = overlay.querySelectorAll('.ps-row-wrap');
-        if (!q) {
-            wraps.forEach(function (w) { w.style.display = ''; });
-            overlay.querySelectorAll('.ps-children').forEach(function (c) { /* lascia lo stato collapsed com'era */ });
-            psFavVisibili(overlay);
-            return;
-        }
-
-        wraps.forEach(function (w) { w.style.display = 'none'; });
-
-        wraps.forEach(function (w) {
-
-            var nameEl = w.querySelector(':scope > .ps-row .ps-name');
-
-            var text = nameEl ? (nameEl.getAttribute('data-ps-search') || '') : '';
-
-            if (text.indexOf(q) !== -1) {
-
-                w.style.display = '';
-
-                var p = w.parentElement;
-
-                while (p && p !== overlay) {
-
-                    if (p.classList && p.classList.contains('ps-row-wrap')) { p.style.display = ''; }
-
-                    if (p.classList && p.classList.contains('ps-children')) { p.classList.remove('collapsed'); }
-
-                    p = p.parentElement;
-
-                }
-            }
-        });
-        psFavVisibili(overlay);
-        psProponiCreazione(overlay, raw);
-    }
-
-    /* La ricerca a vuoto non e' un vicolo cieco. Se nessun progetto ha quel
-       nome, sotto compare "Crea «...»": e' il momento esatto in cui l'utente
-       ha scoperto che il progetto non esiste, e mandarlo a cercare il tasto
-       "Nuovo progetto" in fondo alla lista, o peggio in un'altra pagina, e' il
-       passaggio che fa rinunciare — e un blocco senza progetto e' un blocco
-       fuori da tutte le statistiche. */
-    function psProponiCreazione(overlay, raw) {
-        var testo = String(raw || '').trim();
-        var vecchio = overlay.querySelector('.ps-crea-vuoto');
-        if (vecchio) vecchio.remove();
-        if (!testo) return;
-        if (!overlay.querySelector('.ps-view-create')) return;   // creazione spenta su questa pagina
-
-        var visibili = 0;
-        overlay.querySelectorAll('.ps-row-wrap').forEach(function (w) {
-            if (w.style.display !== 'none') visibili++;
-        });
-        if (visibili) return;
-
-        var scroll = overlay.querySelector('.ps-tree-scroll');
-        if (!scroll) return;
-        var b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'ps-crea-vuoto';
-        b.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" '
-            + 'stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'
-            + '<span></span>';
-        b.querySelector('span').textContent = <?php echo json_encode(t('progetti.ps_crea_nome'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>.replace('{nome}', testo);
-        b.addEventListener('click', function () { psSwitchView(overlay, 'create'); });
-        scroll.appendChild(b);
-    }
-    function ps_norm(s) { return String(s || '').toLowerCase().trim(); }
-
-
-
-    document.addEventListener('keydown', function (e) {
-
-        if (e.key !== 'Escape') return;
-
-        var open = document.querySelector('.ps-modal-overlay.ps-open');
-
-        if (open) psClose(open);
-
-    });
-
-
-
-    window.psOpen = window.psOpen || psOpen;
-
-    window.psClose = window.psClose || psClose;
-
-    window.psSwitchView = window.psSwitchView || psSwitchView;
-
-    window.psSubmitCreate = window.psSubmitCreate || psSubmitCreate;
-
-    window.psFilterTree = window.psFilterTree || psFilterTree;
-
-    window.psToggleTree = window.psToggleTree || function (id, btn) {
-
-        var wrap = btn.closest('.ps-row-wrap');
-
-        var kids = wrap ? wrap.querySelector('.ps-children') : null;
-
-        if (kids) { kids.classList.toggle('collapsed'); btn.classList.toggle('open'); }
-
-    };
-
-    /* Espande l'albero fino a rendere visibile il nodo con quell'id: apre il suo
-
-       padre, il padre del padre, ecc. Serve quando modifichi un sotto-progetto e
-
-       vuoi che il selettore si apra già "srotolato" fin lì (richiesta 4). */
-
-    window.psExpandTo = window.psExpandTo || function (overlay, id) {
-
-        if (!overlay || !id) return;
-
-        var target = overlay.querySelector('.ps-row-wrap[data-ps-id="' + id + '"]');
-
-        if (!target) return;
-
-        var node = target.parentElement;
-
-        while (node && node !== overlay) {
-
-            if (node.classList && node.classList.contains('ps-children')) {
-
-                node.classList.remove('collapsed');
-
-                // ruota anche la freccetta della riga che possiede questo gruppo di figli
-
-                var owner = node.closest('.ps-row-wrap');
-
-                var arrow = owner ? owner.querySelector(':scope > .ps-row > .ps-arrow') : null;
-
-                if (arrow) arrow.classList.add('open');
-
-            }
-
-            node = node.parentElement;
-
-        }
-
-        // richiesta 4: apri anche i figli DEL nodo stesso (un livello in più),
-
-        // così il selettore mostra il progetto e ciò che ci sta sotto
-
-        var ownKids = target.querySelector(':scope > .ps-children');
-
-        if (ownKids) {
-
-            ownKids.classList.remove('collapsed');
-
-            var ownArrow = target.querySelector(':scope > .ps-row > .ps-arrow');
-
-            if (ownArrow) ownArrow.classList.add('open');
-
-        }
-
-        // porta il nodo nella vista, se la lista è scrollabile
-
-        try {
-
-            var scroll = overlay.querySelector('.ps-tree-scroll');
-
-            if (scroll && target.scrollIntoView) target.scrollIntoView({ block: 'nearest' });
-
-        } catch (e) {}
-
-    };
-
-
-
-    /* API pubblica per impostare la selezione via JS (es. da progetti.php quando
-
-       arrivi già con un progetto in query string) senza dover aprire il popup */
-
-    window.psSetValue = window.psSetValue || function (modalId, id, name, color) {
-
-        var overlay = document.getElementById(modalId);
-
-        if (overlay) {
-
-            psApplySelection(overlay, id, name, color);
-
-            if (parseInt(id, 10) > 0) window.psExpandTo(overlay, parseInt(id, 10));
-
-        }
-
-    };
-
-})();
-
-</script>
-
+<script type="application/json" id="psTesti"><?php echo json_encode([
+    'preferiti' => t('progetti.ps_preferiti'), 'recenti' => t('progetti.ps_recenti'), 'dentro' => t('progetti.ps_dentro_nome'),
+    'nessuno' => t('progetti.ps_nessun_risultato'), 'crea' => t('progetti.ps_crea_nome'), 'preferito' => t('progetti.ps_preferito'),
+    'errCrea' => t('progetti.ps_errore_creazione'), 'creato' => t('progetti.ps_creato'), 'errRete' => t('progetti.ps_errore_rete'),
+], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
+<script nonce="<?php echo sec_nonce(); ?>" src="<?php echo PWA_BASE; ?>projects/project_selector.js?v=<?php echo @filemtime(__DIR__ . '/project_selector.js') ?: 1; ?>"></script>
 <?php endif; ?>

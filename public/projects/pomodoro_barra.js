@@ -668,11 +668,23 @@ function caricaFrammento(url, dove){
             var script = culla.querySelectorAll('script');
             for (var i = 0; i < script.length; i++) script[i].parentNode.removeChild(script[i]);
             dove.insertBefore(culla, dove.firstChild);
+            var attese = [];
             for (var k = 0; k < script.length; k++) {
                 var s = document.createElement('script');
-                s.textContent = script[k].textContent;
+                if (script[k].type) s.type = script[k].type;
+                if (script[k].id) s.id = script[k].id;
+                /* con un indirizzo il codice arriva dopo: chi ha chiesto il
+                   frammento deve aspettarlo, non trovarlo a meta' */
+                if (script[k].src) {
+                    s.async = false;
+                    s.src = script[k].src;
+                    attese.push(new Promise(function (ok, no) { s.onload = ok; s.onerror = no; }));
+                } else {
+                    s.textContent = script[k].textContent;
+                }
                 document.body.appendChild(s);
             }
+            return Promise.all(attese);
         });
 }
 

@@ -9293,6 +9293,8 @@ window.fcOpenLinkProject = function(){
         return;
     }
     
+    if (window.psOpen) { window.psOpen(modal); return; }
+
     // 2. APERTURA FORZATA E MANUALE (Bypassa completamente window.psOpen)
     // Spostiamo il modale in fondo al body per evitare conflitti di z-index o overflow
     if (modal.parentElement !== document.body) {
