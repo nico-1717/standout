@@ -222,24 +222,30 @@ $('ppDimConta').addEventListener('click', function () {
 
 /* ---- in basso: i progetti da riprendere e la riga di oggi ---- */
 var bassoFirma = '';
+/* prima quello che si fa ogni giorno e oggi manca ancora, poi gli ultimi studiati */
+function proposte() {
+    var altri = function (r) { return r.id !== projectId; };
+    var fare = (giornata.ogni_giorno || []).filter(altri).slice(0, 3);
+    return fare.concat(giornata.recenti.filter(altri).filter(function (r) { return !fare.some(function (f) { return f.id === r.id; }); })).slice(0, Math.max(2, fare.length));
+}
 function disegnaBasso() {
-    var lista = giornata.recenti.filter(function (r) { return r.id !== projectId; }).slice(0, 2);
+    var lista = proposte();
     var oggi = giornata.oggi.map(function (p) { return { ms: Core.msDa(p.da), sec: p.sec, colore: p.colore || '#8E8E93' }; });
     var firma = JSON.stringify([lista, oggi, prefs.len, mode, Math.floor(Date.now() / 60000), soliti.f]);
     if (firma === bassoFirma) return; bassoFirma = firma;
     $('ppRecenti').innerHTML = lista.map(function (r) {
         var via = (STATE0.project_paths && STATE0.project_paths[r.id]) || [r.nome], m = P.breve(durataRecente(r) * 60);
-        return '<li><button type="button" class="pp-rec" data-id="' + r.id + '"><i style="background:' + P.tinte(r.colore).punto + '"></i><b>' + esc(r.nome) + '</b><span>' + esc(via.slice(0, -1).join(' · ')) + '</span></button>'
+        return '<li><button type="button" class="pp-rec" data-id="' + r.id + '"><i style="background:' + P.tinte(r.colore).punto + '"></i><b>' + esc(r.nome) + '</b><span>' + esc((r.daily ? [r.daily] : []).concat(via.slice(0, -1)).join(' · ')) + '</span></button>'
             + (mode === 0 ? '<em>' + m + '</em>' : '') + '<button type="button" class="pp-vai" data-id="' + r.id + '" aria-label="' + esc(T('pomodoro.pp_avvia', { nome: r.nome, dur: mode === 0 ? m : T('pomodoro.cronometro') })) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg></button></li>';
     }).join('');
     var riga = P.rigaDiOggi(oggi, Date.now()), tot = oggi.reduce(function (n, p) { return n + p.sec; }, 0);
     $('ppOggiTot').textContent = P.breve(Math.floor(tot / 60) * 60).replace(/^0s$/, '0m');
     $('ppOggiRiga').innerHTML = riga.blocchi.map(function (b) { return '<i style="left:' + b.x.toFixed(2) + '%;width:' + b.w.toFixed(2) + '%;background:' + esc(b.colore) + '"></i>'; }).join('') + '<u style="left:' + riga.adesso.toFixed(2) + '%"></u>';
 }
-function durataRecente(r) { var sua = durataDi(r.id); return sua ? sua[0] : (r.min || soliti.f); }
+function durataRecente(r) { if (r.daily) return r.min; var sua = durataDi(r.id); return sua ? sua[0] : (r.min || soliti.f); }
 $('ppRecenti').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
-    var r = giornata.recenti.filter(function (x) { return String(x.id) === b.getAttribute('data-id'); })[0]; if (!r) return;
+    var r = proposte().filter(function (x) { return String(x.id) === b.getAttribute('data-id'); })[0]; if (!r) return;
     var m = durataRecente(r);
     finoMs = null; usaProgetto(r.id, r.nome, r.colore, true); durF = m; disegna();
     if (b.classList.contains('pp-vai')) { chiediNotifiche(); avvia({ ricorda: 0 }); }
