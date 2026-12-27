@@ -146,9 +146,25 @@
         S.forEach(function (x) { var g = giorno(x); if (!ult || ult.g !== g) out.push(ult = { g: g, sec: 0, righe: [] }); ult.sec += x.sec; ult.righe.push(x); });
         return out;
     }
+    /* ogni settimana: i suoi giorni, i secondi di lunedi'...domenica (barre) e il mese sotto cui sta,
+       che per una settimana a cavallo e' quello in cui si e' studiato di piu' */
     function settimane(S) {
         var out = [], ult = null;
-        perGiorno(S).forEach(function (d) { var l = lunedi(d.g); if (!ult || ult.lun !== l) out.push(ult = { lun: l, sec: 0, giorni: [] }); ult.sec += d.sec; ult.giorni.push(d); });
+        perGiorno(S).forEach(function (d) {
+            var l = lunedi(d.g);
+            if (!ult || ult.lun !== l) out.push(ult = { lun: l, sec: 0, giorni: [], barre: [0, 0, 0, 0, 0, 0, 0], mese: '' });
+            ult.sec += d.sec; ult.giorni.push(d); ult.barre[giornoSett(d.g)] += d.sec;
+        });
+        out.forEach(function (w) {
+            var m = perMese([].concat.apply([], w.giorni.map(function (d) { return d.righe; })));
+            w.mese = Object.keys(m).sort(function (a, b) { return m[b] - m[a] || (a < b ? 1 : -1); })[0];
+        });
+        return out;
+    }
+    /* { primo del mese: secondi } */
+    function perMese(S) {
+        var out = {};
+        S.forEach(function (x) { var m = primoMese(giorno(x)); out[m] = (out[m] || 0) + x.sec; });
         return out;
     }
     /* un giorno diviso per progetto, dal piu' studiato: le barre della settimana */
@@ -205,5 +221,5 @@
 
     radice.PhLogica = { due: due, piu: piu, giornoSett: giornoSett, lunedi: lunedi, primoMese: primoMese, mesePiu: mesePiu, fineMese: fineMese, giorno: giorno, minuti: minuti, ora: ora,
         durata: durata, somma: somma, piega: piega, strada: strada, discendenti: discendenti, vuoto: vuoto, quanti: quanti, periodo: periodo, filtra: filtra, cerca: cerca,
-        perGiorno: perGiorno, settimane: settimane, fette: fette, gruppi: gruppi, albero: albero, daControllare: daControllare, accavalla: accavalla };
+        perGiorno: perGiorno, settimane: settimane, perMese: perMese, fette: fette, gruppi: gruppi, albero: albero, daControllare: daControllare, accavalla: accavalla };
 })(typeof window === 'undefined' ? globalThis : window);

@@ -65,12 +65,26 @@
 .ph-overlay .ph-avvia{ width:100%; min-height:50px; display:flex; align-items:center; gap:9px; border-bottom:1px solid var(--ph-linea); font-size:15.5px; font-weight:700; }
 .ph-overlay .ph-avvia{ color:var(--ph-blu); }
 .ph-avvia .ph-ic{ fill:currentColor; }
-.ph-overlay .ph-sett{ width:100%; min-height:50px; display:flex; align-items:center; gap:9px; font-size:17px; border-top:1px solid var(--ph-linea); }
-.ph-overlay .ph-corpo > .ph-sett:first-child, .ph-overlay .ph-ctl + .ph-sett, .ph-overlay .ph-avvia + .ph-sett{ border-top:0; }
+/* la lista: il mese come titolo, sotto le settimane con sette barrette (lunedi' - domenica) */
+.ph-mese-t{ display:flex; align-items:baseline; gap:12px; padding:20px 0 4px; }
+.ph-corpo > .ph-mese-t:first-child{ padding-top:12px; }
+.ph-mese-t h3{ flex:1; margin:0; font-size:24px; font-weight:800; letter-spacing:-.03em; line-height:1.2; }
+.ph-mese-t span{ font-size:14px; font-weight:600; color:var(--ph-t3); font-variant-numeric:tabular-nums; }
+.ph-overlay .ph-sett{ width:100%; min-height:48px; display:flex; align-items:center; gap:12px; font-size:16px; color:var(--ph-t2); font-variant-numeric:tabular-nums; }
+.ph-overlay .ph-sett b{ font-weight:600; }
 .ph-sett b:first-child{ flex:1; }
-.ph-sett.su b + b, .ph-totale b, .ph-periodo > b:last-child{ color:var(--ph-blu); }
-.ph-sett .ph-ic, .ph-pr > .ph-ic, .ph-ctl-testa .ph-ic{ width:17px; height:17px; color:var(--ph-t3); transition:transform .24s var(--spring, ease); }
-.ph-sett.su .ph-ic, .ph-pr.su > .ph-ic, .ph-ctl.su .ph-ctl-testa .ph-ic{ transform:rotate(180deg); }
+.ph-sett b:last-child{ min-width:74px; text-align:right; }
+.ph-overlay .ph-sett.su b{ font-weight:800; }
+.ph-sett.su b:first-child{ color:var(--ph-blu); }
+.ph-sett.su b:last-child{ color:var(--ph-t); }
+.ph-sett:active{ opacity:.6; }
+.ph-barrette{ display:flex; align-items:flex-end; gap:3px; height:22px; }
+.ph-barrette i{ width:5px; height:2.5px; border-radius:2px; background:color-mix(in srgb, var(--ph-t) 18%, transparent); }
+.ph-barrette i.si{ background:color-mix(in srgb, var(--ph-blu) 62%, var(--ph-t3)); }
+.ph-sett.su .ph-barrette i.si{ background:var(--ph-blu); }
+.ph-totale b, .ph-periodo > b:last-child{ color:var(--ph-blu); }
+.ph-pr > .ph-ic, .ph-ctl-testa .ph-ic{ width:17px; height:17px; color:var(--ph-t3); transition:transform .24s var(--spring, ease); }
+.ph-pr.su > .ph-ic, .ph-ctl.su .ph-ctl-testa .ph-ic{ transform:rotate(180deg); }
 .ph-gg{ display:flex; justify-content:space-between; padding:12px 0 2px; color:var(--ph-t2); font-size:13.5px; font-weight:800; }
 .ph-gg span + span{ color:var(--ph-t3); font-weight:700; }
 .ph-gg.grande{ padding-top:16px; color:var(--ph-t); font-size:17px; }

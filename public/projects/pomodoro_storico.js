@@ -61,6 +61,12 @@
         return stesso ? +a.slice(8) + ' – ' + +b.slice(8) + ' ' + data(b, { month: 'long' }) + (altroAnno(b) ? ' ' + b.slice(0, 4) : '') : data(a, corto) + ' – ' + data(b, corto) + (altroAnno(a) ? ' ' + b.slice(0, 4) : '');
     }
     function nomeSett(lun) { var q = L.lunedi(oggi); return lun === q ? T('pomodoro.st_questa_sett') : lun === L.piu(q, -7) ? T('pomodoro.st_scorsa_sett') : intervallo(lun, L.piu(lun, 6)); }
+    /* «21 – 27»; col nome del mese solo dalla parte che non e' del mese scritto sopra: «30 Nov – 6» */
+    function giorniSett(w) {
+        var f = L.piu(w.lun, 6);
+        function g(d) { return +d.slice(8) + (L.primoMese(d) === w.mese ? '' : ' ' + maiuscola(data(d, { month: 'short' }).replace('.', ''))); }
+        return g(w.lun) + ' – ' + g(f);
+    }
     function quando(g) { return g === oggi ? T('pomodoro.st_oggi') : g === L.piu(oggi, -1) ? T('pomodoro.st_ieri') : null; }
     function ore(x) { return x.s.slice(11, 16) + ' – ' + x.f.slice(11, 16); }
     function nSess(n) { return n === 1 ? T('pomodoro.st_1_sessione') : T('pomodoro.st_n_sessioni', { n: n }); }
@@ -254,10 +260,14 @@
         if (!scelta && ctx.progetto) out.push(tasto('ph-avvia', function () { window.location.href = 'pomodoro.php?project_id=' + encodeURIComponent(ctx.progetto); }, ic('via'), T('pomodoro.avvia_su_questo')));
         if (!scelta) out.push(controlla());
         if (!W.length) return out.concat(vuoto());
+        var mesi = L.perMese(R), mese = '';
         W.slice(0, quanteSett).forEach(function (w, i) {
-            var su = aperte[w.lun] === undefined ? i === 0 : aperte[w.lun];
-            var testa = tasto('ph-sett' + (su ? ' su' : ''), function () { aperte[w.lun] = !su; disegna(); }, h('b', '', nomeSett(w.lun)), h('b', '', L.durata(w.sec)), ic('giu'));
+            if (w.mese !== mese) { mese = w.mese; out.push(h('div', 'ph-mese-t', h('h3', '', maiuscola(data(mese, { month: 'long' })) + (altroAnno(mese) ? ' ' + mese.slice(0, 4) : '')), h('span', '', L.durata(mesi[mese])))); }
+            var su = aperte[w.lun] === undefined ? i === 0 : aperte[w.lun], max = Math.max.apply(null, w.barre) || 1, barre = h('i', 'ph-barrette');
+            w.barre.forEach(function (sec) { var b = h('i', sec ? 'si' : ''); if (sec) b.style.height = Math.max(4, sec / max * 22) + 'px'; barre.append(b); });
+            var testa = tasto('ph-sett' + (su ? ' su' : ''), function () { aperte[w.lun] = !su; disegna(); }, h('b', '', giorniSett(w)), barre, h('b', '', L.durata(w.sec)));
             testa.setAttribute('aria-expanded', su ? 'true' : 'false');
+            testa.setAttribute('aria-label', nomeSett(w.lun) + ', ' + L.durata(w.sec));
             out.push(testa);
             if (su) w.giorni.forEach(function (d) { out.push(capo('ph-gg', giornoBreve(d.g), L.durata(d.sec)), righe(d.righe)); });
         });
