@@ -64,6 +64,7 @@ function pr_id_ricordato(): int {
 }
 
 require_once __DIR__ . '/../../lib/progetti_note.php';   // prog_nota_vuota(), prog_nota_pulita()
+require_once __DIR__ . '/../../lib/piano_ripete.php';   // i minuti di oggi di quello che si ripete
 
 function prog_resolve_color($parentId, $userId) {
         $parentId = intval($parentId);
