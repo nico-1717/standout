@@ -279,6 +279,40 @@ function mfc_parola_esempio(): string {
         exit;
     }
 
+    /* --- LE CARTE FRA CUI SCEGLIERE (?scegli_figlie=1&fc_id=) ---
+       L'elenco del popup «Scegli fra le carte che hai» (fc_pick_subcards.js):
+       tutte le carte dell'utente, quelle dello stesso mazzo per prime, con in
+       chiaro solo le parole che servono a riconoscerle. Chi non puo' diventare
+       sottocarta arriva lo stesso, col motivo: una carta che manca e basta
+       sembra una carta persa. */
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['scegli_figlie'])) {
+        ob_clean();
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        $padreId = sec_int($_GET['fc_id'] ?? 0, 0);
+        [$fcW, $fcP] = fc_filtro_corso('c');
+        $padre = sec_one("SELECT i.category_id FROM " . fc_t('cards') . " i JOIN " . fc_t('decks') . " c ON c.id = i.category_id
+                           WHERE i.id = ? AND c.user_id = ?" . $fcW, array_merge([$padreId, $current_user_id], $fcP));
+        if (!$padre) { echo json_encode(['success' => false, 'error' => t('fc.non_proprietario')]); exit; }
+        $mazzo = (int)$padre['category_id'];
+        $carte = []; $mazzi = [];
+        foreach (sec_all("SELECT i.id, i.category_id, i." . fc_col_fronte() . " AS q, i." . fc_col_retro() . " AS a, c.name,
+                                 EXISTS(SELECT 1 FROM " . fc_t('subcards') . " ch WHERE ch.parent_id = i.id) AS madre
+                            FROM " . fc_t('cards') . " i JOIN " . fc_t('decks') . " c ON c.id = i.category_id
+                           WHERE c.user_id = ? AND i.id <> ?" . $fcW . "
+                           ORDER BY (i.category_id = ?) DESC, c.name ASC, i.category_id ASC, i.custom_order ASC, i.id ASC",
+                         array_merge([$current_user_id, $padreId], $fcP, [$mazzo])) as $r) {
+            $mazzi[(int)$r['category_id']] = (string)$r['name'];
+            $c = ['id' => (int)$r['id'], 'm' => (int)$r['category_id'], 'q' => mfc_testo_piano($r['q']), 'a' => mfc_testo_piano($r['a'])];
+            if ((int)$r['madre'] === 1) $c['no'] = 'madre';
+            elseif (!fc_retro_ci_sta($r['a'])) $c['no'] = 'lunga';
+            $carte[] = $c;
+        }
+        echo json_encode(['success' => true, 'mazzo' => $mazzo, 'mazzi' => (object)$mazzi, 'carte' => $carte],
+                         JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        exit;
+    }
+
     // --- SALVATAGGIO / ELIMINAZIONE ---
     if ($_SERVER["REQUEST_METHOD"] == "POST" && (isset($_POST['fc_id']) || isset($_POST['child_id']))) {
 
@@ -567,6 +601,7 @@ function mfc_parola_esempio(): string {
     <script src="<?php echo PWA_BASE; ?>fc/fc_image_editor.js?v=<?php echo @filemtime(__DIR__ . '/fc_image_editor.js') ?: 1; ?>"></script>
     <script src="<?php echo PWA_BASE; ?>fc/fc_vocab_gap.js?v=<?php echo @filemtime(__DIR__ . '/fc_vocab_gap.js') ?: 1; ?>"></script>
     <script src="<?php echo PWA_BASE; ?>fc/fc_examples_modal.js?v=<?php echo @filemtime(__DIR__ . '/fc_examples_modal.js') ?: 1; ?>"></script>
+    <script defer src="<?php echo PWA_BASE; ?>fc/fc_pick_subcards.js?v=<?php echo @filemtime(__DIR__ . '/fc_pick_subcards.js') ?: 1; ?>"></script>
     <?php if (fc_is_vocab()): ?><script src="<?php echo PWA_BASE; ?>fc/fc_vocab_examples.js?v=<?php echo @filemtime(__DIR__ . '/fc_vocab_examples.js') ?: 1; ?>"></script><?php endif; ?>
     <?php if (!fc_is_vocab()): ?><script src="<?php echo PWA_BASE; ?>fc/fc_improve_card.js?v=<?php echo @filemtime(__DIR__ . '/fc_improve_card.js') ?: 1; ?>"></script><?php endif; ?>
 
@@ -1187,6 +1222,12 @@ function mfc_parola_esempio(): string {
                             <span class="fc-figlio-n">+</span>
                             <span class="fc-figlio-testi"><span class="fc-figlio-q"><?php te('fc.mfc_aggiungi_sottocarta'); ?></span></span>
                         </a>
+                        <?php /* Oppure una o piu' carte che ci sono gia': il popup
+                                 e' in fondo alla pagina, lo muove fc_pick_subcards.js. */ ?>
+                        <button type="button" class="fc-figlio fc-figlio-nuovo" data-fcp-apri aria-haspopup="dialog">
+                            <span class="fc-figlio-n"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+                            <span class="fc-figlio-testi"><span class="fc-figlio-q"><?php te('fc.mfc_scegli_esistenti'); ?></span></span>
+                        </button>
                     </div>
                 </section>
                 <?php endif; ?>
@@ -2390,6 +2431,31 @@ function mfc_parola_esempio(): string {
 
     <?php include __DIR__ . '/fc_examples_modal.php'; ?>
 
+<?php /* SCEGLI FRA LE CARTE CHE HAI (solo carta padre che esiste gia') */ ?>
+<?php if (($fc_modo ?? '') === 'edit' && empty($is_child) && !empty($row)): ?>
+<div class="fcp-velo" id="fcpVelo" data-padre="<?php echo (int)$id; ?>"
+     data-lista="<?php echo sec_h(fc_url('fc_card_edit.php', ['scegli_figlie' => 1, 'fc_id' => (int)$id])); ?>"
+     data-unisci="<?php echo sec_h(fc_url('fc_view.php', ['category_id' => (int)$category_id])); ?>" hidden>
+    <div class="fcp-foglio" role="dialog" aria-modal="true" aria-labelledby="fcpTitolo">
+        <div class="fcp-testa">
+            <div>
+                <h3 id="fcpTitolo"><?php te('fc.mfc_scegli_titolo'); ?></h3>
+                <p><?php te('fc.mfc_scegli_sotto'); ?></p>
+            </div>
+            <button type="button" class="fcp-x" data-fcp-chiudi aria-label="<?php te('comune.chiudi'); ?>">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+        <label class="fcp-cerca">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="search" id="fcpCerca" autocomplete="off" placeholder="<?php te('fc.mfc_scegli_cerca'); ?>" aria-label="<?php te('fc.mfc_scegli_cerca'); ?>">
+        </label>
+        <div class="fcp-lista" id="fcpLista"></div>
+        <p class="fcp-errore" id="fcpErrore" role="alert" hidden></p>
+        <button type="button" class="fcp-ok" id="fcpOk" disabled></button>
+    </div>
+</div>
+<?php endif; ?>
 <div class="fc-conf-overlay" id="fcConfermaUscita">
     <div class="fc-conf-panel">
         <b><?php te('fc.ifc_modifiche_titolo'); ?></b>

@@ -323,6 +323,14 @@ function fc_colonne_contenuto(): array {
         : ['question_desc', 'question_image', 'question_audio', 'answer_desc', 'answer_image', 'answer_audio'];
 }
 
+/** Quanto puo' essere lunga la traduzione di una parola figlia (la colonna e' piu' corta di quella della carta). */
+const FC_RETRO_FIGLIA_MAX = 255;
+
+/** Vero se il retro di una carta ci sta intero in una sottocarta: unendola verrebbe tagliato. */
+function fc_retro_ci_sta(?string $retro): bool {
+    return !fc_is_vocab() || mb_strlen((string)$retro) <= FC_RETRO_FIGLIA_MAX;
+}
+
 /* ----------------------------------------------------------------------------
    VERSO DI UNA PARTITA DI LINGUA
    ----------------------------------------------------------------------------

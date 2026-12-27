@@ -419,6 +419,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action'])) {
         $nati = [];
         $father_id = sec_int($_POST['father_id'], 1);
         $miei = fc_solo_mie($_POST['selected_ids'] ?? [], $current_user_id);
+        /* nell'ordine in cui sono state scelte, non in quello del database */
+        $miei = array_values(array_intersect(array_unique(array_map('intval', (array)($_POST['selected_ids'] ?? []))), $miei));
         /* anche il padre dev'essere una carta sua */
         if (!empty($miei) && fc_solo_mie([$father_id], $current_user_id)) {
             $c_order = (int)(sec_one("SELECT MAX(custom_order) AS m FROM " . fc_t('subcards') . " WHERE parent_id = ?",
@@ -427,6 +429,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action'])) {
                 if ($child_id === $father_id) continue;
                 $row = sec_one("SELECT * FROM " . fc_t('cards') . " WHERE id = ?", [$child_id]);
                 if (!$row) continue;
+                /* Una carta con delle sottocarte sue non si unisce: la riga
+                   vecchia si cancella, e loro se ne andrebbero con lei. La
+                   pagina gia' non la fa scegliere, ma qui e' il posto in cui
+                   si perderebbero davvero. Lo stesso per una traduzione troppo
+                   lunga per una sottocarta: verrebbe tagliata. */
+                if (sec_one("SELECT 1 AS x FROM " . fc_t('subcards') . " WHERE parent_id = ? LIMIT 1", [$child_id])) continue;
+                if (!fc_retro_ci_sta($row[fc_col_retro()] ?? '')) continue;
                 $cols = fc_colonne_contenuto();
                 sec_q("INSERT INTO " . fc_t('subcards') . " (parent_id, " . implode(', ', $cols) . ", custom_order)
                        VALUES (?, " . implode(', ', array_fill(0, count($cols), '?')) . ", ?)",
@@ -444,7 +453,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action'])) {
                 sec_q("DELETE FROM " . fc_t('cards') . " WHERE id = ?", [$child_id]);
                 $c_order++;
             }
-            sec_q("UPDATE " . fc_t('cards') . " SET is_father = 1 WHERE id = ?", [$father_id]);
+            if ($nati) sec_q("UPDATE " . fc_t('cards') . " SET is_father = 1 WHERE id = ?", [$father_id]);
         }
     } 
     elseif ($action === 'unjoin') {
