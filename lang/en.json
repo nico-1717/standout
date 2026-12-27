@@ -412,6 +412,7 @@
     "pp_via_oggi": "take it off the calendar",
     "pp_sql": "Run the new database file first",
     "pp_minuti_di": "{giorno}, minutes",
+    "pp_e": "{a} and {b}",
     "nt_obiettivo": "{dur} to your goal",
     "nt_obiettivo_testo": "You have done {fatto} of {tot} today.",
     "nt_obiettivo_dom": "Your goal today is {tot}. Have you studied?",

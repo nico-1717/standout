@@ -412,6 +412,7 @@
     "pp_via_oggi": "toglilo dal calendario",
     "pp_sql": "Prima esegui il nuovo file del database",
     "pp_minuti_di": "{giorno}, minuti",
+    "pp_e": "{a} e {b}",
     "nt_obiettivo": "Ti mancano {dur}",
     "nt_obiettivo_testo": "Oggi hai fatto {fatto} su {tot}.",
     "nt_obiettivo_dom": "L’obiettivo di oggi è {tot}. Hai studiato?",

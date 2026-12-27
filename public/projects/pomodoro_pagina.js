@@ -232,7 +232,7 @@ var LINGUA = !T.lingua || T.lingua === 'en' ? 'en-GB' : T.lingua;   // «28 Janu
 function giorno(i, come) { return new Date(2024, 0, 1 + i).toLocaleDateString(LINGUA, { weekday: come }); }   // il primo gennaio 2024 era lunedi'
 function elencoGiorni(l) {
     var n = l.map(function (i) { return giorno(i, l.length > 2 ? 'short' : 'long'); });
-    try { return new Intl.ListFormat(LINGUA, { type: 'conjunction' }).format(n); } catch (e) { return n.join(', '); }
+    return n.length > 1 ? T('pomodoro.pp_e', { a: n.slice(0, -1).join(', '), b: n[n.length - 1] }) : n[0];
 }
 function quanto(r) {
     var quando = r.ripete && r.settimana ? nomiGiorni(r.settimana) : T('pomodoro.pp_calendario');
