@@ -185,6 +185,13 @@ html.pomo-bar-attiva .cl-su{ top:var(--pomo-bar-h, 20px); }
 .cl-ov .cl-bt{ display:flex; flex-direction:column; align-items:center; gap:2px; flex-shrink:0; } .cl-bt em{ max-width:112px; font-size:14px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .cl-bt small, .cl-ip small{ font-size:11.5px; white-space:nowrap; }
 .cl-pp{ flex:1; min-width:0; display:flex; align-items:flex-end; gap:6px; overflow-x:auto; scrollbar-width:none; } .cl-pp::-webkit-scrollbar{ display:none; } .cl-pp > :first-child{ margin-left:auto; }
 .cl-ip{ display:flex; flex-direction:column; align-items:center; gap:2px; flex-shrink:0; cursor:ns-resize; touch-action:pan-x; -webkit-user-select:none; user-select:none; border-radius:10px; } .cl-ip em{ font-size:12.5px; font-weight:700; letter-spacing:-.02em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cl-ip{ position:relative; } .cl-tetto{ position:absolute; left:-3px; right:-3px; height:3px; pointer-events:none; background:radial-gradient(circle,var(--text) 1.4px,transparent 1.8px) center/calc((100% - 3px)/7) 3px repeat-x; }
+/* i giorni di un progetto divisi fra le sue parti */
+.cl-gg{ display:flex; gap:6px; margin:12px -4px 0; padding:10px 4px 0; border-top:1px solid var(--cl-l); overflow-x:auto; scrollbar-width:none; } .cl-gg::-webkit-scrollbar{ display:none; }
+.cl-gi{ width:36px; flex-shrink:0; display:flex; flex-direction:column; align-items:center; cursor:ns-resize; touch-action:pan-x; -webkit-user-select:none; user-select:none; } .cl-gi small{ height:15px; margin:auto 0 4px; color:var(--cl-t2); font-size:11px; line-height:15px; font-weight:600; letter-spacing:-.02em; white-space:nowrap; }
+.cl-gi span{ width:36px; display:flex; flex-direction:column; border-radius:9px; overflow:hidden; } .cl-gi i{ min-height:0; display:grid; place-items:center; color:#fff; font-style:normal; font-size:11.5px; font-weight:800; letter-spacing:-.03em; overflow:hidden; } .cl-gi i + i{ border-top:2px solid var(--cl-f); }
+.cl-gi.scelto span{ box-shadow:0 0 0 2.5px var(--text); } .cl-gi.chiesto span{ box-shadow:0 0 0 2.5px color-mix(in srgb,var(--text) 45%,var(--cl-f)); } .cl-gi b{ margin-top:5px; font-size:15px; line-height:19px; } .cl-gi em{ height:14px; color:var(--cl-t2); font-size:11px; line-height:14px; font-style:normal; font-weight:600; }
+.cl-detto{ min-height:40px; margin-top:4px; text-align:center; } .cl-detto b{ display:block; font-size:15.5px; font-weight:700; } .cl-ov .cl-detto p{ margin:1px 0 0; color:var(--cl-t2); font-size:13px; line-height:17.5px; font-weight:500; }
 @keyframes clOnda{ to{ transform:translateX(var(--w)); } } .cl-onda{ animation:clOnda 3.2s linear infinite; }
 
 /* quello che si ripete: il totale, e a chi va */
