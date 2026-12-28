@@ -3256,16 +3256,20 @@ function prCollegaDeck(id, cat, sposta) {
         if (d && d.ok) { location.reload(); return; }
         var o = d && d.occupa; if (!o) throw new Error('x');
         if (o.tipo !== 'lui') { window.prToast(prMazzoFrase(o)); return; }
-        document.getElementById('prConfirmTitle').textContent = T('progetti.mazzo_sposta_titolo', { mazzo: o.mazzo, progetto: o.progetto });
-        document.getElementById('prConfirmMsg').textContent = T('progetti.mazzo_sposta_testo');
-        document.getElementById('prConfirmActions').innerHTML = '<button type="button" class="pr-btn pr-btn-neutral" id="prMazzoSi"></button><button type="button" class="pr-btn pr-btn-cancel" data-on-click="prCloseConfirm()">' + T('comune.annulla') + '</button>';
-        var si = document.getElementById('prMazzoSi'); si.textContent = T('progetti.mazzo_sposta_si');
-        si.addEventListener('click', function () { si.disabled = true; prCollegaDeck(id, cat, true); });
-        document.getElementById('prConfirmOverlay').classList.add('show');
+        prMazzoChiedi(o, function () { prCollegaDeck(id, cat, true); });
     }).catch(function () { window.prToast(T('comune.errore_generico')); });
 }
+/* E' gia' di un altro progetto: viene qui solo se lo dice lui. */
+window.prMazzoChiedi = function (o, fai) {
+    document.getElementById('prConfirmTitle').textContent = T('progetti.mazzo_sposta_titolo', { mazzo: o.mazzo, progetto: o.progetto });
+    document.getElementById('prConfirmMsg').textContent = T('progetti.mazzo_sposta_testo');
+    document.getElementById('prConfirmActions').innerHTML = '<button type="button" class="pr-btn pr-btn-neutral" id="prMazzoSi"></button><button type="button" class="pr-btn pr-btn-cancel" data-on-click="prCloseConfirm()">' + T('comune.annulla') + '</button>';
+    var si = document.getElementById('prMazzoSi'); si.textContent = T('progetti.mazzo_sposta_si');
+    si.addEventListener('click', function () { si.disabled = true; fai(); });
+    document.getElementById('prConfirmOverlay').classList.add('show');
+};
 function prMazzoFrase(o) { return T('progetti.' + { lui: 'materia_gia_collegata', padre: 'materia_padre_gia_collegata', figlio: 'sotto_materia_gia_collegata' }[o.tipo], { materia: o.mazzo, progetto: o.progetto }); }
-/* Per un progetto che ancora non c'e' (nuovo.js): la frase che dice di chi e' gia' il mazzo, o '' se e' libero. */
+/* Per un progetto che ancora non c'e' (nuovo.js): di chi e' gia' il mazzo ({tipo, mazzo, progetto, frase}), o null se e' libero. */
 window.prMazzoPreso = function (cat) {
     var tipo = {}, x, g = 0; tipo[cat] = 'lui';
     if (cat > 0) {
@@ -3273,7 +3277,9 @@ window.prMazzoPreso = function (cat) {
         Object.keys(CAT_PARENT).forEach(function (k) { for (var y = CAT_PARENT[k] || 0, n = 0; y > 0 && n++ < 100; y = CAT_PARENT[y] || 0) if (y === cat) { tipo[k] = tipo[k] || 'figlio'; break; } });
     }
     var l = CAT_LINKS.filter(function (k) { return tipo[k.category_id]; }).sort(function (a, b) { return (tipo[b.category_id] === 'lui') - (tipo[a.category_id] === 'lui'); })[0];
-    return l ? prMazzoFrase({ tipo: tipo[l.category_id], mazzo: l.nome || CAT_NAME[l.category_id] || '', progetto: l.project_name }) : '';
+    if (!l) return null;
+    var o = { tipo: tipo[l.category_id], mazzo: l.nome || CAT_NAME[l.category_id] || '', progetto: l.project_name }; o.frase = prMazzoFrase(o);
+    return o;
 };
 window.prScegliDeck = function (id, attuale, soloLingua) {
     var modale = document.getElementById('cs-modal-category') || document.getElementById('cat-selector-modal');

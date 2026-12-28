@@ -208,7 +208,12 @@ var ascolta = null;
 function scegliMazzo() {
     var m = document.getElementById('cs-modal-category'); if (!m) return; if (ascolta) document.removeEventListener('categoryselected', ascolta);
     if (window.prScegliDeck && window.prScegliDeck.ascolta) document.removeEventListener('categoryselected', window.prScegliDeck.ascolta);
-    ascolta = function (e) { document.removeEventListener('categoryselected', ascolta); ascolta = null; if (!N) return; var gia = e.detail && +e.detail.id && window.prMazzoPreso ? window.prMazzoPreso(+e.detail.id) : ''; if (gia) { window.prToast(gia); return; } N.mazzo = e.detail && +e.detail.id ? { id: +e.detail.id, nome: e.detail.name || '' } : 0; testaD(); };
+    ascolta = function (e) {
+        document.removeEventListener('categoryselected', ascolta); ascolta = null; if (!N) return;
+        var id = e.detail ? +e.detail.id : 0, gia = id && window.prMazzoPreso ? window.prMazzoPreso(id) : null;
+        var prendi = function () { if (!N) return; N.mazzo = id ? { id: id, nome: e.detail.name || '', sposta: !!gia } : 0; testaD(); };
+        if (!gia) prendi(); else if (gia.tipo !== 'lui') window.prToast(gia.frase); else window.prMazzoChiedi(gia, function () { window.prCloseConfirm(); prendi(); });
+    };
     document.addEventListener('categoryselected', ascolta); window.csOpen(m);
 }
 
@@ -321,7 +326,7 @@ function tocco(e) { var b = e.target.closest('[data-n]'); if (!b || b.disabled |
 function salva() {
     if (!N.nome.trim()) { toast(t('serve_nome')); nome().focus(); return; }
     var b = el.querySelector('[data-n=fatto]'), z = mazzo(), con = N.tipo === 'esame' || N.tipo === 'entro'; b.disabled = true;
-    manda('crea_albero', { nome: N.nome.trim(), colore: N.colore, padre: N.padre, data: con ? N.data : null, esame: N.tipo === 'esame', giorno: N.giorno, tutto: N.tutto, mazzo: z && z.id ? z.id : z,
+    manda('crea_albero', { nome: N.nome.trim(), colore: N.colore, padre: N.padre, data: con ? N.data : null, esame: N.tipo === 'esame', giorno: N.giorno, tutto: N.tutto, mazzo: z && z.id ? z.id : z, sposta: !!(z && z.sposta),
         parti: N.parti.filter(function (p) { return p.nome.trim(); }).map(function (p) { return { nome: p.nome.trim(), liv: p.liv, colore: p.colore, data: p.data, giorno: p.giorno, tutto: p.tutto, nota: p.nota }; }) })
         .then(function (d) {
             var qui = window.PG ? window.PG.id : 0;

@@ -60,9 +60,10 @@ function prog_crea_albero(int $uid, array $d): int {
             fc_tempo_collega_corso($uid, -sec_int($mazzo), $id, true); $mazzo = 0;
         } else {
             $mazzo = sec_int($mazzo, 0);
-            if ($mazzo > 0 && (!sec_one("SELECT id FROM fc_study_decks WHERE id = ? AND user_id = ?", [$mazzo, $uid], 'ii') || prog_mazzo_occupato($uid, $mazzo, $id))) $mazzo = 0;
+            $occupa = $mazzo > 0 && sec_one("SELECT id FROM fc_study_decks WHERE id = ? AND user_id = ?", [$mazzo, $uid], 'ii') ? prog_mazzo_occupato($uid, $mazzo, $id) : ['tipo' => 'no'];
+            if ($occupa && !($occupa['tipo'] === 'lui' && !empty($d['sposta']))) $mazzo = 0;   // di un altro progetto: viene qui solo se l'ha detto lui
         }
-        if ($mazzo > 0) sec_q("INSERT INTO fc_study_deck_projects (project_id, fc_category_id) VALUES (?, ?)", [$id, $mazzo], 'ii');
+        if ($mazzo > 0) { require_once __DIR__ . '/fc_tempo.php'; fc_tempo_collega_mazzo($uid, $mazzo, $id); }
         mysqli_commit($conn);
     } catch (Throwable $e) { mysqli_rollback($conn); throw $e; }
     return $id;

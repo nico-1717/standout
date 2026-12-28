@@ -114,6 +114,10 @@ fc_tempo_collega_mazzo($u, $m, $fc);
 ok($legati($m) === [$fc] && $dove($q1) === $fc && $dove($q2) === $al, 'spostato: lascia quello di prima e porta le sue partite, non quelle degli altri');
 sec_q("DELETE FROM fc_study_deck_projects WHERE fc_category_id = ?", [$m]); fc_tempo_collega_mazzo($u, $m, $al);
 ok($legati($m) === [$al] && $legati($mx) === [] && $dove($q1) === $al, 'scollegato e poi collegato altrove: le partite vengono lo stesso; il progetto aveva un mazzo, ora ha questo');
+$cl = progetto($u, 'Con lingua'); $fl = progetto($u, 'Flashcards', $cl);
+sec_q("INSERT INTO fc_vocab_courses (user_id, known_lang, learn_lang, project_id) VALUES (?, 'it', 'fr-FR', ?)", [$u, $fl]); $kl = (int)sec_insert_id();
+$uso = fc_tempo_collega($u, $mx, $cl);
+ok($uso && $uso['created'] && $uso['id'] !== $fl && $uso['name'] === 'Fisica' && (int)sec_one("SELECT project_id FROM fc_vocab_courses WHERE id = ?", [$kl])['project_id'] === $fl && $dove($q2) === $uso['id'], 'il sotto-progetto «Flashcards» ha una lingua: resta sua, il mazzo ne ha uno col suo nome');
 $tot = (int)sec_one("SELECT SUM(duration_seconds) AS s FROM pomodoro_sessions WHERE user_id = ?", [$u])['s'];
 ok($tot === 1200, "le ore sono sempre quelle ($tot)");
 

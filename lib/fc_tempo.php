@@ -293,14 +293,15 @@ function fc_tempo_senza_progetto(int $uid, int $gameId): array {
 }
 
 /**
- * Collega un mazzo a un progetto scelto: si usa (o nasce) il sotto-progetto «Flashcards»; se e' gia' di un altro mazzo
- * (un progetto ne ha uno solo), il sotto-progetto prende il nome del mazzo. Ritorna il progetto usato e se e' nuovo.
+ * Collega un mazzo a un progetto scelto: si usa (o nasce) il sotto-progetto «Flashcards»; se ha gia' un altro mazzo o una
+ * lingua (un progetto ne ha uno solo), il sotto-progetto prende il nome del mazzo. Ritorna il progetto usato e se e' nuovo.
  */
 function fc_tempo_collega(int $uid, int $mazzo, int $progetto): ?array {
     $p = sec_one("SELECT id, name FROM projects WHERE id = ? AND user_id = ?", [$progetto, $uid], 'ii');
     $m = sec_one("SELECT id, name FROM fc_study_decks WHERE id = ? AND user_id = ?", [$mazzo, $uid], 'ii');
     if (!$p || !$m) return null;
-    $libero = fn(int $id): bool => !sec_one("SELECT 1 AS x FROM fc_study_deck_projects WHERE project_id = ? AND fc_category_id <> ?", [$id, $mazzo], 'ii');
+    $libero = fn(int $id): bool => !sec_one("SELECT 1 AS x FROM fc_study_deck_projects WHERE project_id = ? AND fc_category_id <> ?", [$id, $mazzo], 'ii')
+        && !sec_one("SELECT 1 AS x FROM fc_vocab_courses WHERE project_id = ? AND user_id = ?", [$id, $uid], 'ii');   // la sua lingua non si scollega da sola
     $figlio = fn(string $n) => sec_one("SELECT id, name FROM projects WHERE user_id = ? AND parent_id = ? AND LOWER(name) = LOWER(?) ORDER BY id LIMIT 1", [$uid, $progetto, $n], 'iis');
     $uso = null; $nuovo = 'Flashcards';
     if (mb_strtolower(trim($p['name'])) === 'flashcards') { if ($libero((int)$p['id'])) $uso = $p; else $nuovo = $m['name']; }
