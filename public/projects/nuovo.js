@@ -208,7 +208,7 @@ var ascolta = null;
 function scegliMazzo() {
     var m = document.getElementById('cs-modal-category'); if (!m) return; if (ascolta) document.removeEventListener('categoryselected', ascolta);
     if (window.prScegliDeck && window.prScegliDeck.ascolta) document.removeEventListener('categoryselected', window.prScegliDeck.ascolta);
-    ascolta = function (e) { document.removeEventListener('categoryselected', ascolta); ascolta = null; if (!N) return; N.mazzo = e.detail && +e.detail.id ? { id: +e.detail.id, nome: e.detail.name || '' } : 0; testaD(); };
+    ascolta = function (e) { document.removeEventListener('categoryselected', ascolta); ascolta = null; if (!N) return; var gia = e.detail && +e.detail.id && window.prMazzoPreso ? window.prMazzoPreso(+e.detail.id) : ''; if (gia) { window.prToast(gia); return; } N.mazzo = e.detail && +e.detail.id ? { id: +e.detail.id, nome: e.detail.name || '' } : 0; testaD(); };
     document.addEventListener('categoryselected', ascolta); window.csOpen(m);
 }
 

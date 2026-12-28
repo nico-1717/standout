@@ -80,9 +80,9 @@ $n = (int)sec_one("SELECT COUNT(*) AS n FROM sync_changes WHERE seq > ? AND user
 ok($n === (int)sec_one("SELECT v FROM sync_meta WHERE k = ?", ['fc_passate:' . $u])['v'] && $n === 10, "ogni riga nuova e' nel registro per il telefono ($n)");
 sec_q("DELETE FROM pomodoro_sessions WHERE uuid = ?", [$a]); fc_tempo_passate($u);
 ok(!riga($a), 'una volta sola: quella tolta a mano non ritorna');
-lega($m3, $p1); fc_tempo_orfane($u);
+lega($m3, $p1); fc_tempo_segui($u, $p1);
 ok(($r = riga($sola)) && (int)$r['project_id'] === $p1 && (int)$r['duration_seconds'] === 120, 'collegato il mazzo, il tempo di prima va al suo progetto');
-sec_q("UPDATE pomodoro_sessions SET project_id = NULL WHERE uuid = ?", [$gonfia]); fc_tempo_orfane($u);
+sec_q("UPDATE pomodoro_sessions SET project_id = NULL WHERE uuid = ?", [$gonfia]); fc_tempo_segui($u, $figlio);
 ok(($r = riga($gonfia)) && (int)$r['project_id'] === $figlio && (int)$r['duration_seconds'] === 900, 'e il tempo corretto resta corretto');
 
 echo "Le lingue\n";
@@ -103,6 +103,19 @@ $r = fc_tempo_collega_corso($u, $de, $eng, true);
 ok(($r['id'] ?? 0) === $eng && $di($de) === $eng && $di($en) === 0 && $dove($x3) === $eng && $dove($x1) === $eng, 'dal progetto si puo\' scambiare');
 ok(($r = fc_tempo_collega_corso($u, $de, 0)) && $r['id'] === 0 && $di($de) === 0 && $dove($x3) === $eng, 'scollegata: il tempo gia\' fatto resta');
 ok(fc_tempo_collega_corso($u, $en, 999999999) === null && fc_tempo_collega_corso($u, 999999999, $eng) === null, 'niente di chi non c\'e\'');
+
+echo "Un mazzo in un progetto solo\n";
+$u = utente(); $su = progetto($u, 'English'); $fc = progetto($u, 'Flashcards', $su); $al = progetto($u, 'Altro');
+$m = mazzo($u, 'English'); $mv = mazzo($u, 'Verbs', $m); $mx = mazzo($u, 'Fisica'); lega($m, $su); lega($mx, $al);
+$q1 = durata(partita($u, [carta($mv)]), '2026-11-03 10:00:00', 600); $q2 = durata(partita($u, [carta($mx)]), '2026-11-03 12:00:00', 600); fc_tempo_passate($u);
+$legati = fn(int $c): array => array_map(fn($r) => (int)$r['project_id'], sec_all("SELECT project_id FROM fc_study_deck_projects WHERE fc_category_id = ?", [$c]));
+ok($dove($q1) === $su, 'prima e\' del progetto sopra');
+fc_tempo_collega_mazzo($u, $m, $fc);
+ok($legati($m) === [$fc] && $dove($q1) === $fc && $dove($q2) === $al, 'spostato: lascia quello di prima e porta le sue partite, non quelle degli altri');
+sec_q("DELETE FROM fc_study_deck_projects WHERE fc_category_id = ?", [$m]); fc_tempo_collega_mazzo($u, $m, $al);
+ok($legati($m) === [$al] && $legati($mx) === [] && $dove($q1) === $al, 'scollegato e poi collegato altrove: le partite vengono lo stesso; il progetto aveva un mazzo, ora ha questo');
+$tot = (int)sec_one("SELECT SUM(duration_seconds) AS s FROM pomodoro_sessions WHERE user_id = ?", [$u])['s'];
+ok($tot === 1200, "le ore sono sempre quelle ($tot)");
 
 echo "A caso, secondo per secondo\n";
 for ($giro = 0; $giro < 40; $giro++) {
@@ -129,6 +142,8 @@ for ($i = 0; $i < 1500; $i++) { $g = partita($u, array_slice($c, 0, 10)); durata
 $t = microtime(true); fc_tempo_passate($u); $t = microtime(true) - $t;
 $n = (int)sec_one("SELECT COUNT(*) AS n FROM pomodoro_sessions WHERE user_id = ? AND `mode` = 2", [$u])['n'];
 ok($n === 1500, "1500 partite: $n righe"); printf("  1500 partite in %.1f s\n", $t);
+$p2 = progetto($u, 'P2'); $t = microtime(true); fc_tempo_collega_mazzo($u, $m, $p2); printf("  spostate in un altro progetto in %.1f s\n", microtime(true) - $t);
+ok((int)sec_one("SELECT COUNT(*) AS n FROM pomodoro_sessions WHERE user_id = ? AND project_id = ?", [$u, $p2])['n'] === 1500, 'tutte nel progetto nuovo');
 $t = microtime(true); fc_tempo_passate($u); printf("  e dopo, ogni volta, %.2f ms\n", (microtime(true) - $t) * 1000);
 
 foreach (sec_all("SELECT k FROM sync_meta WHERE k LIKE 'fc_passate:%'") as $r) if (!sec_one("SELECT id FROM users WHERE id = ? AND username <> 'fcpassate'", [(int)substr($r['k'], 11)])) sec_q("DELETE FROM sync_meta WHERE k = ?", [$r['k']]);

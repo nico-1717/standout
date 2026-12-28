@@ -239,6 +239,25 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'rinomina') {
     die(json_encode(['ok' => true, 'name' => $nome]));
 }
 
+/**
+ * Chi tiene gia' un mazzo: null se e' libero per $progetto, se no il mazzo collegato altrove e il suo progetto. tipo: lui = proprio
+ * questo mazzo; padre = uno sopra; figlio = uno dentro (come deckLinkConflict nell'app).
+ */
+function prog_mazzo_occupato(int $uid, int $mazzo, int $progetto): ?array {
+    $padre = []; $figli = [];
+    foreach (sec_all("SELECT id, parent_id FROM fc_study_decks WHERE user_id = ?", [$uid], 'i') as $r) { $padre[(int)$r['id']] = (int)$r['parent_id']; $figli[(int)$r['parent_id']][] = (int)$r['id']; }
+    $tipo = [];
+    for ($pila = $figli[$mazzo] ?? [], $g = 0; $pila && $g < 5000; $g++) { $x = array_pop($pila); $tipo[$x] = 'figlio'; foreach ($figli[$x] ?? [] as $f) $pila[] = $f; }
+    for ($x = $padre[$mazzo] ?? 0, $g = 0; $x > 0 && $g < 100; $g++, $x = $padre[$x] ?? 0) $tipo[$x] = 'padre';
+    $tipo[$mazzo] = 'lui'; $trovato = null;
+    foreach (sec_all("SELECT l.fc_category_id AS m, d.name AS mazzo, p.name AS progetto FROM fc_study_deck_projects l JOIN projects p ON p.id = l.project_id
+                      JOIN fc_study_decks d ON d.id = l.fc_category_id WHERE p.user_id = ? AND l.project_id <> ?", [$uid, $progetto], 'ii') as $r) {
+        $t = $tipo[(int)$r['m']] ?? null;
+        if ($t !== null && ($trovato === null || $t === 'lui')) $trovato = ['tipo' => $t, 'mazzo' => $r['mazzo'], 'progetto' => $r['progetto']];
+    }
+    return $trovato;
+}
+
 if (isset($_GET['ajax']) && $_GET['ajax'] === 'collega_deck') {
     header('Content-Type: application/json');
     $uid = (int)$utente_corrente['id'];
@@ -247,20 +266,17 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'collega_deck') {
     if ($pid <= 0 || !sec_owns('projects', $pid, $uid)) {
         http_response_code(404); die(json_encode(['ok' => false]));
     }
-    /* Il collegamento è uno solo per progetto: si cancella e si riscrive
-       invece di aggiornare, perché la riga può non esistere ancora e due
-       strade (INSERT o UPDATE, a seconda) sono due posti dove sbagliare. */
-    sec_q("DELETE FROM fc_study_deck_projects WHERE project_id = ?", [$pid], 'i');
-    /* le flashcard di un progetto sono un mazzo O una lingua: scegliendo l'uno (o nessuno) l'altra si scollega */
-    sec_q("UPDATE fc_vocab_courses SET project_id = NULL WHERE project_id = ? AND user_id = ?", [$pid, $uid], 'ii');
-    if ($cat > 0) {
-        $ok = sec_one("SELECT id FROM fc_study_decks WHERE id = ? AND user_id = ?", [$cat, $uid], 'ii');
-        if ($ok) {
-            sec_q("INSERT INTO fc_study_deck_projects (project_id, fc_category_id) VALUES (?, ?)", [$pid, $cat], 'ii');
-            require_once __DIR__ . '/../../lib/fc_tempo.php';
-            fc_tempo_orfane($uid);   // il tempo giocato quando il mazzo non aveva un progetto
-        }
+    require_once __DIR__ . '/../../lib/fc_tempo.php';
+    if ($cat <= 0) {   // nessuno: ne' un mazzo ne' una lingua
+        sec_q("DELETE FROM fc_study_deck_projects WHERE project_id = ?", [$pid], 'i');
+        sec_q("UPDATE fc_vocab_courses SET project_id = NULL WHERE project_id = ? AND user_id = ?", [$pid, $uid], 'ii');
+        die(json_encode(['ok' => true]));
     }
+    if (!sec_one("SELECT id FROM fc_study_decks WHERE id = ? AND user_id = ?", [$cat, $uid], 'ii')) { http_response_code(404); die(json_encode(['ok' => false])); }
+    /* Un mazzo sta in un progetto solo, se no le sue ore sarebbero di due. Se e' gia' di un altro si chiede: con «sposta» ci va. */
+    $occupa = prog_mazzo_occupato($uid, $cat, $pid);
+    if ($occupa && !($occupa['tipo'] === 'lui' && sec_bool($_POST['sposta'] ?? false))) die(json_encode(['ok' => false, 'occupa' => $occupa], JSON_UNESCAPED_UNICODE));
+    fc_tempo_collega_mazzo($uid, $cat, $pid);
     die(json_encode(['ok' => true]));
 }
 
@@ -269,7 +285,14 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'collega_lingua') {
     require_once __DIR__ . '/../../lib/fc_tempo.php';
     $uid = (int)$utente_corrente['id'];
     $pid = sec_int($_POST['project_id'] ?? 0, 1);
-    $lk = fc_tempo_collega_corso($uid, sec_int($_POST['course_id'] ?? 0, 0), $pid, true);
+    $corso = sec_int($_POST['course_id'] ?? 0, 0);
+    /* anche una lingua sta in un progetto solo: se e' gia' di un altro si chiede */
+    $altro = sec_one("SELECT p.name, k.learn_lang FROM fc_vocab_courses k JOIN projects p ON p.id = k.project_id WHERE k.id = ? AND k.user_id = ? AND k.project_id <> ?", [$corso, $uid, $pid], 'iii');
+    if ($altro && !sec_bool($_POST['sposta'] ?? false)) {
+        require_once __DIR__ . '/../../lib/fc/fc_type.php';
+        sec_json(['ok' => false, 'occupa' => ['tipo' => 'lui', 'mazzo' => fc_lingua_nome((string)$altro['learn_lang'], false), 'progetto' => $altro['name']]]);
+    }
+    $lk = fc_tempo_collega_corso($uid, $corso, $pid, true);
     if (!$lk || !$lk['id']) sec_die_json(t('fc.vis_progetto_non_valido'), 404, 'project');
     sec_q("DELETE FROM fc_study_deck_projects WHERE project_id = ?", [$pid], 'i');
     sec_json(['ok' => true]);
@@ -428,39 +451,6 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'project_ids_subtree') {
     exit();
 }
 
-if (!function_exists('prog_category_link_blocked')) {
-    // true se $categoryId, un suo discendente o un suo antenato sono già
-    // collegati a un progetto DIVERSO da $excludeProjectId (controllo di
-    // sicurezza lato server: la UI disabilita già queste materie, ma un
-    // salvataggio non deve mai fidarsi solo del client)
-    function prog_category_link_blocked($userId, $categoryId, $excludeProjectId) {
-        $categoryId = intval($categoryId);
-        if ($categoryId <= 0) return false;
-        $parentOf = []; $childrenOf = [];
-        foreach (sec_all("SELECT id, parent_id FROM fc_study_decks WHERE user_id=?", [(int)$userId]) as $row) {
-            $id = (int)$row['id'];
-            $pid = $row['parent_id'] === null ? 0 : (int)$row['parent_id'];
-            $parentOf[$id] = $pid;
-            $childrenOf[$pid][] = $id;
-        }
-        $chain = [$categoryId];
-        $walk = $parentOf[$categoryId] ?? 0; $guard = 0;
-        while ($walk > 0 && $guard < 100) { $chain[] = $walk; $walk = $parentOf[$walk] ?? 0; $guard++; }
-        $stack = $childrenOf[$categoryId] ?? []; $guard2 = 0;
-        while (!empty($stack) && $guard2 < 5000) {
-            $guard2++;
-            $cur = array_pop($stack);
-            $chain[] = $cur;
-            foreach (($childrenOf[$cur] ?? []) as $c) { $stack[] = $c; }
-        }
-        $chain = array_values(array_unique($chain));
-        $ph = implode(',', array_fill(0, count($chain), '?'));
-        $riga = sec_one("SELECT project_id FROM fc_study_deck_projects WHERE fc_category_id IN ($ph) AND project_id != ? LIMIT 1",
-                        array_merge($chain, [(int)$excludeProjectId]));
-        return $riga !== null;
-    }
-}
-
 /* La pagina «Nuovo progetto» (nuovo.js): creare tutto insieme, copiare le parti di un altro, leggere una foto con l'IA. */
 if (isset($_GET['ajax']) && in_array($_GET['ajax'], ['crea_albero', 'parti_di', 'leggi_foto'], true)) {
     require_once __DIR__ . '/../../lib/progetti_nuovo.php';
@@ -587,12 +577,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $fcCategoryId = sec_int($_POST['fc_category_id'] ?? 0, 0);
             if ($fcCategoryId > 0) {
                 $catOwn = sec_one("SELECT id FROM fc_study_decks WHERE id=? AND user_id=?", [$fcCategoryId, (int)$current_user_id]);
-                if ($catOwn && !prog_category_link_blocked($current_user_id, $fcCategoryId, $progId)) {
+                if ($catOwn && !prog_mazzo_occupato((int)$current_user_id, $fcCategoryId, $progId)) {
                     // materia libera (lei, i suoi figli e i suoi padri non sono di un altro progetto): ok collegare
-                    sec_q("DELETE FROM fc_study_deck_projects WHERE project_id=?", [$progId]);
-                    sec_q("INSERT INTO fc_study_deck_projects (project_id, fc_category_id) VALUES (?, ?)", [$progId, $fcCategoryId]);
                     require_once __DIR__ . '/../../lib/fc_tempo.php';
-                    fc_tempo_orfane((int)$current_user_id);
+                    fc_tempo_collega_mazzo((int)$current_user_id, $fcCategoryId, $progId);
                 }
                 // se bloccata, ignoriamo silenziosamente la richiesta: la UI non avrebbe dovuto permetterla
             } else {
@@ -864,6 +852,8 @@ foreach ($catLinks as $clPid => $clInfo) {
         $jsCatLinks[] = ['project_id' => $clPid, 'project_name' => $byId[$clPid]['name'], 'category_id' => $clInfo['id']];
     }
 }
+foreach ($corsoLinks as $clPid => $clInfo) if (isset($byId[$clPid]))   // le lingue, col numero negativo come nel selettore
+    $jsCatLinks[] = ['project_id' => $clPid, 'project_name' => $byId[$clPid]['name'], 'category_id' => -$clInfo['id'], 'nome' => $clInfo['breve']];
 foreach ($byId as $pidKey => $p) {
     $jsProjLookup[$pidKey] = [
         'name' => $p['name'],
@@ -1417,7 +1407,7 @@ echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tra
    ficcare tre giri di ricerca dentro all'HTML avrebbe reso illeggibile sia
    l'HTML sia la regola.
    ========================================================================== */
-$deckStato = 'nessuno';   // nessuno | proprio | ereditato | figli
+$deckStato = 'nessuno';   // nessuno | proprio | figli (quello di un progetto sopra non conta: le sue partite vanno la')
 $deckDati  = null;
 
 $deckProprio = $catLinks[$selectedProject['id']] ?? null;
@@ -1439,18 +1429,6 @@ if ($deckProprio) {
     if ($conDeck) {
         $deckStato = 'figli';
         $deckDati  = $conDeck;
-    } else {
-        // il padre, risalendo: il deck si eredita da chiunque sopra ce l'abbia
-        $su = $selectedProject['parent_id'] ?? null;
-        $giri = 0;
-        while ($su && $giri++ < 50) {
-            if (isset($catLinks[(int)$su])) {
-                $deckStato = 'ereditato';
-                $deckDati  = $catLinks[(int)$su];
-                break;
-            }
-            $su = $byId[(int)$su]['parent_id'] ?? null;
-        }
     }
 }
 ?>
@@ -3265,6 +3243,38 @@ window.prColorePick = function (valore) {
 };
 
 /* -------- il deck -------- */
+/* Un mazzo (o una lingua) sta in un progetto solo, cosi' le sue ore non si contano due volte. Se e' gia' di un altro si chiede se
+   spostarlo qui, con tutte le sue partite; se lo e' uno sopra o uno dentro di lui, si dice quale. cat negativo = una lingua. */
+function prCollegaDeck(id, cat, sposta) {
+    var body = new URLSearchParams();
+    body.set('project_id', id);
+    body.set(cat < 0 ? 'course_id' : 'fc_category_id', Math.abs(cat));
+    if (sposta) body.set('sposta', '1');
+    fetch('progetti.php?ajax=' + (cat < 0 ? 'collega_lingua' : 'collega_deck'), {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString()
+    }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d && d.ok) { location.reload(); return; }
+        var o = d && d.occupa; if (!o) throw new Error('x');
+        if (o.tipo !== 'lui') { window.prToast(prMazzoFrase(o)); return; }
+        document.getElementById('prConfirmTitle').textContent = T('progetti.mazzo_sposta_titolo', { mazzo: o.mazzo, progetto: o.progetto });
+        document.getElementById('prConfirmMsg').textContent = T('progetti.mazzo_sposta_testo');
+        document.getElementById('prConfirmActions').innerHTML = '<button type="button" class="pr-btn pr-btn-neutral" id="prMazzoSi"></button><button type="button" class="pr-btn pr-btn-cancel" data-on-click="prCloseConfirm()">' + T('comune.annulla') + '</button>';
+        var si = document.getElementById('prMazzoSi'); si.textContent = T('progetti.mazzo_sposta_si');
+        si.addEventListener('click', function () { si.disabled = true; prCollegaDeck(id, cat, true); });
+        document.getElementById('prConfirmOverlay').classList.add('show');
+    }).catch(function () { window.prToast(T('comune.errore_generico')); });
+}
+function prMazzoFrase(o) { return T('progetti.' + { lui: 'materia_gia_collegata', padre: 'materia_padre_gia_collegata', figlio: 'sotto_materia_gia_collegata' }[o.tipo], { materia: o.mazzo, progetto: o.progetto }); }
+/* Per un progetto che ancora non c'e' (nuovo.js): la frase che dice di chi e' gia' il mazzo, o '' se e' libero. */
+window.prMazzoPreso = function (cat) {
+    var tipo = {}, x, g = 0; tipo[cat] = 'lui';
+    if (cat > 0) {
+        for (x = CAT_PARENT[cat] || 0; x > 0 && g++ < 100; x = CAT_PARENT[x] || 0) tipo[x] = 'padre';
+        Object.keys(CAT_PARENT).forEach(function (k) { for (var y = CAT_PARENT[k] || 0, n = 0; y > 0 && n++ < 100; y = CAT_PARENT[y] || 0) if (y === cat) { tipo[k] = tipo[k] || 'figlio'; break; } });
+    }
+    var l = CAT_LINKS.filter(function (k) { return tipo[k.category_id]; }).sort(function (a, b) { return (tipo[b.category_id] === 'lui') - (tipo[a.category_id] === 'lui'); })[0];
+    return l ? prMazzoFrase({ tipo: tipo[l.category_id], mazzo: l.nome || CAT_NAME[l.category_id] || '', progetto: l.project_name }) : '';
+};
 window.prScegliDeck = function (id, attuale, soloLingua) {
     var modale = document.getElementById('cs-modal-category') || document.getElementById('cat-selector-modal');
     if (!modale || !window.csOpen) { window.prToast(T('comune.errore_generico')); return; }
@@ -3273,12 +3283,7 @@ window.prScegliDeck = function (id, attuale, soloLingua) {
         document.removeEventListener('categoryselected', ascolta);
         var cat = (e.detail && e.detail.id) ? e.detail.id : 0;
         if (soloLingua && cat >= 0) { if (cat) window.prToast(T('progetti.deck_nei_figli')); return; }   // i suoi sotto-progetti hanno gia' dei mazzi: qui puo' stare solo una lingua
-        var body = new URLSearchParams();
-        body.set('project_id', id);
-        body.set(cat < 0 ? 'course_id' : 'fc_category_id', Math.abs(cat));   // negativo = una lingua
-        fetch('progetti.php?ajax=' + (cat < 0 ? 'collega_lingua' : 'collega_deck'), {
-            method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString()
-        }).then(function () { location.reload(); });
+        prCollegaDeck(id, cat, false);
     };
     document.addEventListener('categoryselected', ascolta);
     window.csOpen(modale);

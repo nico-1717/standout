@@ -14,8 +14,8 @@
      - il tempo gia' coperto da un pomodoro (aperto o chiuso) non si conta due volte: resta al pomodoro.
        Un pomodoro in pausa copre solo fino all'inizio della pausa;
      - sotto il minuto non e' una sessione;
-     - una sessione corretta a mano nello storico (is_manual <> 0) non si tocca piu', e il progetto scelto
-       a mano resta.
+     - una sessione corretta a mano nello storico (is_manual <> 0) non si tocca piu';
+     - un mazzo (o una lingua) sta in un progetto solo: collegandolo a un altro ci va, con tutte le sue partite.
      - le partite giocate prima che esistesse questa regola si contano una volta sola (fc_tempo_passate).
    ===================================================================== */
 
@@ -131,21 +131,40 @@ function fc_tempo_partita(int $uid, int $gameId): void {
     if ($d) fc_tempo_segna($uid, (int)$d['id']);
 }
 
-/** Dopo aver collegato un mazzo: le sessioni di gioco rimaste senza progetto prendono il loro. Il tempo non si tocca. */
-function fc_tempo_orfane(int $uid): void {
-    $orfane = [];
-    foreach (sec_all("SELECT id, uuid FROM pomodoro_sessions WHERE user_id = ? AND `mode` = " . FC_TEMPO_MODO . " AND project_id IS NULL AND is_manual = 0", [$uid], 'i') as $r) $orfane[$r['uuid']] = (int)$r['id'];
-    if (!$orfane) return;
-    $di = fc_tempo_mazzi_progetti($uid); $di_partita = []; $prendono = [];
+/**
+ * Dopo aver collegato un mazzo o una lingua a $prog: il tempo di TUTTE le sue partite viene qui, dovunque fosse (28/12/2026: prima
+ * si muoveva solo quello senza progetto, e chi cambiava collegamento trovava il progetto nuovo vuoto). Una sessione sta in un
+ * progetto solo, quindi le ore non si contano mai due volte. Quelle con gli orari corretti a mano restano dove sono.
+ * Ritorna quante si sono mosse.
+ */
+function fc_tempo_segui(int $uid, int $prog): int {
+    $altrove = [];
+    foreach (sec_all("SELECT id, uuid FROM pomodoro_sessions WHERE user_id = ? AND `mode` = " . FC_TEMPO_MODO . " AND is_manual = 0 AND (project_id IS NULL OR project_id <> ?)", [$uid, $prog], 'ii') as $r) $altrove[$r['uuid']] = (int)$r['id'];
+    if (!$altrove) return 0;
+    $di = fc_tempo_mazzi_progetti($uid); $di_partita = []; $vengono = [];
     foreach (sec_all("SELECT d.uuid, g.id, g.kind, g.course_id FROM fc_game_durations d JOIN fc_games g ON g.id = d.game_id WHERE g.user_id = ? AND d.duration_seconds >= " . FC_TEMPO_MINIMO, [$uid], 'i') as $d) {
-        $s = $orfane[fc_tempo_uuid((string)$d['uuid'])] ?? 0;
+        $s = $altrove[fc_tempo_uuid((string)$d['uuid'])] ?? 0;
         if (!$s) continue;
         $g = (int)$d['id'];
         if (!array_key_exists($g, $di_partita)) $di_partita[$g] = fc_tempo_progetto($uid, $d, $di);
-        if ($di_partita[$g] !== null) $prendono[$di_partita[$g]][] = $s;
+        if ($di_partita[$g] === $prog) $vengono[] = $s;
     }
-    foreach ($prendono as $prog => $ids) foreach (array_chunk($ids, 200) as $b)
+    foreach (array_chunk($vengono, 200) as $b)
         sec_q("UPDATE pomodoro_sessions SET project_id = ? WHERE user_id = ? AND id IN (" . implode(',', array_fill(0, count($b), '?')) . ")", array_merge([$prog, $uid], $b));
+    return count($vengono);
+}
+
+/**
+ * Collega un mazzo a un progetto: un mazzo sta in un progetto solo (lascia quello di prima) e un progetto ha un mazzo O una
+ * lingua. Il tempo delle sue partite viene con lui. Chi chiama ha gia' controllato che siano dell'utente.
+ */
+function fc_tempo_collega_mazzo(int $uid, int $mazzo, int $progetto): void {
+    if (!sec_one("SELECT 1 AS x FROM fc_study_deck_projects WHERE fc_category_id = ? AND project_id = ?", [$mazzo, $progetto], 'ii')) {
+        sec_q("DELETE FROM fc_study_deck_projects WHERE project_id = ? OR fc_category_id = ?", [$progetto, $mazzo], 'ii');
+        sec_q("INSERT INTO fc_study_deck_projects (project_id, fc_category_id) VALUES (?, ?)", [$progetto, $mazzo], 'ii');
+    }
+    sec_q("UPDATE fc_vocab_courses SET project_id = NULL WHERE project_id = ? AND user_id = ?", [$progetto, $uid], 'ii');
+    fc_tempo_segui($uid, $progetto);
 }
 
 /* ---------------------------------------------------------------------
@@ -295,15 +314,13 @@ function fc_tempo_collega(int $uid, int $mazzo, int $progetto): ?array {
         $uso = ['id' => (int)sec_insert_id(), 'name' => $nuovo]; $creato = true;
         if ($uso['id'] <= 0) return null;
     }
-    sec_q("DELETE FROM fc_study_deck_projects WHERE fc_category_id = ? AND project_id IN (SELECT id FROM projects WHERE user_id = ?)", [$mazzo, $uid], 'ii');
-    sec_q("INSERT INTO fc_study_deck_projects (project_id, fc_category_id) VALUES (?, ?)", [(int)$uso['id'], $mazzo], 'ii');
-    fc_tempo_orfane($uid);
+    fc_tempo_collega_mazzo($uid, $mazzo, (int)$uso['id']);
     return ['id' => (int)$uso['id'], 'name' => $uso['name'], 'created' => $creato, 'color' => fc_tempo_colore($uid, (int)$uso['id'])];
 }
 
 /**
  * Collega una lingua (un corso) a un progetto scelto, o la scollega ($progetto = 0). Il tempo gia' giocato in quella lingua
- * viene con lei: era nel progetto di prima solo perche' il corso stava li'. Quello spostato a mano nello storico resta.
+ * viene con lei (fc_tempo_segui).
  * Un progetto ha una lingua sola: con $scambia l'altra lo lascia, senza si torna ['altro' => corso].
  */
 function fc_tempo_collega_corso(int $uid, int $corso, int $progetto, bool $scambia = false): ?array {
@@ -317,11 +334,7 @@ function fc_tempo_collega_corso(int $uid, int $corso, int $progetto, bool $scamb
     $prima = (int)($k['project_id'] ?? 0);
     if ($prima !== $progetto) sec_q("UPDATE fc_vocab_courses SET project_id = ? WHERE id = ? AND user_id = ?", [$progetto ?: null, $corso, $uid], 'iii');
     if (!$p) return ['id' => 0, 'name' => '', 'color' => ''];
-    $sessioni = array_map(fn($d) => fc_tempo_uuid((string)$d['uuid']),
-        sec_all("SELECT d.uuid FROM fc_game_durations d JOIN fc_games g ON g.id = d.game_id WHERE g.user_id = ? AND g.kind = 'vocab' AND g.course_id = ? AND d.duration_seconds >= " . FC_TEMPO_MINIMO, [$uid, $corso], 'ii'));
-    foreach (array_chunk($sessioni, 200) as $b)
-        sec_q("UPDATE pomodoro_sessions SET project_id = ? WHERE user_id = ? AND `mode` = " . FC_TEMPO_MODO . " AND is_manual = 0 AND (project_id IS NULL OR project_id = ?) AND uuid IN (" . implode(',', array_fill(0, count($b), '?')) . ")",
-              array_merge([$progetto, $uid, $prima], $b), 'iii' . str_repeat('s', count($b)));
+    fc_tempo_segui($uid, $progetto);
     return ['id' => (int)$p['id'], 'name' => $p['name'], 'color' => fc_tempo_colore($uid, (int)$p['id'])];
 }
 

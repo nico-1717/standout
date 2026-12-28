@@ -548,6 +548,6 @@ function sync_fc_collegamenti_applica(int $uid, string $uuid, string $op, array 
     sec_q("DELETE FROM fc_study_deck_projects WHERE project_id = ?", [$pid]);
     if ($er = sync_fc2_inserisci('fc_study_deck_projects', $uuid,
         "INSERT INTO fc_study_deck_projects (project_id, fc_category_id) VALUES (?,?)", [$pid, $mid])) return $er;
-    fc_tempo_orfane($uid);
+    fc_tempo_segui($uid, $pid);   // il tempo gia' giocato viene con il mazzo
     return ['status' => 'applied'];
 }
