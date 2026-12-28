@@ -6565,7 +6565,7 @@
     "ink_resta": "{h} of ink left",
     "ink_zero": "No ink left",
     "ink_troppo": "{h} too many",
-    "ink_sub": "The bottle is your time. Drag a pen up to fill it from the bottle.",
+    "ink_sub": "Drag a pen up to fill it from the bottle.",
     "ink_sub_zero": "You gave away all your {h}. Take some from another pen, or find more time.",
     "ink_sub_troppo": "You have less time than ink: drag a pen down, or find more time.",
     "ink_di": "{n} has {h} to give",
@@ -6688,7 +6688,9 @@
     "tutti_i": "Select every {d}",
     "un_g": "1 day",
     "n_g": "{n} days",
-    "ogni_di": "every day"
+    "ogni_di": "every day",
+    "per_ripeti": "for what you repeat",
+    "vedi_ore": "{h} highlighted, show the hours of each day"
   },
   "prima": {
     "ogni_g": "Do it every day",

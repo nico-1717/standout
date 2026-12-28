@@ -6565,7 +6565,7 @@
     "ink_resta": "Restano {h} di inchiostro",
     "ink_zero": "Inchiostro finito",
     "ink_troppo": "{h} di troppo",
-    "ink_sub": "La boccetta è il tuo tempo. Trascina una penna in su per riempirla dalla boccetta.",
+    "ink_sub": "Trascina una penna in su per riempirla dalla boccetta.",
     "ink_sub_zero": "Hai dato via tutte le tue {h}. Prendine da un'altra penna, o trova altro tempo.",
     "ink_sub_troppo": "Hai meno tempo che inchiostro: trascina una penna in giù, o trova altro tempo.",
     "ink_di": "{n} ha {h} da dare",
@@ -6688,7 +6688,9 @@
     "tutti_i": "Seleziona ogni {d}",
     "un_g": "1 giorno",
     "n_g": "{n} giorni",
-    "ogni_di": "ogni giorno"
+    "ogni_di": "ogni giorno",
+    "per_ripeti": "per quello che ripeti",
+    "vedi_ore": "{h} evidenziate, mostra le ore di ogni giorno"
   },
   "prima": {
     "ogni_g": "Fallo ogni giorno",

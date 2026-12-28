@@ -315,14 +315,14 @@ function segni(quad, vista, accesi, piccoli) {
     }).join('');
 }
 /* i numeri, i nomi dei mesi, le bandierine. accesi = giorni sotto una striscia piena */
-function numeri(quad, vista, accesi, flag, cursore, riposo, nomi, piccoli) {
+function numeri(quad, vista, accesi, flag, cursore, riposo, nomi, piccoli, ore_) {
     var corpoT = vista === 1 ? 16 : vista === 2 ? 14.5 : vista === 4 ? 11.5 : 7.5, h = '', su = nomi && (siRipetono(S.sel).length || Object.keys(piccoli || {}).some(function (d) { return piccoli[d].length; })) ? 5 : 0;   // il numero sale per far posto alle lineette
     quad.forEach(function (q) {
         var p = primo(q.m), off = dow(p), L = lungo(q.m);
         if (q.t) h += '<span class="cl-mt" style="left:' + (q.x + 3).toFixed(1) + 'px;top:' + (q.y - q.t - (vista === 12 ? 3 : 6)).toFixed(1) + 'px;font-size:' + q.t + 'px">' + esc(nomeMese(q.m)) + '</span>';
         for (var i = vista === 1 && !q.dopo ? -off : 0; i < L; i++) {
             var c = (i + off) % 7, r = Math.floor((i + off) / 7), d = p + i, x = q.x + c * q.w, y = riga(q, r), b = i >= 0 && q.giu && nomi && nomi[d];
-            h += '<span class="cl-d' + (i < 0 ? ' fuori' : riposo && riposo.has(d) ? ' rip' : accesi.has(d) ? ' on' : '') + (d === S.d.oggi && i >= 0 ? ' oggi' : '') + (d === cursore ? ' cur' : '') + '" style="left:' + x.toFixed(1) + 'px;top:' + (y + (b && !su ? 2 : 0) - su - (su && d === S.d.oggi && i >= 0 ? 1.5 : 0)).toFixed(1) + 'px;width:' + q.w.toFixed(1) + 'px;height:' + (alta(q) + 2) + 'px;font-size:' + corpoT + 'px">' + (i < 0 ? D(d).getUTCDate() : i + 1) + '</span>';
+            if (!ore_ || i < 0 || ore_[d] === undefined) h += '<span class="cl-d' + (ore_ && i >= 0 && !(riposo && riposo.has(d)) ? ' zitto' : '') + (i < 0 ? ' fuori' : riposo && riposo.has(d) ? ' rip' : accesi.has(d) ? ' on' : '') + (d === S.d.oggi && i >= 0 ? ' oggi' : '') + (d === cursore ? ' cur' : '') + '" style="left:' + x.toFixed(1) + 'px;top:' + (y + (b && !su ? 2 : 0) - su - (su && d === S.d.oggi && i >= 0 ? 1.5 : 0)).toFixed(1) + 'px;width:' + q.w.toFixed(1) + 'px;height:' + (alta(q) + 2) + 'px;font-size:' + corpoT + 'px">' + (i < 0 ? D(d).getUTCDate() : i + 1) + '</span>';
             if (b) h += bandiera(b, x, y + sporge(q) - 27, q.w);
             else if (i >= 0 && flag[d]) { var z = (vista === 1 ? 19 : vista === 2 ? 16 : vista === 4 ? 9 : 6) + (flag[d] < 0 && vista < 4 ? 3 : 0); h += '<span class="cl-fl' + (Math.abs(flag[d]) === 2 ? '' : ' gialla') + (flag[d] < 0 ? ' vuota' : '') + '" style="left:' + (x + q.w - z).toFixed(1) + 'px;top:' + (y - 3).toFixed(1) + 'px;width:' + z + 'px;height:' + z + 'px">' + (z > 12 ? ic('flag', z - 7, 2.8) : '') + '</span>'; }
         }
@@ -374,6 +374,28 @@ function minutiIl(id, d) {
     ramo(id).forEach(function (x) { if (S.n[x].sett && !S.n[x].ore) return; a += p[x] ? p[x][0] : 0; b += f[x] || 0; });
     return d > S.d.oggi ? a : Math.max(a, b);
 }
+/* Le ore di un giorno evidenziato: quelle che il piano gli da'. Se il progetto non ha inchiostro, il tempo che quel giorno resta libero
+   da quello che si ripete e dagli altri progetti (non da chi lo contiene). */
+function oreIl(id, d) {
+    var m = minutiIl(id, d); if (m || d < S.d.oggi || resta(id)) return m;
+    var via = new Set(ramo(id)), p = S.d.piano[d] || {}, usati = 0; for (var a = padre(id), g = 0; a && g++ < 30; a = padre(a)) via.add(a);
+    S.d.nodi.forEach(function (n) { if (via.has(n.id)) return; var s = new Set(); if (p[n.id]) usati += p[n.id][0]; else { ripete(n.id, d, d, s); if (s.size) usati += n.sett[dow(d)]; } });
+    return Math.max(0, minDi(d) - usati);
+}
+function futuriDi(id) { var n = S.n[id]; return Array.from(dip(id)).filter(function (d) { return d >= S.d.oggi && !riposa(d) && (!n.fine || d < n.fine); }); }
+/* il mese con le ore al posto dei giorni: ogni giorno evidenziato e' un gradino alto quanto il suo tempo */
+function conOre() { return S.ore && S.vista === 1 && S.sel; }
+function gradini(quad, ore_, date) {
+    var max = 180, h = ''; for (var d in ore_) max = Math.max(max, ore_[d]);
+    quad.forEach(function (q) {
+        var p = primo(q.m), off = dow(p), L = lungo(q.m), A = alta(q), basso = Math.max(29, A - 6), alto = Math.max(basso + 4, q.h - 2), c = corpo(S.n[S.sel].colore);
+        for (var i = 0; i < L; i++) { var m = ore_[p + i]; if (m === undefined) continue;
+            var f = date[p + i] ? A : basso + Math.min(1, m / max) * (alto - basso), x = q.x + (i + off) % 7 * q.w, y = riga(q, Math.floor((i + off) / 7)) + 1 + A;
+            h += '<svg class="cl-st" aria-hidden="true" style="left:' + (x + 2).toFixed(1) + 'px;top:' + (y - f).toFixed(1) + 'px" width="' + (q.w - 4).toFixed(1) + '" height="' + f.toFixed(1) + '">' + striscia(q.w - 4, f, c, p + i) + '</svg><span class="cl-ora" style="left:' + x.toFixed(1) + 'px;top:' + (y - f).toFixed(1) + 'px;width:' + q.w.toFixed(1) + 'px;height:' + f.toFixed(1) + 'px"><i style="top:' + (date[p + i] ? 8 : 1.5) + 'px">' + (i + 1) + '</i><b' + (m >= 60 && Math.round(m / 5) % 12 ? ' class="l"' : '') + '>' + (m < 3 ? '0h' : hcorte(Math.round(m / 5) * 5)).replace(/h(\d*)$/, '<small>h$1</small>').replace(/m$/, '<small>m</small>') + '</b></span>';
+        }
+    });
+    return h;
+}
 /* Piu' progetti evidenziati lo stesso giorno: quelli da almeno due ore sono fogli uno sopra l'altro (tre al massimo), gli altri una
    lineetta sotto il numero. Uno solo si colora sempre; se nessuno arriva a due ore si colora quello che ne ha di piu'. */
 var DUE_ORE = 120;
@@ -406,6 +428,7 @@ function strati(quad, sel, di, fantasma) {
         fratelli(sel).forEach(function (id) { if (id === sel) return; var m = new Set(); di(id).forEach(function (d) { if (!presi.has(d)) { m.add(d); presi.add(d); } }); h += grossa(quad, m, spento(S.n[id].colore, 0.32)); });
         if (S.radice && sel === S.radice) radici().forEach(function (id) { if (ramo(id).indexOf(sel) >= 0) return; var m = new Set(); di(id).forEach(function (d) { if (!presi.has(d)) { m.add(d); presi.add(d); } }); h += grossa(quad, m, spento(S.n[id].colore, 0.32)); });
         else if (padre(sel)) { var r = new Set(); di(padre(sel)).forEach(function (d) { if (!presi.has(d)) r.add(d); }); h += grossa(quad, r, spento(S.n[padre(sel)].colore, 0.22)); }
+        if (!fantasma && conOre()) { var o = {}; miei.forEach(function (d) { o[d] = oreIl(sel, d); }); return { html: h + gradini(quad, o, titoli(sel)), accesi: accesi, ore: o }; }
         h += grossa(quad, miei, corpo(S.n[sel].colore), fantasma ? 0.78 : 0); miei.forEach(function (d) { accesi.add(d); });
         h += sottili(quad, figli(sel).map(function (k) { return [nomeCol(S.n[k].colore), di(k)]; }));
     } else if (!fantasma) {
@@ -448,7 +471,7 @@ function impianto() {
 }
 var AZIONI = {
     pan: function () { foglioPanoramica(); }, lin: function () { foglioLinea('date'); }, oggi: function () { foglioOggi(); },
-    disfa: disfa, ink: function () { foglioInchiostro(0); }, ore: function () { foglioOre(S.mese); },
+    disfa: disfa, ink: function () { foglioInchiostro(0); }, ore: function () { foglioOre(S.mese); }, vedi: function () { buzz(); S.ore = !S.ore; disegna(); },
     mesi: function (v) {
         // dall'anno si torna al mese che si guardava (o a quello di oggi), non a gennaio
         var a = S.mese;
@@ -534,7 +557,7 @@ function griglia() {
     var a = primo(quad[0].m), b = primo(quad[quad.length - 1].m + 1) - 1, memo = {}, di = function (id) { return memo[id] || (memo[id] = giorniDi(id, a, b)); };
     var s = strati(quad, S.sel, di), flag = bandierine(S.sel), nomi = S.vista === 1 ? titoli(S.sel) : null, rip = riposi(quad, S.vista, a, b, flag, nomi);
     el.gr.innerHTML = S.rot.capi.filter(function (c) { return c.m >= quad[0].m && c.m <= quad[quad.length - 1].m; }).map(function (c) { return '<b class="cl-capom" style="top:' + c.y.toFixed(1) + 'px">' + (S.vista === 12 ? Math.floor(c.m / 12) : esc(nomeMese(c.m)) + (c.m % 12 ? '' : ' <small>' + Math.floor(c.m / 12) + '</small>')) + '</b>'; }).join('')
-        + s.html + rip.html + numeri(quad, S.vista, s.accesi, flag, S.cursore, rip.giorni, nomi, s.piccoli) + segni(quad, S.vista, s.accesi, s.piccoli);
+        + s.html + rip.html + numeri(quad, S.vista, s.accesi, flag, S.cursore, rip.giorni, nomi, s.piccoli, s.ore) + (s.ore ? '' : segni(quad, S.vista, s.accesi, s.piccoli));
 }
 function testa() {
     var m = S.mese, anno = Math.floor(m / 12), z = m + S.vista - 1;
@@ -563,10 +586,12 @@ function info() {
     var corto_ = !sel && lf >= 0 && radici().filter(function (id) { return S.n[id].corto >= 30 && ramo(id).some(function (x) { return Array.from(dip(x)).some(function (d) { return d >= S.d.oggi && !riposa(d); }); }); }).sort(function (a, b) { return S.n[b].corto - S.n[a].corto; })[0];
     if (!sel) h = S.d.nodi.length ? '<div class="t"><b class="' + (lf < 0 || corto_ ? 'no' : 'si') + '">' + (corto_ ? esc(S.n[corto_].nome + ', ' + t('ore_corto', { h: ore(S.n[corto_].corto) })) : esc(t(lf < 0 ? 'non_ci_sta' : 'ci_sta'))) + '</b><small>' + esc(t('da_fare_tempo', { a: ore(usate() + ripetute()), b: ore(tempoTutto()) })) + '</small></div>' : '<div class="t"><small>' + esc(t('vuoto')) + '</small></div>';
     else {
-        var m = resta(S.sel), futuri = 0; dip(S.sel).forEach(function (d) { if (d >= S.d.oggi && !riposa(d) && (!sel.fine || d < sel.fine)) futuri++; });
-        var sotto = !m && sel.sett ? ogniQuanto(sel.sett) : m ? (futuri ? (futuri === 1 ? t('un_giorno', { h: hm(m) }) : t('giorni', { n: futuri, h: hm(Math.round(m / futuri / 5) * 5 || 5) })) : t('evidenzia')) : futuri ? (futuri === 1 ? t('uno_giorno') : t('n_giorni', { n: futuri })) : t('dai_ore');
+        var m = resta(S.sel), gg = futuriDi(S.sel), futuri = gg.length, tot = gg.reduce(function (a, d) { return a + oreIl(S.sel, d); }, 0);
+        var sotto = futuri ? (futuri === 1 ? t('un_g') : t('n_g', { n: futuri })) : sel.sett ? ogniQuanto(sel.sett) : t(m ? 'evidenzia' : 'dai_ore');
         var corto = m && futuri && sel.corto >= 30;   // se non ci sta tutto, e' la cosa da sapere
-        h = '<div class="t"><b style="color:' + nomeCol(sel.colore) + '">' + esc(sel.nome) + '</b>' + (m ? ' <i>' + ore(m) + '</i>' : '') + '<small' + (corto ? ' class="no"' : '') + '>' + esc(corto ? t('ore_corto', { h: ore(sel.corto) }) : sotto) + '</small></div>';
+        h = '<div class="t"><b style="color:' + nomeCol(sel.colore) + '">' + esc(sel.nome) + '</b>' + (m ? ' <i>' + ore(m) + '</i>' : '') + '<small' + (corto ? ' class="no"' : '') + '>' + esc(corto ? t('ore_corto', { h: ore(sel.corto) }) : sotto)
+            // le ore evidenziate sono un tasto: il mese le mostra al posto dei giorni
+            + (futuri ? '<button type="button" class="cl-vo" data-a="vedi" aria-pressed="' + !!S.ore + '" aria-label="' + esc(t('vedi_ore', { h: ore(tot) })) + '" style="' + (S.ore ? 'background:' + nomeCol(sel.colore) + ';color:' + (SCURO ? '#111' : '#fff') : '--c:' + nomeCol(sel.colore)) + '">' + '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>' + ore(tot) + '</button>' : '') + '</small></div>';
     }
     el.info.innerHTML = h + '<button type="button" class="cl-tondo" data-a="disfa" aria-label="' + esc(t('disfa')) + '"' + (S.annulla.length ? '' : ' disabled') + '>' + ic('disfa', 19, 2) + '</button><button type="button" class="cl-bocc" data-a="ink" aria-label="' + esc(t('tuo_ink')) + '">' + boccetta(Math.max(0, lf), Math.max(60, tempoTutto()) * 0.5, 26, 36, 0) + '<span><b class="' + (lf < 0 ? 'no' : '') + '">' + ore(Math.abs(lf)) + '</b><i>' + esc(t(lf < 0 ? 'troppo' : 'rimasto')) + '</i></span></button>';
 }
@@ -628,10 +653,10 @@ function vassoio() {
     }
 }
 /* quello che si ha in mano torna al suo posto: niente resta scelto, il mese riprende i suoi colori (in un progetto, quello del progetto) */
-function posaTutto() { S.arnese = null; S.sel = S.radice || 0; }
+function posaTutto() { S.arnese = null; S.sel = S.radice || 0; S.ore = false; }
 function prendiPenna(k) {
     buzz();
-    if (k === '*tutti') { S.sel = 0; S.arnese = null; }
+    if (k === '*tutti') { S.ore = false; S.sel = 0; S.arnese = null; }
     else if (k === '*gomma' || k === '*data' || k === '*riposo') { var a = k.slice(1); if (S.arnese === a) posaTutto(); else S.arnese = a; }
     else if (k === '*ai') { S.arnese = null; disegna(); foglioPerMe(); return; }
     else if (+k === S.sel && S.arnese === 'penna') posaTutto();
@@ -785,10 +810,13 @@ function boccetta(v, cap, w, h, fs) {
     return '<span class="cl-v" style="width:' + w + 'px;height:' + h + 'px"><svg aria-hidden="true" width="' + w + '" height="' + h + '"><defs><clipPath id="' + id + '"><rect x="3" y="' + b + '" width="' + (w - 6) + '" height="' + ih + '" rx="' + r + '"/></clipPath></defs><rect x="' + w * 0.3 + '" y="2" width="' + w * 0.4 + '" height="' + h * 0.13 + '" rx="' + w * 0.05 + '" fill="#4A4B55"/><rect x="' + w * 0.35 + '" y="' + h * 0.13 + '" width="' + w * 0.3 + '" height="' + h * 0.13 + '" fill="#33343B"/><g clip-path="url(#' + id + ')"><rect width="' + w + '" height="' + h + '" fill="' + vetro + '"/>' + (v > 0 ? onda(w, y + 3, h, ink, Math.max(1.5, w / 18)) : '') + '</g><rect x="3" y="' + b + '" width="' + (w - 6) + '" height="' + ih + '" rx="' + r + '" fill="none" stroke="' + (SCURO ? 'rgba(255,255,255,.35)' : 'rgba(0,0,0,.3)') + '" stroke-width="1.5"/></svg>'
         + (fs ? '<b style="font-size:' + fs + 'px;color:' + (dentro ? (SCURO ? '#111' : '#fff') : 'var(--text)') + ';top:' + (dentro ? y + fs * 0.35 : v ? y - fs * 1.35 : h * 0.5) + 'px">' + ore(v) + '</b>' : '') + '</span>';
 }
-function pennaPiena(c, v, cap, w, h, fs, manico, viva) {
-    var k = w / 52, top = 44 * k, ih = h - top, y = top + ih * (1 - Math.min(1, v / Math.max(1, cap))), id = 'clp' + (++uno), q = corpoPenna(c), chiaro = lum(q) > 0.62, basso = v && y + fs * 2 < h;
-    return '<span class="cl-v" style="width:' + w + 'px;height:' + h + 'px"><svg aria-hidden="true" width="' + w + '" height="' + h + '"><defs><clipPath id="' + id + '"><rect x="3" y="' + top + '" width="' + (w - 6) + '" height="' + (ih + 30) + '" rx="' + 11 * k + '"/></clipPath></defs><path d="M' + 17.5 * k + ' ' + 29 * k + 'V' + 14.5 * k + 'L' + 34.5 * k + ' ' + 5 * k + 'v' + 24 * k + 'z" fill="' + mix(c, '#ffffff', 0.82) + '"/><path d="M' + 14 * k + ' ' + 28 * k + 'h' + 24 * k + 'l' + 6 * k + ' ' + 16 * k + 'H' + 8 * k + 'z" fill="#3A3B43"/><g clip-path="url(#' + id + ')"><rect y="' + top + '" width="' + w + '" height="' + (ih + 30) + '" fill="' + (SCURO ? '#26262B' : '#ECECF0') + '"/>' + (v ? onda(w, y + 3, h, q, w / 12) : '') + '<rect x="' + 8 * k + '" y="' + top + '" width="' + 5 * k + '" height="' + (ih + 30) + '" fill="#fff" opacity=".12"/></g><rect x="3" y="' + top + '" width="' + (w - 6) + '" height="' + (ih + 30) + '" rx="' + 11 * k + '" fill="none" stroke="' + (viva ? 'var(--text)' : SCURO ? 'rgba(255,255,255,.2)' : 'rgba(0,0,0,.18)') + '" stroke-width="' + (viva ? 2.2 : 1.5) + '"/></svg>'
-        + '<b style="font-size:' + fs + 'px;color:' + (basso ? (chiaro ? '#1C1908' : '#fff') : 'var(--text)') + ';top:' + (basso ? y + 11 : Math.min(y, h) - fs * 1.75) + 'px">' + ore(v) + '</b>' + (manico ? '<u style="top:' + (Math.min(y, h - 4) - 5) + 'px"></u>' : '') + '</span>';
+/* le righe in diagonale: l'inchiostro di quello che si ripete, uguali nelle penne e nella barra */
+function rigato(id, c, chiara) { return '<pattern id="' + id + '" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="9" height="9" fill="' + c + '"/><rect width="9" height="3.6" fill="' + chiara + '" opacity=".55"/></pattern>'; }
+/* rip = quanto, di quello che c'e' dentro, si ripete: sta in fondo, a righe */
+function pennaPiena(c, v, cap, w, h, fs, manico, viva, rip) {
+    var k = w / 52, top = 44 * k, ih = h - top, y = top + ih * (1 - Math.min(1, v / Math.max(1, cap))), id = 'clp' + (++uno), q = corpoPenna(c), chiaro = lum(q) > 0.62, basso = v && y + fs * 2 < h, tutto = rip >= v, yr = tutto ? y + 3 + w / 9 : top + ih * (1 - Math.min(1, (rip || 0) / Math.max(1, cap)));   // l'onda resta liscia: le righe stanno ferme sotto
+    return '<span class="cl-v" style="width:' + w + 'px;height:' + h + 'px"><svg aria-hidden="true" width="' + w + '" height="' + h + '"><defs><clipPath id="' + id + '"><rect x="3" y="' + top + '" width="' + (w - 6) + '" height="' + (ih + 30) + '" rx="' + 11 * k + '"/></clipPath>' + (rip && v ? rigato(id + 'r', q, mix(c, '#ffffff', 0.82)) : '') + '</defs><path d="M' + 17.5 * k + ' ' + 29 * k + 'V' + 14.5 * k + 'L' + 34.5 * k + ' ' + 5 * k + 'v' + 24 * k + 'z" fill="' + mix(c, '#ffffff', 0.82) + '"/><path d="M' + 14 * k + ' ' + 28 * k + 'h' + 24 * k + 'l' + 6 * k + ' ' + 16 * k + 'H' + 8 * k + 'z" fill="#3A3B43"/><g clip-path="url(#' + id + ')"><rect y="' + top + '" width="' + w + '" height="' + (ih + 30) + '" fill="' + (SCURO ? '#26262B' : '#ECECF0') + '"/>' + (v ? onda(w, y + 3, h, q, w / 12) + (rip ? '<rect y="' + yr.toFixed(1) + '" width="' + w + '" height="' + (h - yr + 30).toFixed(1) + '" fill="url(#' + id + 'r)"/>' + (tutto ? '' : '<rect y="' + (yr - 0.8).toFixed(1) + '" width="' + w + '" height="1.6" fill="' + (SCURO ? '#26262B' : '#ECECF0') + '"/>') : '') : '') + '<rect x="' + 8 * k + '" y="' + top + '" width="' + 5 * k + '" height="' + (ih + 30) + '" fill="#fff" opacity=".12"/></g><rect x="3" y="' + top + '" width="' + (w - 6) + '" height="' + (ih + 30) + '" rx="' + 11 * k + '" fill="none" stroke="' + (viva ? 'var(--text)' : SCURO ? 'rgba(255,255,255,.2)' : 'rgba(0,0,0,.18)') + '" stroke-width="' + (viva ? 2.2 : 1.5) + '"/></svg>'
+        + '<b style="font-size:' + fs + 'px;color:' + (basso ? (chiaro ? '#1C1908' : '#fff') : 'var(--text)') + (basso && rip ? ';text-shadow:0 0 3px ' + q + ',0 0 3px ' + q + ',0 0 5px ' + q : '') + ';top:' + (basso ? y + 11 : Math.min(y, h) - fs * 1.75) + 'px">' + ore(v) + '</b>' + (manico ? '<u style="top:' + (Math.min(y, h - 4) - 5) + 'px"></u>' : '') + '</span>';
 }
 
 /* =====================================================================
@@ -1004,6 +1032,12 @@ function salvaOre(cambi) {
     ricorda(function () { return manda('inchiostro', { ore: dietro }); });
     manda('inchiostro', { ore: ids.map(function (id) { return { id: +id, min: S.n[id].ore }; }) });
 }
+/* quanto va a quello che si ripete, e a chi: la frase col totale e una barra a righe divisa fra i progetti */
+function barraRipete() {
+    var l = S.d.nodi.map(function (n) { return [n, ripeteDentro(n.id, 1) - figli(n.id).reduce(function (a, k) { return a + ripeteDentro(k, 1); }, 0)]; }).filter(function (x) { return x[1] > 0; }), tot = l.reduce(function (a, x) { return a + x[1]; }, 0); if (!tot) return '';
+    return '<div class="cl-rip"><p><b>' + ore(tot) + '</b> ' + esc(t('per_ripeti')) + '</p><div class="b">' + l.map(function (x) { var c = x[0].suo || x[0].colore, id = 'clb' + (++uno); return '<i style="flex:' + (x[1] / tot).toFixed(3) + '"><svg aria-hidden="true" width="100%" height="14"><defs>' + rigato(id, corpoPenna(c), mix(c, '#ffffff', 0.82)) + '</defs><rect width="100%" height="14" fill="url(#' + id + ')"/></svg></i>'; }).join('')
+        + '</div><div class="n' + (l.length === 2 ? ' due' : '') + '">' + l.map(function (x) { return '<span style="color:' + nomeCol(x[0].suo || x[0].colore) + '">' + ore(x[1]) + ' ' + esc(x[0].nome) + '</span>'; }).join('') + '</div></div>';
+}
 function foglioInchiostro(di) {
     var cambi = null;
     var quanti = function () { return di ? { tot: dentroPenna(di), avanza: dentroPenna(di) - figli(di).reduce(function (a, x) { return a + dentroPenna(x); }, 0) - (S.n[di].sett && !S.n[di].ore ? ripeteDentro(di) - figli(di).reduce(function (a, x) { return a + ripeteDentro(x); }, 0) : 0) } : { tot: tempoTutto(), avanza: avanzo() }; };
@@ -1014,11 +1048,11 @@ function foglioInchiostro(di) {
         var tit = di ? (zero || q.avanza <= 0 ? t('ink_di_zero', { n: n.nome }) : t('ink_di', { n: n.nome, h: ore(q.avanza) })) : zero ? t('ink_zero') : q.avanza < 0 ? t('ink_troppo', { h: ore(-q.avanza) }) : t('ink_resta', { h: ore(q.avanza) });
         var sub = di ? t('ink_di_sub', { n: n.nome, h: ore(q.tot) }) : zero ? t('ink_sub_zero', { h: ore(q.tot) }) : t(q.avanza < 0 ? 'ink_sub_troppo' : 'ink_sub');
         var pw = Math.max(46, Math.min(di ? 62 : 54, (Math.min(520, window.innerWidth) - (di ? 152 : 164) - 6 * (L.length - 1)) / Math.max(1, L.length)));
-        return capo(tit, esc(sub), t('fatto'), 'x')
+        return capo(tit, esc(sub), t('fatto'), 'x') + (di ? '' : barraRipete())
             + (di ? '' : tasto('fino', null, esc(t('fino', { d: dataLunga(S.d.fino) })) + ic('giu', 16), 'cl-lk mezzo'))
             + '<div class="cl-ripiano">' + (di ? '<button type="button" class="cl-bt" data-f="su" aria-label="' + esc(t('tutte_penne')) + '">' + pennaPiena(n.colore, q.tot, Math.max(cap, 1800), 96, 250, 27) + '<em style="color:' + nomeCol(n.colore) + '">' + esc(n.nome) + '</em><small>' + esc(t('da_dare', { h: ore(Math.max(0, q.avanza)) })) + '</small></button>'
                 : '<button type="button" class="cl-bt" data-f="tempo">' + boccetta(Math.max(0, q.avanza), Math.max(60, q.tot) * 0.5, 108, 186, 28) + '<em>' + esc(t('tuo_tempo')) + '</em><small>' + esc(t('in_tutto', { h: ore(q.tot) })) + '</small></button>')
-            + '<div class="cl-pp">' + L.map(function (id) { var x = S.n[id], r = dentroPenna(id), f = x.ore ? x.fatto : 0; return '<div class="cl-ip" data-p="' + id + '" role="slider" tabindex="0" aria-label="' + esc(x.nome) + '" aria-valuenow="' + Math.round(r / 60) + '" aria-valuetext="' + ore(r) + '" aria-valuemin="0">' + pennaPiena(x.colore, r, cap, pw, h, 15, 1, preso && preso.id === id) + '<em style="color:' + nomeCol(x.colore) + ';max-width:' + pw + 'px">' + esc(x.nome) + '</em><small>' + (r && !resta(id) ? esc(t('ogni_di')) : figli(id).length && r ? esc(t('sue_parti')) : f >= 30 ? esc(t('fatte', { h: ore(f) })) : '&nbsp;') + '</small></div>'; }).join('') + '</div></div>'
+            + '<div class="cl-pp">' + L.map(function (id) { var x = S.n[id], r = dentroPenna(id), f = x.ore ? x.fatto : 0; return '<div class="cl-ip" data-p="' + id + '" role="slider" tabindex="0" aria-label="' + esc(x.nome) + '" aria-valuenow="' + Math.round(r / 60) + '" aria-valuetext="' + ore(r) + '" aria-valuemin="0">' + pennaPiena(x.colore, r, cap, pw, h, 15, 1, preso && preso.id === id, ripeteDentro(id, 1)) + '<em style="color:' + nomeCol(x.colore) + ';max-width:' + pw + 'px">' + esc(x.nome) + '</em><small>' + (r && !resta(id) ? esc(t('ogni_di')) : figli(id).length && r ? esc(t('sue_parti')) : f >= 30 ? esc(t('fatte', { h: ore(f) })) : '&nbsp;') + '</small></div>'; }).join('') + '</div></div>'
             + (di ? '<div class="cl-due">' + tasto('su', null, esc(t('tutte_penne')), 'cl-lk') + (L.length > 1 ? tasto('pari', null, esc(t('parti_uguali')), 'cl-lk') : '') + '</div>'
                 : q.avanza < 30 ? '<div class="cl-voci">' + scelta('tempo', 'ora', t('piu_tempo'), t('piu_tempo_s')) + '</div>' : '');
     }, {
