@@ -291,10 +291,10 @@ function bandierine(id) {
     S.d.eventi.forEach(function (e) { if (mie ? !mie.has(e.p) : false) return; for (var d = e.da; d <= e.a && d < e.da + 60; d++) metti(d, e.alta ? 2 : 1, senzaP(e) && d >= S.d.oggi); });
     return out;
 }
-/* i titoli scritti sulle bandiere: per ogni giorno la data piu' importante, e quante sono. Quella di piu' giorni, solo sul primo */
+/* i titoli scritti sulle bandiere: per ogni giorno la data piu' importante (prima quella senza progetto), e quante sono. Quella di piu' giorni, solo sul primo */
 function titoli(id) {
     var out = {}, mie = id ? new Set(ramo(id)) : null;
-    var metti = function (d, f, nome, sola) { var c = out[d]; if (!c) out[d] = { f: f, nome: nome, sola: sola, n: 1 }; else { c.n++; if (f > c.f) { c.f = f; c.nome = nome; c.sola = sola; } } };
+    var metti = function (d, f, nome, sola) { var c = out[d]; if (!c) out[d] = { f: f, nome: nome, sola: sola, n: 1 }; else { c.n++; if (f > c.f || (f === c.f && sola && !c.sola)) { c.f = f; c.nome = nome; c.sola = sola; } } };
     S.d.eventi.forEach(function (e) { if (!mie || mie.has(e.p)) metti(e.da, e.alta ? 2 : 1, e.nome, senzaP(e) && e.a >= S.d.oggi); });
     S.d.nodi.forEach(function (n) { if (mie && !mie.has(n.id)) return; if (n.due !== null) metti(n.due, 2, n.nome); if (n.target !== null) metti(n.target, 1, n.nome); });
     return out;
