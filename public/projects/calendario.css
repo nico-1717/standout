@@ -82,7 +82,7 @@ html.pomo-bar-attiva .cl-su{ top:var(--pomo-bar-h, 20px); }
 @media (prefers-color-scheme:dark){ .cl-fl.vuota.gialla{ --f:#F7BC14; } .cl-bd.vuota.gialla{ border-color:#F7BC14 !important; color:#F7BC14 !important; } }
 
 /* sotto il mese: la penna scelta, annulla, la boccetta */
-.cl-info{ position:absolute; bottom:calc(252px - var(--giu, 0px) + var(--safe-bottom)); display:flex; align-items:center; gap:10px; padding-top:9px; border-top:1px solid var(--cl-l); min-height:71px; background:var(--bg); color:var(--text); pointer-events:auto; font-variant-numeric:tabular-nums; }
+.cl-info{ position:absolute; bottom:calc(252px - var(--cala, 0px) - var(--giu, 0px) + var(--safe-bottom)); display:flex; align-items:center; gap:10px; padding-top:9px; border-top:1px solid var(--cl-l); min-height:71px; background:var(--bg); color:var(--text); pointer-events:auto; font-variant-numeric:tabular-nums; }
 .cl-info::before{ content:""; position:absolute; left:-24px; right:-24px; bottom:calc(100% + 1px); height:22px; background:linear-gradient(180deg, transparent, var(--bg)); pointer-events:none; }
 .cl-info b, .cl-info i{ font-style:normal; } .cl-info .no{ color:var(--cl-no); } .cl-info .si{ color:var(--cl-si); }
 .cl-info .t{ flex:1; min-width:0; }
@@ -95,17 +95,17 @@ html.pomo-bar-attiva .cl-su{ top:var(--pomo-bar-h, 20px); }
 .cl-tondo:active, .cl-bocc:active{ transform:scale(.95); }
 
 /* ---- le penne, in fondo allo schermo ---- */
-.cl-tav{ position:fixed; z-index:60; bottom:0; height:calc(252px - var(--giu, 0px) + var(--safe-bottom)); pointer-events:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
-.cl-tav[hidden], .cl-info[hidden], .cl-barra [hidden]{ display:none !important; }
+.cl-tav{ position:fixed; z-index:60; bottom:0; height:calc(252px - var(--cala, 0px) - var(--giu, 0px) + var(--safe-bottom)); pointer-events:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.cl-tav[hidden], .cl-info[hidden], .cl-annulla[hidden]{ display:none !important; }
 /* dietro le penne non si vede ne' si tocca niente */
 .cl-fondo{ position:absolute; left:-40px; right:-40px; top:40px; bottom:0; background:var(--bg); pointer-events:auto; } .cl-tav.uno .cl-fondo{ top:0; }
 .cl-tav.uno::before{ display:none; }
 .cl-tav::before{ content:""; position:absolute; inset:-6px -40px 0; background:linear-gradient(180deg, transparent, var(--bg) 48px); }
-.cl-vass{ position:absolute; left:0; right:0; bottom:calc(44px - var(--giu, 0px) + var(--safe-bottom)); height:208px; clip-path:inset(0 -2px var(--giu, 0px) 0); }
-.cl-scorre{ position:absolute; left:0; top:0; height:208px; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; overscroll-behavior-x:contain; }
+.cl-vass{ position:absolute; inset:0; clip-path:inset(0 -2px 0 0); }
+.cl-scorre{ position:absolute; left:0; top:0; height:100%; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; overscroll-behavior-x:contain; }
 .cl-scorre::-webkit-scrollbar{ display:none; }
 .cl-scorre.lungo{ pointer-events:auto; -webkit-mask-image:linear-gradient(90deg, #000 calc(100% - 18px), transparent); mask-image:linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
-.cl-dentro{ position:relative; height:208px; overflow:hidden; overflow:clip; }
+.cl-dentro{ position:relative; height:100%; overflow:hidden; overflow:clip; }
 .cl-tav .cl-penna{ position:absolute; left:0; top:0; width:52px; height:240px; display:block; transform-origin:0 0; pointer-events:auto; transition:transform .38s cubic-bezier(.2,1.25,.35,1), opacity .2s; }
 .cl-penna.via{ opacity:0; pointer-events:none; }
 .cl-penna svg{ display:block; }
@@ -113,11 +113,9 @@ html.pomo-bar-attiva .cl-su{ top:var(--pomo-bar-h, 20px); }
 .cl-penna .l i{ font-style:normal; font-weight:700; letter-spacing:-.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; writing-mode:vertical-rl; transform:rotate(180deg); text-align:right; }
 .cl-penna .ar{ position:absolute; left:0; right:0; top:50px; display:flex; justify-content:center; opacity:0; transition:opacity .2s; }
 .cl-penna.dietro > svg{ filter:brightness(.45); } .cl-penna.dietro .ar{ opacity:1; } .cl-penna.dietro .l{ top:84px; } .cl-penna.dietro .l i{ color:#fff !important; }
-.cl-sep{ position:absolute; bottom:calc(18px + var(--giu, 0px)); width:1px; height:70px; background:var(--cl-l); }
-.cl-barra{ position:absolute; left:8px; right:8px; bottom:calc(12px + var(--safe-bottom)); display:flex; align-items:center; min-height:68px; margin:0; padding:8px 18px 8px 74px; border-radius:34px; background:#15171E; color:#B4B4BC; font-size:13px; font-weight:500; line-height:1.3; }
-.cl-barra p{ flex:1; margin:0; }
-.cl-tav .cl-barra .cl-tondo{ width:44px; height:44px; margin-right:-6px; border-radius:50%; display:grid; place-items:center; background:rgba(255,255,255,.12); color:#fff; pointer-events:auto; flex-shrink:0; }
-@media (min-width:1000px){ .cl-barra{ padding-left:22px; } }
+.cl-sep{ position:absolute; top:calc(120px - var(--giu, 0px)); width:1px; height:70px; background:var(--cl-l); }
+.cl-voce{ position:absolute; width:1px; height:1px; margin:0; overflow:hidden; clip-path:inset(50%); }
+.cl-tav .cl-annulla{ position:absolute; right:0; top:-16px; width:42px; height:42px; border-radius:50%; display:grid; place-items:center; background:var(--cl-b); color:var(--text); pointer-events:auto; }
 
 /* ---- i fogli ---- */
 .cl-ov{ position:fixed; inset:0; z-index:9700; display:flex; align-items:flex-end; justify-content:center; background:rgba(0,0,0,0); transition:background-color .3s; font-variant-numeric:tabular-nums; }

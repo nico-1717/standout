@@ -259,6 +259,44 @@ function striscia(W, h, col, seme, sx, extra) {
     for (i = 0; i <= k; i++) p.push([(W - sl - 1) * (1 - i / k) + 1, h - 1.5 + (j() / 2 - 0.5) * z]);
     return '<path d="M' + p.map(function (e) { return e[0].toFixed(1) + ' ' + e[1].toFixed(1); }).join('L') + 'Z" fill="' + col + '" stroke="' + col + '" stroke-width="' + (h > 20 ? 3 : 1.6) + '" stroke-linejoin="round"' + (extra || '') + '/>';
 }
+/* Una striscia fatta di piu' colori: pezzi = [da dove, colore], uno di fila all'altro; orlo = l'angolo in basso e' girato e sotto si vede
+   questo colore. (partStroke nell'app) */
+function colorata(W, h, seme, pezzi, orlo) {
+    var k = Math.max(3, Math.round(W / 26)), j = dado(seme), z = h / 34, sl = 7 * z, su = [], giu = [], i, o = '', bordo = h > 20 ? 3 : 1.6;
+    for (i = 0; i <= k; i++) su.push([sl + (W - sl - 2) * i / k, 1.5 + (j() / 2 + 0.5) * z]);
+    for (i = 0; i <= k; i++) giu.push([(W - sl - 1) * (1 - i / k) + 1, h - 1.5 + (j() / 2 - 0.5) * z]);
+    var n = function (x) { return x.toFixed(1); }, forma = function (p, c) { return '<path d="M' + p.map(function (e) { return n(e[0]) + ' ' + n(e[1]); }).join('L') + 'Z" fill="' + c + '" stroke="' + c + '" stroke-width="' + bordo + '" stroke-linejoin="round"/>'; };
+    var y = function (l, x) { for (var i = 1; i < l.length; i++) { var a = l[i - 1], b = l[i]; if ((a[0] - x) * (b[0] - x) <= 0) return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0] || 1); } return l[l.length - 1][1]; };
+    var u = h / 36, f = 11 * u, a = [f + 0.9, h + 0.6], b = [f * 0.2 - 0.6, h - f - 0.9], sotto = giu;
+    if (orlo) { var x = a[0] + 2.6 * u, yb = b[1] - 1.8 * u; sotto = giu.filter(function (e) { return e[0] > x; }).concat([[x, y(giu, x)], [1 + (sl - 1) * (h - 1.5 - yb) / (h - 3), yb]]); }
+    o += forma(su.concat(sotto), pezzi[0][1]);
+    pezzi.slice(1).forEach(function (p) {
+        var x = p[0] + 1, s = x + sl / 2, g = x - sl / 2; if (s >= W - 3) return;
+        o += forma([[s, y(su, s)]].concat(su.filter(function (e) { return e[0] > s; }), giu.filter(function (e) { return e[0] > g; }), [[g, y(giu, g)]]), p[1]);
+    });
+    if (orlo) {
+        var t = [f, h - f + 0.2], curva = 'Q' + n(b[0] + 6 * u) + ' ' + n(b[1] - 0.6 * u) + ' ' + n(t[0] - 1.6 * u) + ' ' + n(t[1]) + 'Q' + n(t[0]) + ' ' + n(t[1]) + ' ' + n(t[0] + 0.1) + ' ' + n(t[1] + 1.8 * u) + 'Q' + n(t[0] + 1.6 * u) + ' ' + n(a[1] - 6 * u) + ' ' + n(a[0]) + ' ' + n(a[1]);
+        [3.6, 1.9].forEach(function (w) { o += '<path d="M' + n(b[0]) + ' ' + n(b[1]) + curva.replace(/ [^ ]*$/, ' ' + n(h - 1.4)) + '" fill="none" stroke="#000" stroke-opacity=".2" stroke-width="' + n(w * u) + '"/>'; });
+        o += '<path d="M' + n(b[0]) + ' ' + n(b[1]) + curva + 'Z" fill="' + orlo + '"/>';
+    }
+    return o;
+}
+/* chi c'e' sotto un progetto in un giorno: le parti evidenziate piu' in fondo (o lui, se non ne ha) */
+function foglieIl(id, d, di) { var l = figli(id).filter(function (k) { return di(k).has(d); }); return l.length ? [].concat.apply([], l.map(function (k) { return foglieIl(k, d, di); })) : [id]; }
+/* I colori di un tratto: ogni giorno la parte che prende piu' tempo. Se ce n'e' un'altra con almeno un quarto, il giorno si divide fra le
+   due. Torna [giorno (anche a meta'), parte]. */
+function partiDi(id, da, n, di) {
+    var out = [], prima = 0, metti = function (x, k) { if (prima !== k) out.push([x, k]); prima = k; };
+    for (var i = 0; i < n; i++) {
+        var l = foglieIl(id, da + i, di); if (l.length === 1) { metti(i, l[0]); continue; }
+        var m = {}; l.forEach(function (k) { m[k] = oreIl(k, da + i); }); l.sort(function (a, b) { return m[b] - m[a]; });
+        var a = l[0], b = l[1], tot = m[a] + m[b]; if (tot && m[b] < tot / 4) { metti(i, a); continue; }
+        // chi c'era il giorno prima viene per primo, chi c'e' il giorno dopo per ultimo
+        if (b === prima || a !== prima && i + 1 < n && foglieIl(id, da + i + 1, di).indexOf(a) >= 0) { var c = a; a = b; b = c; }
+        metti(i, a); metti(i + (tot ? Math.max(0.3, Math.min(0.7, m[a] / tot)) : 0.5), b);
+    }
+    return out;
+}
 function grossa(quad, s, col, op) {
     return quad.map(function (q) {
         return tratti(s, q).map(function (x) {
@@ -446,12 +484,14 @@ function disposti(quad, di) {
     return o;
 }
 /* le pile: i giorni di fila con gli stessi progetti sono un gruppo solo, e ogni foglio sporge da quello sopra, sotto e di lato */
-function pile(q, grandi) {
+function pile(q, grandi, di) {
     var chi = {}, p = primo(q.m), L = lungo(q.m); for (var i = 0; i < L; i++) { var l = grandi[p + i]; if (l) (chi[l.join()] = chi[l.join()] || new Set()).add(p + i); }
     var A = alta(q), dy = Math.min(5, (q.h - A - 1) / 2), dx = dy * 0.9, g = q.w > 30 ? 2.5 : 1.2;
     return Object.keys(chi).map(function (k) { var ids = k.split(','), n = ids.length; return tratti(chi[k], q).map(function (x) {
         var W = x[2] * q.w - 2 * g - dx * (n - 1), h = '', seme = x[0] * 7 + x[1] + x[2] * 31 + q.m;
-        for (var f = n - 1; f >= 0; f--) h += '<g transform="translate(' + (dx * f).toFixed(1) + ',' + (dy * f).toFixed(1) + ')">' + (f < n - 1 ? striscia(W, A, 'var(--bg)', seme).replace(/stroke-width="([^"]*)"/, function (t_, w) { return 'stroke-width="' + (+w + dy * 0.6).toFixed(1) + '"'; }) : '') + striscia(W, A, corpo(S.n[ids[f]].colore), seme) + '</g>';
+        // quello sopra ha i colori delle sue parti, e il suo si vede nell'angolo girato
+        var sopra = +ids[0], parti = partiDi(sopra, p + x[0] * 7 + x[1] - dow(p), x[2], di), fatto = parti.length === 1 && parti[0][1] === sopra ? '' : colorata(W, A, seme, parti.map(function (e) { return [Math.max(0, e[0] * q.w - g), corpo(S.n[e[1]].colore)]; }), A >= 12 && parti[0][1] !== sopra ? S.n[sopra].colore : '');
+        for (var f = n - 1; f >= 0; f--) h += '<g transform="translate(' + (dx * f).toFixed(1) + ',' + (dy * f).toFixed(1) + ')">' + (f < n - 1 ? striscia(W, A, 'var(--bg)', seme).replace(/stroke-width="([^"]*)"/, function (t_, w) { return 'stroke-width="' + (+w + dy * 0.6).toFixed(1) + '"'; }) : '') + (!f && fatto || striscia(W, A, corpo(S.n[ids[f]].colore), seme)) + '</g>';
         return '<svg class="cl-st" aria-hidden="true" style="left:' + (q.x + x[1] * q.w + g).toFixed(1) + 'px;top:' + (riga(q, x[0]) + 1).toFixed(1) + 'px" width="' + (x[2] * q.w - 2 * g).toFixed(1) + '" height="' + (A + dy * (n - 1)).toFixed(1) + '">' + h + '</svg>';
     }).join(''); }).join('');
 }
@@ -468,7 +508,7 @@ function strati(quad, sel, di, fantasma) {
         h += sottili(quad, figli(sel).map(function (k) { return [nomeCol(S.n[k].colore), di(k)]; }));
     } else if (!fantasma) {
         var d_ = disposti(quad, di);
-        h += quad.map(function (q) { return pile(q, d_.grandi); }).join('');
+        h += quad.map(function (q) { return pile(q, d_.grandi, di); }).join('');
         for (var g in d_.grandi) accesi.add(+g);
         return { html: h, accesi: accesi, piccoli: d_.piccoli };
     } else {
@@ -496,9 +536,9 @@ function impianto() {
         + '<div class="cl-griglia" tabindex="0" role="application" aria-label="' + esc(t('calendario')) + '"></div>';
     var v = document.querySelector('.cl-tav'); if (v) v.remove();
     var tav = document.createElement('div'); tav.className = 'cl-tav';
-    tav.innerHTML = '<i class="cl-fondo"></i><div class="cl-info"></div><div class="cl-vass"><div class="cl-scorre"><div class="cl-dentro"></div></div><i class="cl-sep"></i></div><div class="cl-barra"><p aria-live="polite"></p><button type="button" class="cl-tondo" aria-label="' + esc(t('disfa')) + '">' + ic('disfa', 19, 2) + '</button></div>';
+    tav.innerHTML = '<i class="cl-fondo"></i><div class="cl-info"></div><div class="cl-vass"><div class="cl-scorre"><div class="cl-dentro"></div></div><i class="cl-sep"></i></div><p class="cl-voce" aria-live="polite"></p><button type="button" class="cl-tondo cl-annulla" aria-label="' + esc(t('disfa')) + '">' + ic('disfa', 19, 2) + '</button>';
     document.body.appendChild(tav);
-    el = { capo: h.querySelector('.cl-capo'), rec: h.querySelector('.cl-rec'), tit: h.querySelector('h2'), lib: h.querySelector('.cl-lib'), n: h.querySelector('.cl-n'), wd: h.querySelector('.cl-wd'), gr: h.querySelector('.cl-griglia'), info: tav.querySelector('.cl-info'), su: h.querySelector('.cl-su'), tav: tav, scorre: tav.querySelector('.cl-scorre'), dentro: tav.querySelector('.cl-dentro'), vass: tav.querySelector('.cl-vass'), sep: tav.querySelector('.cl-sep'), barra: tav.querySelector('.cl-barra p'), disfa: tav.querySelector('.cl-barra button') };
+    el = { capo: h.querySelector('.cl-capo'), rec: h.querySelector('.cl-rec'), tit: h.querySelector('h2'), lib: h.querySelector('.cl-lib'), n: h.querySelector('.cl-n'), wd: h.querySelector('.cl-wd'), gr: h.querySelector('.cl-griglia'), info: tav.querySelector('.cl-info'), su: h.querySelector('.cl-su'), tav: tav, scorre: tav.querySelector('.cl-scorre'), dentro: tav.querySelector('.cl-dentro'), vass: tav.querySelector('.cl-vass'), sep: tav.querySelector('.cl-sep'), voce: tav.querySelector('.cl-voce'), disfa: tav.querySelector('.cl-annulla') };
     el.disfa.addEventListener('click', disfa);
     S.penne = {}; tema();
     ['*gomma', '*data', '*riposo', '*ai'].forEach(function (k) { penna(k); });
@@ -575,15 +615,16 @@ function disegna() {
     if (S.primo === null) S.primo = S.vista === 12 ? Math.floor(S.mese / 12) * 12 : S.mese;
     tema(); testa(); if (el.rec) recap();   // prima cio' che sta sopra: da li' si misura il posto
     var W = el.gr.clientWidth || S.host.clientWidth, alto = window.innerHeight, sopra = el.gr.getBoundingClientRect().top + window.scrollY;
-    var giu = Math.max(0, Math.min(44, Math.max(756, Math.min(sopra, 380) + 506) - alto));   // schermo basso: le penne escono di meno
-    S.giu = giu; el.tav.style.setProperty('--giu', giu + 'px');
-    var r = rotolo(W, Math.max(S.vista === 12 ? 420 : giu || S.radice ? 205 : 250, alto - Math.min(sopra, 380) - (S.vista === 1 ? 332 : 262) + giu));
+    var cala = S.cala = window.innerWidth >= 1000 ? 44 : 22;   // quanto scendono le penne: sul telefono in fondo c'e' il tasto del menu
+    var giu = Math.max(0, Math.min(44, Math.max(756, Math.min(sopra, 380) + 506) - cala - alto));   // schermo basso: le penne escono di meno
+    S.giu = giu; el.tav.style.setProperty('--cala', cala + 'px'); el.tav.style.setProperty('--giu', giu + 'px');
+    var r = rotolo(W, Math.max(S.vista === 12 ? 420 : giu || S.radice ? 205 : 250, alto - Math.min(sopra, 380) - (S.vista === 1 ? 332 : 262) + cala + giu));
     el.gr.style.height = r.alt + 'px';
-    el.info.hidden = S.vista > 1; el.disfa.hidden = S.vista === 1 || !S.annulla.length;   // con piu' mesi la riga sotto lascia il posto: annulla sta nella barra
+    el.info.hidden = S.vista > 1; el.disfa.hidden = S.vista === 1 || !S.annulla.length;   // con piu' mesi la riga sotto lascia il posto: annulla sta sopra le penne
     el.tav.classList.toggle('uno', S.vista === 1);
     griglia();
     el.gr.classList.toggle('presa', scrive());
-    info(); vassoio(); suggerimento();
+    info(); vassoio(); el.voce.textContent = aiuto();
 }
 /* c'e' in mano qualcosa che lascia il segno: il dito non scorre, evidenzia */
 function scrive() { return S.vista !== 12 && ((S.arnese === 'penna' && !!S.sel) || S.arnese === 'gomma' || S.arnese === 'riposo'); }
@@ -619,7 +660,8 @@ function info() {
     var lf = avanzo(), sel = S.sel && S.n[S.sel], h;
     /* le ore ci stanno, ma uno ha troppo pochi giorni: si dice chi */
     var corto_ = !sel && lf >= 0 && radici().filter(function (id) { return S.n[id].corto >= 30 && ramo(id).some(function (x) { return Array.from(dip(x)).some(function (d) { return d >= S.d.oggi && !riposa(d); }); }); }).sort(function (a, b) { return S.n[b].corto - S.n[a].corto; })[0];
-    if (!sel) h = S.d.nodi.length ? '<div class="t"><b class="' + (lf < 0 || corto_ ? 'no' : 'si') + '">' + (corto_ ? esc(S.n[corto_].nome + ', ' + t('ore_corto', { h: ore(S.n[corto_].corto) })) : esc(t(lf < 0 ? 'non_ci_sta' : 'ci_sta'))) + '</b><small>' + esc(t('da_fare_tempo', { a: ore(daFare()), b: ore(tempoTutto()) })) + '</small></div>' : '<div class="t"><small>' + esc(t('vuoto')) + '</small></div>';
+    if (['gomma', 'data', 'riposo'].indexOf(S.arnese) >= 0) h = '<div class="t"><b>' + esc(t(S.arnese === 'riposo' ? 'penna_riposo' : S.arnese)) + '</b><small>' + esc(aiuto()) + '</small></div>';
+    else if (!sel) h = S.d.nodi.length ? '<div class="t"><b class="' + (lf < 0 || corto_ ? 'no' : 'si') + '">' + (corto_ ? esc(S.n[corto_].nome + ', ' + t('ore_corto', { h: ore(S.n[corto_].corto) })) : esc(t(lf < 0 ? 'non_ci_sta' : 'ci_sta'))) + '</b><small>' + esc(t('da_fare_tempo', { a: ore(daFare()), b: ore(tempoTutto()) })) + '</small></div>' : '<div class="t"><small>' + esc(t('vuoto')) + '</small></div>';
     else {
         var m = resta(S.sel), gg = futuriDi(S.sel), futuri = gg.length, tot = gg.reduce(function (a, d) { return a + oreIl(S.sel, d); }, 0);
         var sotto = futuri ? (futuri === 1 ? t('un_g') : t('n_g', { n: futuri })) : sel.sett ? ogniQuanto(sel.sett) : t(m ? 'evidenzia' : 'dai_ore');
@@ -630,19 +672,20 @@ function info() {
     }
     el.info.innerHTML = h + '<button type="button" class="cl-tondo" data-a="disfa" aria-label="' + esc(t('disfa')) + '"' + (S.annulla.length ? '' : ' disabled') + '>' + ic('disfa', 19, 2) + '</button><button type="button" class="cl-bocc" data-a="ink" aria-label="' + esc(t('tuo_ink')) + '">' + boccetta(Math.max(0, lf), Math.max(60, tempoTutto()) * 0.5, 26, 36, 0) + '<span><b class="' + (lf < 0 ? 'no' : '') + '">' + ore(Math.abs(lf)) + '</b><i>' + esc(t(lf < 0 ? 'troppo' : 'rimasto')) + '</i></span></button>';
 }
-function suggerimento() {
+/* cosa si fa con quello che si ha in mano: scritto nella riga sopra le penne solo per gli arnesi, per il resto lo sente chi non vede */
+function aiuto() {
     var n = S.sel && S.n[S.sel] ? S.n[S.sel].nome : '';
-    el.barra.textContent = S.vista === 12 ? t('m_anno') : S.arnese === 'penna' ? t('m_penna', { n: n }) : S.arnese === 'gomma' ? (n ? t('m_gomma', { n: n }) : t('m_gomma_tutti')) : S.arnese === 'data' ? t('m_data') : S.arnese === 'riposo' ? t('m_riposo') : t('m_niente');
+    return S.vista === 12 ? t('m_anno') : S.arnese === 'penna' ? t('m_penna', { n: n }) : S.arnese === 'gomma' ? (n ? t('m_gomma', { n: n }) : t('m_gomma_tutti')) : S.arnese === 'data' ? t('m_data') : S.arnese === 'riposo' ? t('m_riposo') : t('m_niente');
 }
 
 /* =====================================================================
    LE PENNE
    ===================================================================== */
 function figura(tipo, c) {
-    var b = tipo === 'data' ? '#3A3A42' : tipo === 'riposo' ? '#4A4B63' : tipo === 'ai' ? '#E9E9EE' : corpoPenna(c), cono = '<path d="M14 28h24l6 16H8z" fill="#33343B"/>', corpo_ = '<rect x="2" y="42" width="48" height="230" rx="8" fill="' + b + '"/>';
-    if (tipo === 'gomma') return '<svg aria-hidden="true" width="52" height="272" viewBox="0 0 52 272"><rect x="3" y="17" width="46" height="50" rx="11" fill="#F2A7B5"/><rect x="3" y="46" width="46" height="230" rx="3" fill="#E9E9EE"/></svg>';
+    var b = tipo === 'data' ? '#3A3A42' : tipo === 'riposo' ? '#4A4B63' : tipo === 'ai' ? '#E9E9EE' : corpoPenna(c), cono = '<path d="M14 28h24l6 16H8z" fill="#33343B"/>', corpo_ = '<rect x="2" y="42" width="48" height="330" rx="8" fill="' + b + '"/>';
+    if (tipo === 'gomma') return '<svg aria-hidden="true" width="52" height="372" viewBox="0 0 52 372"><rect x="3" y="17" width="46" height="50" rx="11" fill="#F2A7B5"/><rect x="3" y="46" width="46" height="330" rx="3" fill="#E9E9EE"/></svg>';
     var punta = tipo === 'penna' ? '<path d="M17.5 29V14.5L34.5 5v24z" fill="' + mix(c, '#ffffff', 0.82) + '"/>' : tipo === 'data' ? '<path d="M15 31V8c7-5 12 5 22 0v16c-10 5-15-5-22 0" fill="#FF453A"/>' : tipo === 'riposo' ? '<path d="' + LUNA + '" transform="translate(12 2) scale(1.15)" fill="' + (SCURO ? '#FFE9A8' : '#4A4B63') + '"/>' : '<path d="M26 2l4 10.5L40.5 16.5 30 20.5 26 31l-4-10.5L11.5 16.5 22 12.5z" fill="' + (SCURO ? '#fff' : '#33343B') + '"/>';
-    return '<svg aria-hidden="true" width="52" height="272" viewBox="0 0 52 272">' + punta + cono + corpo_ + '<rect x="8" y="42" width="5" height="230" fill="#fff" opacity=".16"/></svg>';
+    return '<svg aria-hidden="true" width="52" height="372" viewBox="0 0 52 372">' + punta + cono + corpo_ + '<rect x="8" y="42" width="5" height="330" fill="#fff" opacity=".16"/></svg>';
 }
 /* una penna nasce la prima volta che serve: chiave = id del progetto, '*tutti', '*gomma', '*data', '*riposo', '*ai' */
 function penna(k) {
@@ -659,7 +702,7 @@ function posa(k, x, y, w, fs, dietro, nome) {
     if (n && p.dataset.c !== n.colore) { p.dataset.c = n.colore; p.querySelector('svg').outerHTML = figura('penna', n.colore); i.style.color = inchiostroSu(n.colore); }
     y -= Math.round(y * S.giu / 96);   // schermo basso: le piccole escono un po' di piu', cosi' il nome si legge
     p.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s.toFixed(4) + ')'; p.classList.remove('via'); p.classList.toggle('dietro', !!dietro);
-    i.style.fontSize = (fs / s).toFixed(1) + 'px'; i.style.maxHeight = ((172 - S.giu - y - 62 * s - (dietro ? 24 : 0)) / s).toFixed(0) + 'px'; i.textContent = nome;
+    i.style.fontSize = (fs / s).toFixed(1) + 'px'; i.style.maxHeight = (((x < 66 && S.cala < 44 && k[0] !== '*' ? 152 : 238 - S.cala) - S.giu - y - 62 * s - (dietro ? 24 : 0)) / s).toFixed(0) + 'px'; i.textContent = nome;
     p.setAttribute('aria-label', dietro ? t('torna_a', { n: nome }) : nome); p.dataset.on = '1';
 }
 function vassoio() {
