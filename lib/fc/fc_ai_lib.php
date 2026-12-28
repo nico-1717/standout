@@ -445,7 +445,7 @@ function fc_ai_tempo_rimasto(): float {
  * Prima finiva tutto sotto "rete", e cosi' un limite di quota (ritentare non
  * serve mai) veniva ritentato come un 503 passeggero (ritentare risolve).
  */
-function fc_ai_gemini(string $sistema, string $utente, array $schema, int $pensiero = 0, float $temperatura = 0.25): array {
+function fc_ai_gemini(string $sistema, string $utente, array $schema, int $pensiero = 0, float $temperatura = 0.25, array $immagini = []): array {
     /* Sotto i otto secondi non vale la pena partire: nessuna risposta utile
        arriva cosi' in fretta, e partire vorrebbe dire farsi tagliare a meta'
        invece di restituire un errore che si sa gestire. */
@@ -456,7 +456,8 @@ function fc_ai_gemini(string $sistema, string $utente, array $schema, int $pensi
 
     $payload = [
         'systemInstruction' => ['parts' => [['text' => $sistema]]],
-        'contents' => [['role' => 'user', 'parts' => [['text' => $utente]]]],
+        // le immagini (['mime' => ..., 'dati' => base64]) stanno prima del testo che le spiega
+        'contents' => [['role' => 'user', 'parts' => array_merge(array_map(fn($i) => ['inlineData' => ['mimeType' => $i['mime'], 'data' => $i['dati']]], $immagini), [['text' => $utente]])]],
         'generationConfig' => [
             /* Bassa di serie: qui non serve fantasia, serve fedelta' al
                documento e al formato. La alza solo il registro discorsivo

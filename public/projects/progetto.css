@@ -97,7 +97,7 @@ body[data-pp=cal] .pg-linea, body[data-pp=trk] .pg-linea, body[data-pp=cal] .pg-
 .pg-nuova .pr-add-ic{ width:22px; height:22px; margin-right:11px; } .pg-nuova .pr-add-ic svg{ width:20px; height:20px; }
 .pg-nuova .pr-add-sub{ min-height:44px; font-size:14.5px; color:color-mix(in srgb, var(--row-color) 82%, #000); } @media (prefers-color-scheme:dark){ .pg-nuova .pr-add-sub{ color:color-mix(in srgb, var(--row-color) 75%, #fff); } }
 .pg-nuova .pr-add-in{ min-height:54px; } .pg-nuova .pr-add-in::after{ content:""; position:absolute; z-index:-1; left:0; right:0; top:0; bottom:0; border-radius:20px; background:var(--pg-box); } .pg-nuova .pr-add-in.pr-add-sub::after{ left:32px; }
-.pg-nuova .pr-add-in input{ font-weight:500; } .pg-nuova .pr-add-in .pr-add-ok{ width:36px; height:36px; }
+.pg-nuova .pr-add-in input{ font-weight:500; } .pg-nuova .pr-add-in .pr-add-ok{ width:36px; height:36px; background:var(--pg-tasto); color:var(--text); } .pg-nuova .pr-add-in:has(input:not(:placeholder-shown)) .pr-add-ok{ background:var(--acc-pieno, var(--blue)); color:#fff; }
 .pg-nuova .pr-add-in .pr-add-ic{ box-sizing:border-box; border:2px solid var(--row-color, var(--blue)); border-radius:50%; } .pg-nuova .pr-add-in .pr-add-ic svg{ display:none; }
 /* scelte, in mano, il posto dove si posa */
 .pg-nuova .pr-row-wrap.pr-sub-selected > .pr-row > .pr-row-content{ background:color-mix(in srgb, var(--blue) 14%, var(--bg)); } .pg-nuova .pr-row-wrap.pr-sub-selected > .pr-row{ border-radius:16px; }

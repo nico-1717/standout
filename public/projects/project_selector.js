@@ -152,7 +152,10 @@
             .filter(function (id) { var p = M.per[id]; if (!p || !si(p) || p.pref || visti[id]) return false; visti[id] = true; return true; })
             .slice(0, v === 'cerchi' ? 5 : 3).map(function (id) { return M.per[id]; });
         var chi = function (p) { return p.id === ora; };
-        [[TX.preferiti, pref], [TX.recenti, rec]].forEach(function (s) {
+        /* chi apre il selettore puo' proporre qualcosa in cima: ov._simili = {testo, id: [...]} (nuovo.js, «Copia da un progetto») */
+        var sim = ov._simili ? ov._simili.id.map(function (id) { return M.per[id]; }).filter(function (p) { return p && si(p); }) : [];
+        if (sim.length) rec = rec.filter(function (p) { return sim.indexOf(p) < 0; });
+        [[sim.length ? ov._simili.testo : '', sim], [TX.preferiti, pref], [TX.recenti, rec]].forEach(function (s) {
             if (!s[1].length) return;
             sez.append(el('div', 'ps-testo-sez', s[0]));
             if (v === 'cerchi') { sez.append(cerchi(s[1], chi, 'psPrendi')); return; }

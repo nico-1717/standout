@@ -111,12 +111,12 @@ var AZ = {
     vai: function (v) { ora = +v; mettiEroe(true); host.querySelector('.pf-punti').innerHTML = punti(); },
     punto: function (v, b) { bolla(b, false); }, altri: function (v, b) { bolla(b, true); },
     stella: function () { finestraStella(false); },
-    nuovo: function () { var b = document.getElementById('pfNuovo'); b.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (window.prNuovoProgetto) window.prNuovoProgetto(b); }
+    nuovo: function () { window.StandoutNuovo.apri(); }
 };
 if (host) {
     host.addEventListener('click', function (e) {
         var b = e.target.closest('[data-f]'); if (b && AZ[b.getAttribute('data-f')]) { buzz(5); AZ[b.getAttribute('data-f')](b.getAttribute('data-v'), b); return; }
-        if (e.target.closest('#pfNuovo') && window.prNuovoProgetto) window.prNuovoProgetto(document.getElementById('pfNuovo'));
+        if (e.target.closest('#pfNuovo')) window.StandoutNuovo.apri();
     });
 }
 

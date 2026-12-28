@@ -18,7 +18,8 @@ function manda(az, corpo) { return fetch('progetti.php?ajax=' + az, { method: 'P
 /* ---------------- la testa ---------------- */
 var S = true, largo = 0, nome = document.getElementById('prHeroName');
 function testa() {
-    S = C.scuro(); var o = document.getElementById('pgOnda'), W = o.clientWidth, f = D.fatto ? 1 : D.n ? D.f / D.n : 0, H = document.body.getAttribute('data-pp') === 'cal' ? 60 : 104; largo = W;
+    S = C.scuro(); var o = document.getElementById('pgOnda'), W = o.clientWidth, f = D.fatto ? 1 : D.n ? D.f / D.n : 0, H = !Math.max.apply(null, D.w) ? 46 : document.body.getAttribute('data-pp') === 'cal' ? 60 : 104;   // mai studiato: niente onda, basta la riga
+    largo = W;
     var x = C.onda(D.w, W, H, H < 80 ? 12 : 20, f, D.colore, 2.6, S); o.style.height = H + 'px';
     o.innerHTML = x.svg + '<span class="pf-punto" style="left:' + Math.max(14, Math.min(W - 14, W * f)) + 'px;top:' + x.y + 'px;--c:' + D.colore + '" role="img" aria-label="' + esc(t('n_di_m', { n: D.f, m: D.n })) + '"><i></i></span>';
     nome.style.color = C.nome(D.colore, S); capo.style.setProperty('--accent', D.colore); capo.style.setProperty('--row-color', D.colore);

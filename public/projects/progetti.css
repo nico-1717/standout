@@ -32,17 +32,12 @@ body{ margin:0; min-height:100vh; background:var(--bg); color:var(--text);
     display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .hdr-title{ font-size:24px; font-weight:800; letter-spacing:-.02em; }
 .hdr-title{ flex-shrink:0; }
-.hdr-root-pills{ flex:1; min-width:0; display:flex; gap:7px; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; justify-content:flex-start; padding:2px; }
-.hdr-root-pills::-webkit-scrollbar{ display:none; }
 .hdr-root-pill{ flex-shrink:0; display:inline-flex; align-items:center; gap:6px; border:none; cursor:pointer; padding:7px 13px; border-radius:999px;
     background:var(--surface-2); color:var(--text-2); font-weight:700; font-size:12.5px; white-space:nowrap;
     box-shadow:inset 0 0 0 .5px var(--hairline); transition:transform .15s var(--spring), background-color .2s, color .2s; }
-.hdr-root-pill-dot{ width:8px; height:8px; border-radius:50%; background:var(--pill-color, var(--blue)); flex-shrink:0; }
 .hdr-root-pill.active{ background:var(--pill-color, var(--blue)); color:#fff; box-shadow:0 6px 14px -5px color-mix(in srgb, var(--pill-color, var(--blue)) 60%, transparent); }
-.hdr-root-pill.active .hdr-root-pill-dot{ background:rgba(255,255,255,.9); }
 /* radice del sotto-progetto che stai guardando: colorata ma più tenue, comunque ben visibile (richiesta 18) */
 .hdr-root-pill.active-faded{ background:color-mix(in srgb, var(--pill-color, var(--blue)) 22%, var(--surface)); color:color-mix(in srgb, var(--pill-color, var(--blue)) 70%, var(--text)); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--pill-color, var(--blue)) 40%, transparent); font-weight:800; }
-.hdr-root-pill.active-faded .hdr-root-pill-dot{ background:var(--pill-color, var(--blue)); }
 .hdr-root-pill:active{ transform:scale(.94); }
 
 .page{ max-width:640px; margin:0 auto; padding:14px 14px calc(40px + var(--safe-bottom)); }
@@ -52,19 +47,11 @@ body{ margin:0; min-height:100vh; background:var(--bg); color:var(--text);
 .pr-crumbs::-webkit-scrollbar{ display:none; }
 .pr-crumb{ display:flex; align-items:center; gap:4px; border:none; background:none; padding:5px 8px; border-radius:9px; color:var(--text-2); font-size:12.5px; font-weight:700; flex-shrink:0; }
 .pr-crumb:active{ background:var(--surface-2); }
-.pr-crumb-dot{ width:7px; height:7px; border-radius:50%; background:var(--crumb-color, var(--blue)); flex-shrink:0; }
-.pr-crumb-sep{ color:var(--text-3); flex-shrink:0; font-size:12px; }
 
 /* ---------- header progetto selezionato ---------- */
 .pr-hero{ background:var(--surface); border-radius:var(--r-card); padding:18px; box-shadow:var(--shadow-card); margin-bottom:16px;
     border-left:5px solid var(--accent, var(--blue)); animation:prIn .45s var(--spring) both; }
 @keyframes prIn{ from{ opacity:0; transform:translateY(10px); } to{ opacity:1; transform:translateY(0); } }
-.pr-hero-top{ display:flex; align-items:flex-start; gap:12px; }
-.pr-hero-title-wrap{ flex:1; min-width:0; display:inline-flex; align-items:center; gap:4px; flex-wrap:wrap; }
-.pr-hero-title{ font-size:21px; font-weight:800; }
-.pr-hero-title.pr-name-done{ text-decoration:line-through; color:var(--text-2); }
-.pr-hero-dates{ display:flex; gap:14px; margin-top:8px; flex-wrap:wrap; }
-.pr-hero-date{ font-size:12.5px; color:var(--text-2); font-weight:600; display:flex; align-items:center; gap:4px; }
 .pr-fav-head{
     display:flex; align-items:center; gap:9px; padding:16px 4px 10px;
     color:var(--text);
@@ -75,18 +62,6 @@ body{ margin:0; min-height:100vh; background:var(--bg); color:var(--text);
     margin-left:auto; font-size:12px; color:var(--text-2);
     background:var(--surface-2); padding:3px 10px; border-radius:999px;
 }
-.hdr-pill-fav{ display:inline-flex; align-items:center; gap:5px; }
-.hdr-pill-fav svg{ color:#E0B84A; }
-
-.pr-fav-btn{
-    display:flex; align-items:center; gap:8px; width:100%;
-    padding:11px 13px; border-radius:14px; border:none; cursor:pointer;
-    background:var(--surface-2); color:var(--text-2); font:inherit; font-size:14px;
-    transition:background-color .22s, color .22s;
-}
-.pr-fav-btn svg{ width:18px; height:18px; }
-.pr-fav-btn.is-fav{ background:#F5E7C0; color:#7A6127; }
-.pr-fav-btn.is-fav svg{ fill:currentColor; }
 
 .pr-hero-todo{ margin-top:14px; }
 .pr-hero-todo.pr-hidden{ display:none; }
@@ -101,19 +76,11 @@ body{ margin:0; min-height:100vh; background:var(--bg); color:var(--text);
     overscroll-behavior:contain;
 }
 .pr-hero-note::-webkit-scrollbar{ width:0; height:0; }
-.pr-hero-cat-chip{ display:inline-flex; align-items:center; gap:6px; margin-top:10px; border:none; padding:6px 12px 6px 10px; border-radius:999px;
-    background:color-mix(in srgb, var(--cat-color) 14%, var(--surface)); color:var(--cat-color); font-size:12px; font-weight:800;
-    box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--cat-color) 30%, transparent); transition:transform .15s var(--spring); }
-.pr-hero-cat-chip:active{ transform:scale(.95); }
 /* ---------- righe progetto ---------- */
-.pr-view-bar{ display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; gap:10px; }
 .pr-view-switch{ display:flex; background:var(--surface); box-shadow:var(--shadow-card); border-radius:12px; padding:3px; gap:2px; }
 .pr-view-switch button{ border:none; background:none; padding:7px 13px; border-radius:9px; font-weight:700; font-size:12.5px; color:var(--text-2); display:flex; align-items:center; gap:5px; transition:background-color .25s var(--spring), color .25s; }
 .pr-view-switch button.active{ background:var(--blue); color:#fff; }
 .pr-view-switch button svg{ flex-shrink:0; }
-.pr-view-dates-btn{ width:36px; height:36px; flex-shrink:0; border:none; border-radius:50%; background:var(--surface); box-shadow:var(--shadow-card);
-    color:var(--text-2); display:flex; align-items:center; justify-content:center; transition:transform .15s var(--spring), color .2s; }
-.pr-view-dates-btn:active{ transform:scale(.9); color:var(--blue); }
 
 .pr-list{ background:var(--surface); border-radius:var(--r-card); box-shadow:var(--shadow-card); padding:6px 8px; overflow:hidden; }
 
@@ -130,7 +97,6 @@ body{ margin:0; min-height:100vh; background:var(--bg); color:var(--text);
 .pr-grid-meta{ display:flex; align-items:center; justify-content:space-between; font-size:11px; color:var(--text-2); font-weight:700; }
 
 /* ---------- tag materia + post-it nota (sotto il nome, in elenco e in griglia) ---------- */
-.pr-tags-row{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:5px; }
 .pr-cat-tag{ display:inline-flex; align-items:center; gap:4px; border:none; padding:3px 9px 3px 7px; border-radius:999px; cursor:pointer;
     background:color-mix(in srgb, var(--cat-color, var(--blue)) 15%, var(--surface)); color:var(--cat-color, var(--blue));
     font-size:11px; font-weight:800; letter-spacing:-.1px; line-height:1.3; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
@@ -205,7 +171,6 @@ body{ margin:0; min-height:100vh; background:var(--bg); color:var(--text);
     .pr-note-peek-btn{ background:rgba(255,255,255,.10); color:#EAE6DE; }
     .pr-note-peek-body:hover::-webkit-scrollbar-thumb{ background:rgba(255,255,255,.22); }
 }
-.pr-grid-empty{ grid-column:1/-1; text-align:center; padding:30px 16px; color:var(--text-2); font-size:13.5px; }
 .pr-row-wrap{ position:relative; animation:prIn .4s var(--spring) both; }
 .pr-row-wrap:nth-child(1){ animation-delay:.02s; } .pr-row-wrap:nth-child(2){ animation-delay:.05s; }
 .pr-row-wrap:nth-child(3){ animation-delay:.08s; } .pr-row-wrap:nth-child(4){ animation-delay:.11s; }
@@ -280,14 +245,6 @@ body.pr-selezionando .page{ padding-bottom:84px; }
     min-width: 0;
     gap: 3px;
 }
-.pr-row-line1 {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    width: 100%;
-    min-width: 0;
-}
 .pr-star{
     width:16px; height:16px; vertical-align:-2px; margin-right:6px;
     color:#E0B84A; flex-shrink:0;
@@ -300,17 +257,6 @@ body.pr-selezionando .page{ padding-bottom:84px; }
 .pr-star-off{ color:var(--text-3); opacity:.75; }
 /* il pulsante non deve sembrare un pulsante: è la stella stessa a essere
    toccabile, con un'area un po' più larga del disegno per il dito */
-.pr-star-btn{ border:none; background:none; padding:0 2px 0 0; margin:0; cursor:pointer; line-height:0;
-    color:#E0B84A; vertical-align:baseline; transition:transform .18s var(--spring); }
-.pr-star-btn:not(.is-fav){ color:var(--text-3); }
-.pr-star-btn:active{ transform:scale(.82); }
-.pr-name-container {
-    display: inline-flex;
-    align-items: center;
-    flex: 1;
-    min-width: 0;
-    gap: 2px;
-}
 /* la durata non è più in questa riga: il nome si prende tutto lo spazio */
 .pr-name {
     font-size: 15px;
@@ -334,14 +280,6 @@ body.pr-selezionando .page{ padding-bottom:84px; }
 .pr-arrow.open{ transform:rotate(90deg); }
 .pr-arrow-spacer{ width:18px; flex-shrink:0; }
 /* pulsante pomodoro con le ore sotto: incolonnati e centrati */
-.pr-pomo-wrap{
-    display:flex; flex-direction:column; align-items:center; gap:3px;
-    flex-shrink:0; min-width:38px;
-}
-.pr-pomo-wrap .pr-duration{
-    font-size:9.5px; line-height:1.1; color:var(--text-2); text-align:center;
-    white-space:nowrap; margin:0; padding:0;
-}
 /* il tasto per il sottoprogetto, sotto il nome e discreto */
 
 .pr-pomo-btn{ width:30px; height:30px; border-radius:50%; border:none; background:var(--row-color); color:#fff; flex-shrink:0; display:flex; align-items:center; justify-content:center; box-shadow:0 2px 6px -1px color-mix(in srgb, var(--row-color) 60%, transparent); transition:transform .15s var(--spring), opacity .2s; }
@@ -350,11 +288,8 @@ body.pr-selezionando .page{ padding-bottom:84px; }
 
 .swipe-actions{ position:absolute; top:0; left:0; bottom:0; display:flex; z-index:1; }
 .swipe-btn{ width:78px; border:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; color:#fff; font-size:11px; font-weight:700; }
-.swipe-btn-edit{ background:linear-gradient(180deg, color-mix(in srgb, var(--blue), #fff 12%), var(--blue)); }
 .swipe-btn-delete{ background:linear-gradient(180deg, color-mix(in srgb, var(--red), #fff 12%), var(--red)); }
 .swipe-btn:active{ filter:brightness(.92); }
-
-.pr-note-preview{ font-size:12.5px; color:var(--text-2); padding:0 10px 8px; line-height:1.4; max-height:38px; overflow:hidden; }
 /* Indentazione ridotta: i sottoprogetti profondi finivano schiacciati a
    destra con pochissimo spazio per il nome. La linea verticale prende il
    colore del progetto padre, così si capisce comunque di chi sono figli, e
@@ -441,17 +376,8 @@ body.pr-dragging-now *{ -webkit-user-select:none; user-select:none; }
 .pr-field input[type="text"]:focus, .pr-field input[type="date"]:focus{ outline:none; background:var(--surface);
     box-shadow:inset 0 0 0 1.5px var(--blue), 0 0 0 4px color-mix(in srgb, var(--blue) 12%, transparent); }
 .pr-field input[type="text"]::placeholder{ color:var(--text-3); }
-.pr-field-row{ display:flex; gap:12px; }
-.pr-field-row .pr-field{ flex:1; min-width:0; }
 
 /* ---------- selettore colore (logica invariata: auto dal padre / manuale) ---------- */
-.pr-color-card{ background:var(--surface-2); border-radius:18px; padding:14px; box-shadow:inset 0 0 0 .5px var(--hairline); }
-.pr-color-preview-row{ display:flex; align-items:center; gap:11px; margin-bottom:14px; padding:10px 12px; background:var(--surface); border-radius:13px;
-    box-shadow:0 2px 8px -4px rgba(0,0,0,.2), inset 0 0 0 .5px var(--hairline); }
-.pr-color-preview-icon{ width:32px; height:32px; border-radius:10px; background:var(--pr-preview-color, var(--blue)); flex-shrink:0;
-    box-shadow:0 5px 12px -3px color-mix(in srgb, var(--pr-preview-color, var(--blue)) 60%, transparent), inset 0 -1px 2px rgba(0,0,0,.2);
-    transition:background-color .3s var(--ease-out), box-shadow .3s var(--ease-out); }
-.pr-color-preview-name{ font-size:13.5px; font-weight:700; color:var(--text-2); letter-spacing:-.1px; }
 .pr-color-grid{ display:flex; flex-wrap:wrap; gap:11px; }
 .pr-color-swatch{ width:34px; height:34px; border-radius:50%; border:none; padding:0; display:flex; align-items:center; justify-content:center; color:#fff; flex-shrink:0;
     box-shadow:inset 0 -1.5px 3px rgba(0,0,0,.18), 0 2px 5px -2px rgba(0,0,0,.35);
@@ -471,23 +397,13 @@ body.pr-dragging-now *{ -webkit-user-select:none; user-select:none; }
 .pr-custom-color-input::-webkit-color-swatch-wrapper{ padding:0; border-radius:50%; overflow:hidden; }
 .pr-custom-color-input::-webkit-color-swatch{ border:none; border-radius:50%; }
 .pr-custom-color-label{ font-size:13.5px; font-weight:700; color:var(--text); letter-spacing:-.1px; }
-.pr-custom-color-hex{ margin-left:auto; font-size:12px; font-weight:700; color:var(--text-2); font-variant-numeric:tabular-nums; letter-spacing:.3px;
-    background:var(--surface); padding:4px 9px; border-radius:8px; box-shadow:inset 0 0 0 .5px var(--hairline); }
-.pr-custom-color-hex:empty{ display:none; }
 
 /* ---------- footer fisso del foglio ---------- */
-.pr-sheet-actions{ display:flex; gap:10px; flex-shrink:0; padding:12px 18px calc(14px + var(--safe-bottom));
-    border-top:.5px solid var(--hairline); background:color-mix(in srgb, var(--surface) 86%, transparent);
-    -webkit-backdrop-filter:blur(20px) saturate(180%); backdrop-filter:blur(20px) saturate(180%); }
 .pr-btn{ flex:1; padding:14px; border-radius:15px; border:none; font-size:15.5px; font-weight:700; letter-spacing:-.2px;
     transition:transform .2s var(--spring), filter .2s, background-color .25s; }
 .pr-btn:active{ transform:scale(.965); filter:brightness(.96); }
 .pr-btn-cancel{ background:var(--surface-2); color:var(--text); box-shadow:inset 0 0 0 .5px var(--hairline); }
-.pr-btn-save{ background:var(--blue); color:#fff; box-shadow:var(--btn-hl), 0 10px 24px -10px color-mix(in srgb, var(--blue) 90%, transparent); }
 .pr-btn-danger{ background:var(--red); color:#fff; box-shadow:var(--btn-hl), 0 10px 24px -10px color-mix(in srgb, var(--red) 90%, transparent); }
-.pr-btn-icon-danger{ flex-shrink:0; width:48px; border-radius:15px; border:none; background:color-mix(in srgb, var(--red) 12%, transparent); color:var(--red);
-    display:flex; align-items:center; justify-content:center; transition:transform .2s var(--spring), filter .2s, background-color .25s; }
-.pr-btn-icon-danger:active{ transform:scale(.94); filter:brightness(.96); }
 
 .pr-confirm-overlay{ position:fixed; inset:0; z-index:9750; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.45);
     -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
@@ -517,15 +433,10 @@ body.pr-dragging-now *{ -webkit-user-select:none; user-select:none; }
    Spuntato il progetto la data si barra: verde se e' stata rispettata, grigia
    se si e' arrivati dopo. Restano visibili tutte e due perche' «l'ho fatto,
    ma in ritardo» e' un'informazione, non un fallimento da nascondere. */
-.pr-date-tag-fatto,
-.pr-date-tag-fatto-tardi{ text-decoration:line-through; }
+.pr-date-tag-fatto{ text-decoration:line-through; }
 .pr-date-tag-fatto{
     background:color-mix(in srgb, var(--green,#34C759) 13%, transparent);
     color:var(--green,#34C759);
-}
-.pr-date-tag-fatto-tardi{
-    background:color-mix(in srgb, var(--text-2,#8A8A8E) 13%, transparent);
-    color:var(--text-2,#8A8A8E);
 }
 
 /* ================= barra doppia =================
@@ -534,8 +445,6 @@ body.pr-dragging-now *{ -webkit-user-select:none; user-select:none; }
    navigazione. Restando in riga come prima, la prima riga e le pastiglie
    finivano affiancate e la barra restava una sola. */
 .app-header{ flex-direction:column; align-items:stretch; }
-.hdr-row1{ display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; }
-.hdr-row1 .hdr-title{ flex:1; min-width:0; }
 .hdr-tools{ display:flex; align-items:center; gap:6px; flex-shrink:0; }
 .hdr-tool{
     width:32px; height:32px; border:none; border-radius:10px; cursor:pointer;
@@ -547,7 +456,6 @@ body.pr-dragging-now *{ -webkit-user-select:none; user-select:none; }
 .hdr-tool:active{ transform:scale(.9); color:var(--text); }
 /* le pastiglie erano centrate fra titolo e tasti: ora hanno la loro riga e
    partono da sinistra come qualunque elenco */
-.hdr-root-pills{ margin-top:10px; }
 
 /* ================= impostazioni =================
    Ogni riga ha il nome e sotto, in piccolo, cosa succede spegnendola: una
@@ -558,12 +466,6 @@ body.pr-dragging-now *{ -webkit-user-select:none; user-select:none; }
    al file, e il pannello lo segue senza doverlo dichiarare due volte. Prima
    avevo usato nomi di un'altra pagina (--card, --ink), che qui non esistono:
    restavano i colori di ripiego, chiari, su un fondo nero. */
-.pr-opz-ov{
-    position:fixed; inset:0; z-index:9700; display:grid; place-items:center; padding:22px;
-    background:rgba(0,0,0,.5); opacity:0; pointer-events:none; transition:opacity .24s;
-    -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);
-}
-.pr-opz-ov.is-open{ opacity:1; pointer-events:auto; }
 .pr-opz{
     width:100%; max-width:380px; max-height:82vh; overflow-y:auto;
     background:var(--surface); color:var(--text);
@@ -571,28 +473,6 @@ body.pr-dragging-now *{ -webkit-user-select:none; user-select:none; }
     transform:scale(.94); transition:transform .28s var(--spring);
     box-shadow:var(--shadow-card);
 }
-.pr-opz-ov.is-open .pr-opz{ transform:none; }
-.pr-opz-head{ display:flex; align-items:center; gap:10px; margin-bottom:6px; }
-.pr-opz-tit{ flex:1; min-width:0; font-size:17px; font-weight:700; }
-.pr-opz-x{
-    width:28px; height:28px; border:none; border-radius:50%; cursor:pointer;
-    background:var(--surface-2); color:var(--text-2); display:grid; place-items:center;
-}
-.pr-opz-riga{
-    display:flex; align-items:flex-start; gap:11px; padding:11px 2px; cursor:pointer;
-    border-top:.5px solid var(--hairline);
-}
-.pr-opz-riga input{ width:18px; height:18px; margin-top:1px; flex-shrink:0; accent-color:var(--blue); }
-.pr-opz-n{ flex:1; min-width:0; font-size:14.5px; line-height:1.35; color:var(--text); }
-.pr-opz-n em{ display:block; font-size:11.5px; font-style:normal; color:var(--text-2); margin-top:2px; }
-.pr-opz-sep{ height:.5px; background:var(--hairline); margin:8px 0 12px; }
-.pr-opz-lab{ font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--text-3); margin-bottom:8px; }
-.pr-opz-ordine{ display:grid; grid-template-columns:1fr 1fr; gap:7px; }
-.pr-opz-ordine button{
-    padding:10px; border:none; border-radius:11px; cursor:pointer; font:inherit; font-size:13.5px;
-    background:var(--surface-2); color:var(--text-2);
-}
-.pr-opz-ordine button.active{ background:var(--blue); color:#fff; font-weight:700; }
 
 /* «Mostra i tag» spento: l'unica delle cinque che non cambia quali progetti ci
    sono, solo quanto occupano — quindi si applica subito, senza ricaricare. */
@@ -605,12 +485,6 @@ body.pr-senza-tag .pr-grid-sub{ display:none !important; }
 
 /* Il cerchio del colore: la barra laterale della scheda che si chiude in un
    tondo accanto al titolo. */
-.pr-color-dot{
-    width:20px; height:20px; border-radius:50%; border:none; cursor:pointer;
-    flex-shrink:0; padding:0; box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.35);
-    transition:transform .15s var(--spring);
-}
-.pr-color-dot:active{ transform:scale(.85); }
 
 /* Il nome si scrive sopra. Il contorno compare solo quando ci si sta dentro:
    una casella sempre disegnata attorno al titolo lo farebbe sembrare un modulo
@@ -642,8 +516,6 @@ body.pr-senza-tag .pr-grid-sub{ display:none !important; }
     opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; text-align:center; }
 .pr-offline.show{ opacity:1; transform:translate(-50%,0); }
 .pr-offline.is-sync{ background:var(--blue); }
-
-.pr-empty-ic{ color:var(--text-3); margin-bottom:8px; }
 /* Il post-it in modifica: l'editore prende il posto del testo, nello stesso
    riquadro. Uscire dalla nota per andare in una scheda con dieci campi, di cui
    uno era la nota, era il giro piu' lungo per la cosa piu' semplice. */
@@ -653,25 +525,12 @@ body.pr-senza-tag .pr-grid-sub{ display:none !important; }
    Aperta occupava mezzo popup con una tavolozza che quasi nessuno tocca — il
    colore di un sotto-progetto quasi sempre si eredita — e spingeva sotto il
    bordo dello schermo i campi che si compilano davvero. */
-.pr-color-toggle{
-    display:flex; align-items:center; gap:9px; width:100%; padding:11px 12px;
-    border:none; border-radius:13px; cursor:pointer; font:inherit; text-align:left;
-    background:var(--surface-2); color:var(--text);
-    box-shadow:inset 0 0 0 .5px var(--hairline);
-}
-.pr-color-toggle-lab{ flex:1; min-width:0; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--text-2); }
-.pr-color-toggle-lab span{ text-transform:none; font-weight:500; letter-spacing:0; }
-.pr-color-toggle-dot{ width:18px; height:18px; border-radius:50%; flex-shrink:0; box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.3); }
 /* la freccia gira invece di cambiare simbolo: e' la stessa cosa in due stati */
-.pr-color-toggle-chev{ flex-shrink:0; color:var(--text-3); transition:transform .26s var(--spring); }
-.pr-color-toggle.is-aperta .pr-color-toggle-chev{ transform:rotate(180deg); }
 #prColorCard{ margin-top:8px; }
 
 /* tag della lingua: la bandiera al posto della cartella */
 .pr-lang-tag{ --cat-color:var(--blue); }
 .pr-lang-tag img{ width:12px; height:12px; border-radius:3px; object-fit:cover; flex-shrink:0; }
-.pr-tag-lang{ text-decoration:none; }
-.pr-tag-lang img{ width:14px; height:14px; border-radius:4px; object-fit:cover; flex-shrink:0; }
 
 /* =====================================================================
    LA PAGINA CALMA (20/10/2026)
@@ -700,12 +559,10 @@ body.pr-senza-tag .pr-grid-sub{ display:none !important; }
 .hdr-tools{ gap:0; }
 .hdr-tool{ width:38px; height:38px; border-radius:50%; background:none; box-shadow:none; color:var(--text-2); }
 .hdr-tool:active{ background:var(--surface-2); transform:none; }
-.hdr-root-pills{ margin:8px -16px 0; padding:2px 16px; gap:2px; }
 .hdr-root-pill{ height:34px; padding:0 13px; background:none; box-shadow:none; color:var(--text-2);
     font-size:14.5px; font-weight:500; text-decoration:none; gap:7px; }
 .hdr-root-pill.active, .hdr-root-pill.active-faded{ background:var(--surface); color:var(--text); font-weight:650;
     box-shadow:0 1px 3px rgba(0,0,0,.08), 0 0 0 .5px rgba(0,0,0,.04); }
-.hdr-root-pill.active .hdr-root-pill-dot, .hdr-root-pill.active-faded .hdr-root-pill-dot{ background:var(--pill-color, var(--blue)); }
 .hdr-root-pill.active-faded{ color:var(--ink-soft); font-weight:600; }
 @media (prefers-color-scheme: dark){
     .hdr-root-pill.active, .hdr-root-pill.active-faded{ background:var(--surface-2); box-shadow:none; }
@@ -717,54 +574,29 @@ body.pr-senza-tag .pr-grid-sub{ display:none !important; }
 
 /* ---- la scheda del progetto ---- */
 .pr-hero{ border-left:none; border-radius:20px; padding:16px; box-shadow:var(--shadow-soft); margin-bottom:0; position:relative; }
-.pr-hero-top{ align-items:center; gap:11px; }
 .pr-hero .pr-check{ width:26px; height:26px; }
-.pr-hero-title-wrap{ gap:7px; flex-wrap:nowrap; }
-.pr-hero-title{ font-size:24px; font-weight:800; letter-spacing:-.02em; line-height:1.2; min-width:0; overflow-wrap:anywhere; }
-.pr-hero-star{ width:17px; height:17px; color:#E0B84A; flex-shrink:0; }
-.pr-hero-star[hidden]{ display:none; }
-.pr-more-btn{ width:34px; height:34px; border-radius:50%; border:none; padding:0; cursor:pointer; flex-shrink:0;
-    background:var(--surface-2); color:var(--text-2); display:grid; place-items:center; transition:transform .15s var(--spring); }
-.pr-more-btn svg{ width:18px; height:18px; }
-.pr-more-btn:active{ transform:scale(.9); }
 
 /* Il puntino separatore sta a sinistra di ogni voce, in uno spazio di 14px
    che la riga intera sposta fuori di sé e poi taglia: così, quando una riga
    lunga va a capo, la voce che comincia la riga nuova non si porta dietro un
    puntino appeso all'inizio. */
-.pr-hero-meta{ display:flex; flex-wrap:wrap; align-items:center; row-gap:2px; margin:8px 0 0 -14px; font-size:12.5px; color:var(--text-3);
-    clip-path:inset(0 0 0 14px); }
 .pr-hm{ display:inline-flex; align-items:center; gap:5px; font:inherit; font-size:inherit; color:inherit; background:none; border:none;
     padding:0; margin:0; text-decoration:none; white-space:nowrap; }
 .pr-hm{ position:relative; padding-left:14px; }
 .pr-hm::before{ content:'·'; position:absolute; left:4px; color:var(--text-3); }
-.pr-hm-link{ cursor:pointer; color:var(--text-3); }
-.pr-hm-link:active{ opacity:.55; }
-.pr-hm-deck img{ border-radius:3px; }
-.pr-hm-eredit{ opacity:.6; }
 /* le date: rossa se è passata e non è fatta, arancio se è oggi, barrata se chiusa */
 .pr-md-past{ color:var(--red) !important; }
 .pr-md-today{ color:var(--orange) !important; }
-.pr-md-fatto, .pr-md-fatto-tardi{ text-decoration:line-through; }
-
-.pr-hero-bar{ height:5px; border-radius:99px; background:var(--surface-2); margin-top:12px; overflow:hidden; }
-.pr-hero-bar i{ display:block; height:100%; border-radius:99px; background:var(--accent); }
-.pr-hero-tags, .pr-hero-note, .pr-hero-todo{ padding-right:0; }
+.pr-md-fatto{ text-decoration:line-through; }
+.pr-hero-note, .pr-hero-todo{ padding-right:0; }
 .pr-hero-note{ margin-top:12px; font-size:15px; line-height:1.45; color:var(--ink-soft); }
 .pr-nota-vuota{ font-style:normal; color:var(--text-3); opacity:.7; font-size:13.5px; padding:0; margin-top:8px; }
 .pr-hero-todo{ margin-top:12px; }
-
-.pr-hero-actions{ display:flex; gap:8px; margin-top:14px; flex-wrap:nowrap; }
 .pr-act{ display:inline-flex; align-items:center; justify-content:center; gap:7px; height:42px; padding:0 16px;
     border:none; border-radius:12px; background:var(--surface-2); color:var(--text); cursor:pointer;
     font:inherit; font-size:15px; font-weight:600; white-space:nowrap; transition:transform .15s var(--spring), filter .2s; }
 .pr-act svg{ width:16px; height:16px; flex-shrink:0; }
 .pr-act:active{ transform:scale(.97); filter:brightness(.95); }
-.pr-act-focus{ flex:1; background:var(--accent); color:var(--accent-ink, #fff); }
-.pr-act-focus{ min-width:0; }
-.pr-hero-actions.is-stretta .pr-act:not(.pr-act-focus){ width:42px; padding:0; flex:none; }
-.pr-hero-actions.is-stretta .pr-act:not(.pr-act-focus) span{ display:none; }
-.pr-act-focus [data-pomo-live]{ font-variant-numeric:tabular-nums; }
 .pr-focus{ flex-shrink:0; height:34px; min-width:34px; border:none; border-radius:17px; padding:0; display:inline-flex; align-items:center; justify-content:center; gap:6px;
     background:var(--accent); color:var(--accent-ink, #fff); cursor:pointer; font:inherit; font-size:13px; font-weight:700;
     transition:transform .15s var(--spring); }
@@ -774,7 +606,6 @@ body.pr-senza-tag .pr-grid-sub{ display:none !important; }
 .pr-focus [data-pomo-live]{ font-variant-numeric:tabular-nums; }
 /* «ogni giorno» fatto oggi: il tondo diventa verde con la spunta */
 .pr-focus.is-done{ background:var(--green, #34C759); color:#fff; }
-.pr-act-live{ width:8px; height:8px; border-radius:50%; background:currentColor; animation:prPulse 1.6s ease-in-out infinite; }
 @keyframes prPulse{ 50%{ opacity:.35; } }
 
 /* ---- l'etichetta sopra un elenco ---- */
@@ -852,7 +683,6 @@ body.pr-senza-tag .pr-grid-sub{ display:none !important; }
 .swipe-btn{ width:72px; font-size:11px; font-weight:600; gap:4px; }
 .swipe-btn svg{ width:19px; height:19px; }
 .swipe-btn-add{ background:var(--blue); }
-.swipe-btn-edit{ background:#8E8E93; }
 .swipe-btn-delete{ background:var(--red); }
 
 /* ---- aggiungere: la riga in fondo e il campo che prende il suo posto ---- */
@@ -875,12 +705,6 @@ body.pr-senza-tag .pr-grid-sub{ display:none !important; }
 .pr-add-ok svg{ width:15px; height:15px; }
 /* il nome di un progetto nuovo: nell'elenco di tutti i progetti è una riga
    come le altre; da solo (pagina vuota, barra laterale) è un piccolo campo */
-.pr-add-root.is-busy{ opacity:.55; pointer-events:none; }
-.pr-empty .pr-add-root, .pr-side .pr-add-root{ margin-top:14px; padding:4px 6px 4px 12px; min-height:46px;
-    border-radius:14px; box-shadow:inset 0 0 0 1px var(--hairline); text-align:left; }
-.pr-empty .pr-add-root::before, .pr-side .pr-add-root::before{ display:none; }
-.pr-side .pr-add-root{ margin-top:6px; font-size:14px; }
-.pr-side .pr-add-root input{ font-size:14px; }
 .pr-nuovo{ animation:prIn .25s var(--spring) both; }
 .pr-nuovo .pr-row-content{ opacity:.5; transition:opacity .3s; }
 .pr-nuovo.pr-nuovo-ok .pr-row-content{ opacity:1; }
@@ -907,44 +731,11 @@ body.pr-senza-tag .pr-grid-sub{ display:none !important; }
 
 /* ---- «Tutti»: ogni progetto su una riga ---- */
 .pr-ov{ background:var(--surface); border-radius:18px; box-shadow:var(--shadow-soft); overflow:hidden; }
-.pr-ov-r{ position:relative; display:flex; align-items:center; gap:12px; min-height:62px; padding:11px 14px; color:var(--text); text-decoration:none; }
-.pr-ov-r + .pr-ov-r::before, .pr-ov .pr-add-line::before{ content:''; position:absolute; top:0; left:38px; right:0; border-top:.5px solid var(--hairline); }
-.pr-ov-r:active{ background:color-mix(in srgb, var(--text) 3%, var(--surface)); }
-.pr-ov-dot{ width:12px; height:12px; border-radius:50%; background:var(--row-color); flex-shrink:0; }
-.pr-ov-star{ width:14px; height:14px; color:#E0B84A; flex-shrink:0; }
-.pr-ov-t{ flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
-.pr-ov-t b{ font-size:16px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.pr-ov-t small{ font-size:12.5px; color:var(--text-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.pr-ov-bar{ display:block; height:4px; max-width:260px; margin-top:6px; border-radius:99px; background:var(--surface-2); overflow:hidden; }
-.pr-ov-bar i{ display:block; height:100%; border-radius:99px; background:var(--row-color); }
-.pr-ov-f{ flex-shrink:0; text-align:right; font-size:12px; line-height:1.3; color:var(--text-2); }
-.pr-ov-f b{ display:block; font-size:14.5px; font-weight:600; color:var(--text); font-variant-numeric:tabular-nums; }
-.pr-ov-chev{ width:14px; height:14px; color:var(--text-3); flex-shrink:0; }
+.pr-ov .pr-add-line::before{ content:''; position:absolute; top:0; left:38px; right:0; border-top:.5px solid var(--hairline); }
 .pr-ov .pr-add-line{ padding-left:8px; gap:6px; color:var(--blue); }
 
 /* ---- il menu ⋯ ---- */
 .pr-altro{ max-width:520px; }
-.pr-altro-tit{ padding:8px 20px 2px; text-align:center; font-size:13.5px; font-weight:600; color:var(--text-2);
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.pr-altro-body{ overflow-y:auto; -webkit-overflow-scrolling:touch; padding:4px 16px calc(18px + var(--safe-bottom)); }
-.pr-altro-grp{ margin-top:10px; border-radius:14px; overflow:hidden; background:var(--surface-2); }
-.pr-altro-it{ position:relative; display:flex; align-items:center; gap:12px; width:100%; min-height:48px; padding:0 14px;
-    border:none; background:none; color:var(--text); font:inherit; font-size:16px; text-align:left; text-decoration:none; cursor:pointer; }
-.pr-altro-it + .pr-altro-it::before{ content:''; position:absolute; top:0; left:48px; right:0; border-top:.5px solid var(--hairline); }
-.pr-altro-it:active{ background:color-mix(in srgb, var(--text) 6%, transparent); }
-.pr-altro-ic{ width:22px; display:grid; place-items:center; flex-shrink:0; color:var(--text-2); }
-.pr-altro-ic svg{ width:19px; height:19px; }
-.pr-altro-ic img{ width:18px; height:18px; border-radius:4px; object-fit:cover; }
-.pr-altro-ic:empty::after{ content:''; }
-.pr-altro-n{ flex:1; min-width:0; display:flex; flex-direction:column; }
-.pr-altro-n small{ font-size:12px; color:var(--text-2); }
-.pr-altro-it em{ display:flex; align-items:center; gap:6px; flex-shrink:0; max-width:45%; overflow:hidden; white-space:nowrap;
-    font-style:normal; font-size:15px; color:var(--text-2); }
-.pr-altro-dot{ width:18px; height:18px; border-radius:50%; box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.3); }
-.pr-altro-chev{ width:14px; height:14px; color:var(--text-3); }
-.pr-altro-it.is-red, .pr-altro-it.is-red .pr-altro-ic{ color:var(--red); }
-.pr-altro-it.is-off{ cursor:default; }
-.pr-altro-it.is-off:active{ background:none; }
 /* l'interruttore, come quello del telefono */
 .pr-sw{ position:relative; width:44px; height:26px; border-radius:99px; background:var(--hairline-2); transition:background-color .2s; max-width:none !important; }
 .pr-sw i{ position:absolute; top:2px; left:2px; width:22px; height:22px; border-radius:50%; background:#fff;
@@ -958,7 +749,6 @@ body.pr-senza-tag .pr-grid-sub{ display:none !important; }
     body{ padding-left:280px; }
     .pr-side{ display:flex; flex-direction:column; gap:1px; position:fixed; z-index:120; left:0; bottom:0; top:var(--pomo-bar-h, 0px);
         width:280px; padding:20px 12px 110px; overflow-y:auto; background:var(--surface); border-right:.5px solid var(--hairline); }
-    .hdr-root-pills{ display:none; }
     .page{ max-width:760px; padding:20px 32px 60px; }
     .pr-sub-bulkbar{ left:300px; }
     .pr-side-it{ display:flex; align-items:center; gap:10px; width:100%; min-height:38px; padding:0 10px; border:none; border-radius:10px;
@@ -976,13 +766,9 @@ body.pr-senza-tag .pr-grid-sub{ display:none !important; }
     /* la scheda: i tasti salgono a destra del nome, il ⋯ resta in fondo alla riga */
     .pr-hero{ display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:16px; padding:20px 22px; }
     .pr-hero > *{ grid-column:1 / -1; }
-    .pr-hero > .pr-hero-top{ grid-column:1; grid-row:1; padding-right:0; }
-    .pr-hero > .pr-hero-actions{ grid-column:2; grid-row:1; margin:0 44px 0 0; align-self:center; }
     /* il ⋯ resta nella riga del titolo, accanto al tondo Concentrati: prima era
        posato in assoluto in alto a destra e ci finiva sopra */
     .pr-act{ height:38px; }
-    .pr-act-focus{ flex:0 0 auto; padding:0 18px; }
-    .pr-hero-title{ font-size:28px; }
 }
 
 /* ======================================================================
@@ -998,84 +784,11 @@ body.pr-senza-tag .pr-grid-sub{ display:none !important; }
     text-align:left; font:inherit; color:var(--text); cursor:pointer; -webkit-tap-highlight-color:transparent;
     transition:transform .15s var(--spring); }
 .pr-piano:active{ transform:scale(.99); }
-.pr-piano-tit{ display:flex; align-items:center; justify-content:space-between; font-size:12.5px; font-weight:600;
-    letter-spacing:.05em; text-transform:uppercase; color:var(--text-2); }
-.pr-piano-chev{ width:14px; height:14px; color:var(--text-3); }
-.pr-piano-chiave{ display:flex; align-items:center; gap:7px; font-size:15.5px; flex-wrap:wrap; }
-.pr-piano-chiave svg{ width:15px; height:15px; color:var(--accent, var(--blue)); flex-shrink:0; }
-.pr-piano-chiave b{ font-weight:600; }
-.pr-piano-chiave span{ color:var(--text-2); }
-.pr-piano-chiave.is-vicina span{ color:var(--orange); font-weight:600; }
-.pr-piano-stato{ font-size:13.5px; color:var(--text-2); line-height:1.4; }
-.pr-piano-stato:empty{ display:none; }
-.pr-piano-sem{ display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; font-weight:700; margin-right:4px; }
-.pr-piano-sem.is-verde{ background:color-mix(in srgb, var(--green) 16%, transparent); color:var(--green); }
-.pr-piano-sem.is-giallo{ background:color-mix(in srgb, var(--orange) 18%, transparent); color:var(--orange); }
-.pr-piano-sem.is-rosso{ background:color-mix(in srgb, var(--red) 15%, transparent); color:var(--red); }
-.pr-piano-riga{ display:flex; justify-content:space-between; gap:10px; font-size:13.5px; color:var(--text-2); }
-.pr-piano-bar{ height:4px; border-radius:99px; background:var(--surface-2); overflow:hidden; }
-.pr-piano-bar i{ display:block; height:100%; border-radius:99px; background:var(--accent, var(--blue)); }
-.pr-piano-sett{ font-size:13.5px; color:var(--text); line-height:1.4; }
 
 /* il foglio del piano */
-.pr-piano-sheet .pr-sheet-title small{ display:block; font-size:13px; font-weight:500; color:var(--text-3); margin-top:1px; }
-.pr-pi-grp{ margin-top:16px; }
-.pr-pi-grp:first-child{ margin-top:4px; }
-.pr-pi-h{ margin:0 4px 6px; font-size:12.5px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:var(--text-2); }
-.pr-pi-sub{ margin:-2px 4px 8px; font-size:13px; line-height:1.4; color:var(--text-3); }
-.pr-pi-center{ text-align:center; margin-top:8px; }
-.pr-pi-card{ background:var(--surface-2); border-radius:14px; padding:6px; display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
-.pr-pi-in{ flex:1 1 110px; min-width:0; height:42px; padding:0 12px; border:none; border-radius:10px;
-    background:var(--surface); color:var(--text); font:inherit; font-size:16px; }
-.pr-pi-in:focus{ outline:2px solid color-mix(in srgb, var(--accent, var(--blue)) 45%, transparent); outline-offset:0; }
-.pr-pi-data{ flex:0 1 150px; }
-.pr-pi-togli{ width:42px; height:42px; flex:none; padding:0; border:none; border-radius:10px; background:none; color:var(--red);
-    display:grid; place-items:center; cursor:pointer; }
-.pr-pi-togli svg{ width:18px; height:18px; }
-.pr-pi-periodo{ flex-wrap:nowrap; }
-.pr-pi-campo{ flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:3px; padding:4px 4px 2px; font-size:12px; color:var(--text-3); }
-.pr-pi-campo .pr-pi-data{ flex:none; width:100%; }
-.pr-pi-lista{ display:block; padding:0; overflow:hidden; }
-.pr-pi-arg{ position:relative; display:flex; align-items:center; gap:11px; min-height:50px; padding:6px 10px 6px 12px; }
-.pr-pi-arg + .pr-pi-arg::before{ content:''; position:absolute; top:0; left:46px; right:0; border-top:.5px solid var(--hairline); }
-.pr-pi-arg.is-busy{ opacity:.55; pointer-events:none; }
-.pr-pi-chk{ width:24px; height:24px; flex-shrink:0; border-radius:7px; padding:0; cursor:pointer;
-    border:1.8px solid var(--text-3); background:none; color:#fff; display:grid; place-items:center; }
-.pr-pi-chk svg{ width:15px; height:15px; opacity:0; }
-.pr-pi-arg.is-dentro .pr-pi-chk{ background:var(--accent, var(--blue)); border-color:var(--accent, var(--blue)); }
-.pr-pi-arg.is-dentro .pr-pi-chk svg{ opacity:1; }
-.pr-pi-arg-t{ flex:1; min-width:0; display:flex; flex-direction:column; cursor:pointer; }
-.pr-pi-arg-n{ font-size:15.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.pr-pi-arg-t small{ font-size:12.5px; color:var(--text-3); }
-.pr-pi-arg.is-fatto .pr-pi-arg-n{ color:var(--text-3); text-decoration:line-through; }
-.pr-pi-stima{ display:flex; align-items:center; gap:2px; flex-shrink:0; }
-.pr-pi-st-b{ width:30px; height:30px; border:none; border-radius:9px; background:var(--surface); color:var(--text-2);
-    font:inherit; font-size:18px; line-height:1; cursor:pointer; }
-.pr-pi-st-n{ min-width:24px; text-align:center; font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; }
-.pr-pi-st-n.is-vuota{ color:var(--text-3); font-weight:500; }
-.pr-pi-vuoto{ margin:0 4px; font-size:14px; color:var(--text-3); }
-.pr-pi-auto{ display:block; width:100%; height:46px; border:none; border-radius:13px; cursor:pointer;
-    background:var(--accent, var(--blue)); color:var(--accent-ink, #fff); font:inherit; font-size:16px; font-weight:600; }
-.pr-pi-auto:disabled{ opacity:.55; }
-.pr-pi-applica{ margin-top:10px; }
-.pr-pi-esito{ margin-top:6px; }
-.pr-pi-riassunto{ margin:8px 4px; font-size:14.5px; line-height:1.45; }
-.pr-pi-avviso{ margin:8px 4px; font-size:14px; line-height:1.4; color:var(--orange); }
-.pr-pi-anteprima{ display:block; padding:2px 0; }
-.pr-pi-ant{ display:flex; justify-content:space-between; gap:12px; padding:9px 12px; font-size:14.5px; }
-.pr-pi-ant + .pr-pi-ant{ border-top:.5px solid var(--hairline); }
-.pr-pi-ant small{ color:var(--text-2); font-size:13px; white-space:nowrap; }
-.pr-pi-link{ display:block; margin:18px 0 6px; text-align:center; font-size:14.5px; font-weight:600; color:var(--accent, var(--blue)); text-decoration:none; }
 
 /* «Tutti»: elenco o calendario */
 .pr-seg{ display:flex; gap:2px; padding:3px; margin:4px 0 12px; border-radius:11px; background:color-mix(in srgb, var(--text) 7%, transparent); }
-.pr-seg-it{ flex:1; text-align:center; padding:7px 10px; border-radius:9px; font-size:14px; font-weight:600;
-    color:var(--text-2); text-decoration:none; }
-.pr-seg-it.on{ background:var(--surface); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.12); }
-.pr-cal-frame{ display:block; width:calc(100% + 32px); margin:0 -16px; border:0; height:70vh; background:transparent; }
-@media (min-width:1024px){ .pr-cal-frame{ width:100%; margin:0; } }
-.pr-pi-ant em{ display:block; font-style:normal; font-size:12.5px; color:var(--red); margin-top:1px; }
-.pr-pi-ant.is-tardi small{ color:var(--red); }
 
 /* il tempo speso, piccolo, sotto l'icona del timer di ogni riga */
 .pr-pomo-col{ display:flex; flex-direction:column; align-items:center; flex-shrink:0; min-width:34px; }

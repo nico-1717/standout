@@ -401,6 +401,28 @@ if (!function_exists('prog_category_link_blocked')) {
     }
 }
 
+/* La pagina «Nuovo progetto» (nuovo.js): creare tutto insieme, copiare le parti di un altro, leggere una foto con l'IA. */
+if (isset($_GET['ajax']) && in_array($_GET['ajax'], ['crea_albero', 'parti_di', 'leggi_foto'], true)) {
+    require_once __DIR__ . '/../../lib/progetti_nuovo.php';
+    $uidN = (int)$utente_corrente['id'];
+    if ($_GET['ajax'] === 'parti_di') sec_json(['ok' => true, 'parti' => prog_parti_di($uidN, sec_int($_POST['id'] ?? 0, 0))]);
+    if ($_GET['ajax'] === 'crea_albero') {
+        $nuovoId = prog_crea_albero($uidN, sec_body());
+        if ($nuovoId <= 0) sec_die_json(t('nuovo.serve_nome'), 422, 'name');
+        sec_json(['ok' => true, 'id' => $nuovoId]);
+    }
+    sec_require_rate('progetti_foto', $uidN, 20, 3600);
+    $foto = [];
+    foreach (array_slice((array)(sec_body()['foto'] ?? []), 0, 6) as $x) {   // jpeg gia' rimpiccioliti dalla pagina, in base64
+        $dati = is_string($x) ? base64_decode($x, true) : false;
+        if ($dati === false || strlen($dati) > 4000000 || !($misura = @getimagesizefromstring($dati)) || !in_array($misura['mime'], ['image/jpeg', 'image/png', 'image/webp'], true)) continue;
+        $foto[] = ['mime' => $misura['mime'], 'dati' => $x];
+    }
+    $letto = prog_leggi_foto($uidN, $foto);
+    if (!$letto['ok']) sec_die_json($letto['message'], (int)$letto['http'], $letto['code']);
+    sec_json($letto);
+}
+
 /* ==========================================================================
    AZIONI POST classiche (form nascosti + reload), come in fc_decks.php
    ========================================================================== */
@@ -1225,6 +1247,7 @@ function prog_render_row($node, &$childrenOf, &$totalMemo, $depth = 0, $pomoInCo
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/prima.css?v=<?php echo @filemtime(__DIR__ . '/prima.css') ?: 1; ?>">
 <?php if (!$viewAll): ?><link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/progetto.css?v=<?php echo @filemtime(__DIR__ . '/progetto.css') ?: 1; ?>"><?php endif; ?>
 
+<link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/nuovo.css?v=<?php echo @filemtime(__DIR__ . '/nuovo.css') ?: 1; ?>">
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/calendario.css?v=<?php echo @filemtime(__DIR__ . '/calendario.css') ?: 1; ?>">
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/tracker.css?v=<?php echo @filemtime(__DIR__ . '/tracker.css') ?: 1; ?>">
 <?php
@@ -1233,7 +1256,7 @@ function prog_render_row($node, &$childrenOf, &$totalMemo, $depth = 0, $pomoInCo
    tutte le sue stringhe uscirebbero come <<chiave>>. */
 /* 'todo' serve al widget attività incluso qui dentro: senza, le sue scritte
    uscivano come <<todo.niente_da_fare>>. */
-echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tracker', 'cal', 'prima']);
+echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tracker', 'cal', 'prima', 'nuovo']);
 ?>
 <script src="../fc/fc_parser.js?v=<?php echo time(); ?>"></script>
 </head>
@@ -1310,7 +1333,7 @@ echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tra
         ?></span>
     </a>
     <?php endforeach; ?>
-    <button type="button" class="pr-side-it pr-side-add" data-on-click="prNuovoProgetto(this)">
+    <button type="button" class="pr-side-it pr-side-add" data-on-click="StandoutNuovo.apri()">
         <?php echo prog_piu_svg(); ?><span class="pr-side-n"><?php te('progetti.nuovo_progetto'); ?></span>
     </button>
 </aside>
@@ -1338,7 +1361,7 @@ echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tra
         <svg class="pr-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M8 3v4"/></svg>
         <div class="pr-empty-title"><?php te('progetti.nessun_progetto_ancora'); ?></div>
         <div><?php te('progetti.crea_il_tuo_primo_progetto'); ?></div>
-        <button type="button" class="pr-btn-create-first" data-on-click="prNuovoProgetto(this)"><?php te('progetti.crea_progetto'); ?></button>
+        <button type="button" class="pr-btn-create-first" data-on-click="StandoutNuovo.apri()"><?php te('progetti.crea_progetto'); ?></button>
     </div>
 <?php elseif ($viewCal): ?>
     <?php /* Il calendario di tutti i progetti, con le penne: lo disegna calendario.js (anche Elenco · Calendario in cima). */ ?>
@@ -1664,12 +1687,18 @@ if ($deckProprio) {
        esattamente come fa pomodoro_import.php col proprio selettore. */
     $ps_id = 'bulkreparent'; $ps_selected_id = 0; $ps_selected_name = ''; $ps_selected_color = null;
     $ps_placeholder = t('progetti.seleziona_progetto'); $ps_title = t('progetti.sposta_sotto');
-    $ps_show_all_option = true; $ps_all_option_label = t('progetti.nessuno_radice');
+    $ps_show_all_option = true; $ps_all_option_label = t('prima.livello');
     $ps_allow_create = false; $ps_render_trigger = false; $ps_hidden_name = 'bulk_reparent_project_id';
     $ps_exclude_id = 0;
     include __DIR__ . '/project_selector.php';
     unset($ps_id, $ps_selected_id, $ps_selected_name, $ps_selected_color, $ps_placeholder, $ps_title,
           $ps_show_all_option, $ps_all_option_label, $ps_allow_create, $ps_render_trigger, $ps_hidden_name, $ps_exclude_id);
+?>
+
+<?php   // «Copia da un progetto» della pagina Nuovo progetto (nuovo.js lo apre e ascolta la scelta)
+    $ps_id = 'copia'; $ps_title = t('nuovo.copia_da'); $ps_allow_create = false; $ps_render_trigger = false; $ps_hidden_name = 'nv_copia';
+    include __DIR__ . '/project_selector.php';
+    unset($ps_id, $ps_title, $ps_allow_create, $ps_render_trigger, $ps_hidden_name);
 ?>
 
 <?php if ($viewAll && !$viewCal) {   // la finestra della stella: qui i progetti non si scelgono, si accende la loro stella
@@ -1680,20 +1709,6 @@ if ($deckProprio) {
 <?php include __DIR__ . '/pomodoro_storico.php'; ?> 
 
 <!-- ================= FORM NASCOSTI ================= -->
-<form id="formSave" method="POST" style="display:none;">
-    <input type="hidden" name="action" value="save">
-    <input type="hidden" name="project_id" id="fProgettoId">
-    <input type="hidden" name="progetto_name" id="fProgettoName">
-    <input type="hidden" name="progetto_note" id="fProgettoNote">
-    <input type="hidden" name="parent_id" id="fParentId">
-    <input type="hidden" name="fc_category_id" id="fFcCategoryId">
-    <input type="hidden" name="color_mode" id="fColorMode" value="auto">
-    <input type="hidden" name="progetto_color" id="fProgettoColor">
-    <input type="hidden" name="data_obiettivo" id="fDataObiettivo">
-    <input type="hidden" name="data_scadenza" id="fDataScadenza">
-    <input type="hidden" name="redirect_id" id="fRedirectId">
-    <input type="hidden" name="posizione" id="fPosizione" value="">
-</form>
 <form id="formDelete" method="POST" style="display:none;">
     <input type="hidden" name="action" value="delete">
     <input type="hidden" name="project_id" id="fDelId">
@@ -2288,8 +2303,9 @@ function prApriInputAggiungi(riga, parentId){
     var ok = document.createElement('button');
     ok.type = 'button';
     ok.className = 'pr-add-ok';
-    ok.setAttribute('aria-label', T('comune.salva'));
-    ok.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+    /* Invio salva; le due frecce aprono la pagina intera (date, tempo, parti dentro) col nome gia' scritto */
+    ok.setAttribute('aria-label', T('nuovo.apri'));
+    ok.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>';
     box.appendChild(inp);
     box.appendChild(ok);
     riga.hidden = true;
@@ -2317,9 +2333,8 @@ function prApriInputAggiungi(riga, parentId){
         riga.hidden = false;
         prForseRicarica();
     }
-    /* il tasto ✓ non deve rubare il fuoco al campo, o la tastiera si chiude */
-    ok.addEventListener('pointerdown', function(e){ e.preventDefault(); });
-    ok.addEventListener('click', function(){ manda(); inp.focus(); });
+    ok.addEventListener('pointerdown', function(e){ e.preventDefault(); });   // il fuoco resta al campo finche' non si apre la pagina
+    ok.addEventListener('click', function(){ var nome = inp.value; inp.value = ''; window.StandoutNuovo.apri({ padre: parentId, nome: nome }); });
     inp.addEventListener('keydown', function(e){
         if (e.key === 'Enter') { e.preventDefault(); manda(); }
         else if (e.key === 'Escape') { e.preventDefault(); inp.value = ''; inp.blur(); }
@@ -2412,13 +2427,9 @@ window.prSpostaIn = function(id){
     if (modal && window.psOpen) window.psOpen(modal);
 };
 
-/* ================================================================
-   NUOVO PROGETTO
-   Basta il nome, scritto dove si è toccato. Il progetto nasce con un colore
-   della tavolozza che nessun altro progetto principale usa ancora, e si apre:
-   colore, date, deck e nota sono nel suo menu ⋯.
-   ================================================================ */
+/* Il colore di un progetto nuovo: uno della tavolozza che nessun altro progetto principale usa ancora. */
 var PR_PALETTE = <?php echo json_encode(array_values($prColorPalette)); ?>;
+window.prColoreLibero = prColoreLibero;   // nuovo.js
 function prColoreLibero(){
     var usati = {}, n = 0;
     for (var k in PROJ_LOOKUP) {
@@ -2432,68 +2443,6 @@ function prColoreLibero(){
     }
     return PR_PALETTE[n % PR_PALETTE.length];
 }
-window.prNuovoProgetto = function(btn){
-    if (btn._input) { btn._input.focus(); return; }
-    var box = document.createElement('div');
-    box.className = 'pr-add-in pr-add-root';
-    box.innerHTML = '<span class="pr-add-ic">' + PIU_SVG + '</span>';
-    var inp = document.createElement('input');
-    inp.type = 'text';
-    inp.autocomplete = 'off';
-    inp.maxLength = 200;
-    inp.setAttribute('enterkeyhint', 'done');
-    inp.placeholder = T('progetti.nome_nuovo_progetto');
-    var ok = document.createElement('button');
-    ok.type = 'button';
-    ok.className = 'pr-add-ok';
-    ok.setAttribute('aria-label', T('comune.salva'));
-    ok.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
-    box.appendChild(inp);
-    box.appendChild(ok);
-    btn.hidden = true;
-    btn._input = inp;
-    btn.parentNode.insertBefore(box, btn.nextSibling);
-    var mandato = false;
-
-    function crea(){
-        var nome = inp.value.trim();
-        if (!nome || mandato) return;
-        mandato = true;
-        inp.readOnly = true;
-        box.classList.add('is-busy');
-        document.getElementById('fProgettoId').value = '0';
-        document.getElementById('fProgettoName').value = nome;
-        document.getElementById('fProgettoNote').value = '';
-        document.getElementById('fParentId').value = '0';
-        document.getElementById('fFcCategoryId').value = '0';
-        document.getElementById('fColorMode').value = 'manual';
-        document.getElementById('fProgettoColor').value = prColoreLibero();
-        document.getElementById('fDataObiettivo').value = '';
-        document.getElementById('fDataScadenza').value = '';
-        document.getElementById('fRedirectId').value = '';
-        document.getElementById('fPosizione').value = 'fine';
-        document.getElementById('formSave').submit();   // il server apre il progetto nuovo
-    }
-    function chiudi(){
-        if (mandato || !btn._input) return;
-        btn._input = null;
-        box.remove();
-        btn.hidden = false;
-    }
-    ok.addEventListener('pointerdown', function(e){ e.preventDefault(); });
-    ok.addEventListener('click', crea);
-    inp.addEventListener('keydown', function(e){
-        if (e.key === 'Enter') { e.preventDefault(); crea(); }
-        else if (e.key === 'Escape') { e.preventDefault(); inp.value = ''; inp.blur(); }
-    });
-    inp.addEventListener('blur', function(){
-        setTimeout(function(){
-            if (document.activeElement === inp || mandato) return;
-            if (inp.value.trim()) crea(); else chiudi();
-        }, 150);
-    });
-    inp.focus();
-};
 
 /* ================================================================
    IL POMODORO CHE STA ANDANDO
@@ -3623,6 +3572,8 @@ window.prSpostaSalva = function (ids, nuovoPadre, info) {
 <script nonce="<?php echo sec_nonce(); ?>">window.PRIMA = <?php echo json_encode(prog_prima_dati((int)$current_user_id, $byId, $totalMemo, array_map('intval', array_column($rootProjects, 'id')), pr_id_ricordato()), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); ?>;</script>
 <script src="prima.js?v=<?php echo @filemtime(__DIR__ . '/prima.js') ?: 1; ?>"></script>
 <?php endif; ?>
+<script src="elenco.js?v=<?php echo @filemtime(__DIR__ . '/elenco.js') ?: 1; ?>"></script>
+<script src="nuovo.js?v=<?php echo @filemtime(__DIR__ . '/nuovo.js') ?: 1; ?>"></script>
 <?php if (!$viewAll && $selectedProject): ?><script src="progetto.js?v=<?php echo @filemtime(__DIR__ . '/progetto.js') ?: 1; ?>"></script><?php endif; ?>
 
 <script src="calendario.js?v=<?php echo @filemtime(__DIR__ . '/calendario.js') ?: 1; ?>"></script>
@@ -3700,42 +3651,27 @@ window.prSpostaSalva = function (ids, nuovoPadre, info) {
 <!-- Impostazioni della pagina. Cinque scelte che restano: quello che si vede
      e in che ordine. Sono modi di guardare, non modifiche ai progetti — per
      questo stanno qui e non nella scheda di un progetto. -->
-<div class="pr-opz-ov" id="prOpzOv" data-on-click="if(event.target===this) prCloseOpzioni()">
-    <div class="pr-opz">
-        <div class="pr-opz-head">
-            <span class="pr-opz-tit"><?php te('progetti.impostazioni'); ?></span>
-            <button type="button" class="pr-opz-x" data-on-click="prCloseOpzioni()" aria-label="<?php te('comune.chiudi'); ?>">
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
-            </button>
-        </div>
-
-        <label class="pr-opz-riga">
-            <input type="checkbox" id="prOpzCompletati">
-            <span class="pr-opz-n"><?php te('progetti.opz_completati'); ?>
-                <em><?php te('progetti.opz_completati_sub'); ?></em></span>
+<div class="pf-opz" id="prOpzOv" data-on-click="if(event.target===this) prCloseOpzioni()" data-sb-popup>
+    <div role="dialog" aria-modal="true" aria-label="<?php te('progetti.impostazioni'); ?>">
+        <div class="t"><b><?php te('progetti.impostazioni'); ?></b><button type="button" data-on-click="prCloseOpzioni()"><?php te('prima.fine'); ?></button></div>
+        <label class="riga">
+            <span><b><?php te('progetti.opz_completati'); ?></b><small><?php te('progetti.opz_completati_sub'); ?></small></span>
+            <input type="checkbox" role="switch" id="prOpzCompletati">
         </label>
-
-        <label class="pr-opz-riga">
-            <input type="checkbox" id="prOpzTag">
-            <span class="pr-opz-n"><?php te('progetti.opz_tag'); ?>
-                <em><?php te('progetti.opz_tag_sub'); ?></em></span>
+        <label class="riga">
+            <span><b><?php te('progetti.opz_tag'); ?></b><small><?php te('progetti.opz_tag_sub'); ?></small></span>
+            <input type="checkbox" role="switch" id="prOpzTag">
         </label>
-
-        <label class="pr-opz-riga">
-            <input type="checkbox" id="prOpzRami">
-            <span class="pr-opz-n"><?php te('progetti.opz_rami'); ?>
-                <em><?php te('progetti.opz_rami_sub'); ?></em></span>
+        <label class="riga">
+            <span><b><?php te('progetti.opz_rami'); ?></b><small><?php te('progetti.opz_rami_sub'); ?></small></span>
+            <input type="checkbox" role="switch" id="prOpzRami">
         </label>
-
-        <label class="pr-opz-riga">
-            <input type="checkbox" id="prOpzAttivi">
-            <span class="pr-opz-n"><?php te('progetti.opz_attivi'); ?>
-                <em><?php te('progetti.opz_attivi_sub'); ?></em></span>
+        <label class="riga">
+            <span><b><?php te('progetti.opz_attivi'); ?></b><small><?php te('progetti.opz_attivi_sub'); ?></small></span>
+            <input type="checkbox" role="switch" id="prOpzAttivi">
         </label>
-
-        <div class="pr-opz-sep"></div>
-        <div class="pr-opz-lab"><?php te('progetti.opz_ordine'); ?></div>
-        <div class="pr-opz-ordine" id="prOpzOrdine">
+        <p><?php te('progetti.opz_ordine'); ?></p>
+        <div class="ord" id="prOpzOrdine">
             <button type="button" data-ord="manuale"><?php te('progetti.opz_manuale'); ?></button>
             <button type="button" data-ord="alfabetico"><?php te('progetti.opz_alfabetico'); ?></button>
             <button type="button" data-ord="recenti"><?php te('progetti.opz_recenti'); ?></button>
@@ -3764,16 +3700,18 @@ function prOpenOpzioni() {
     prOpzSegnaOrdine();
     prOpzCambiate = false;
     document.getElementById('prOpzOv').classList.add('is-open');
+    document.documentElement.classList.add('sb-locked');
 }
 
 function prOpzSegnaOrdine() {
     document.querySelectorAll('#prOpzOrdine button').forEach(function (b) {
-        b.classList.toggle('active', b.dataset.ord === PR_OPZ.ordine);
+        b.setAttribute('aria-pressed', b.dataset.ord === PR_OPZ.ordine);
     });
 }
 
 function prCloseOpzioni() {
     document.getElementById('prOpzOv').classList.remove('is-open');
+    document.documentElement.classList.remove('sb-locked');
     if (!prOpzCambiate) return;   // niente da salvare, niente da ricaricare
     var body = new URLSearchParams();
     body.set('opzioni', JSON.stringify(PR_OPZ));
@@ -3782,6 +3720,8 @@ function prCloseOpzioni() {
     }).then(function () { location.reload(); })
       .catch(function () { location.reload(); });
 }
+
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.getElementById('prOpzOv').classList.contains('is-open')) prCloseOpzioni(); });
 
 document.addEventListener('DOMContentLoaded', function () {
     var mappa = {
@@ -3888,7 +3828,8 @@ window.prColorePick = function (valore) {
 window.prScegliDeck = function (id, attuale) {
     var modale = document.getElementById('cs-modal-category') || document.getElementById('cat-selector-modal');
     if (!modale || !window.csOpen) { toast(T('comune.errore_generico')); return; }
-    var ascolta = function (e) {
+    if (window.prScegliDeck.ascolta) document.removeEventListener('categoryselected', window.prScegliDeck.ascolta);   // una scelta lasciata a meta'
+    var ascolta = window.prScegliDeck.ascolta = function (e) {
         document.removeEventListener('categoryselected', ascolta);
         var cat = (e.detail && e.detail.id) ? e.detail.id : 0;
         var body = new URLSearchParams();
