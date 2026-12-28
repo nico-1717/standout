@@ -118,6 +118,7 @@
      GET    /api/v1/places/details?ref=   le coordinate del posto scelto: {place: {lat, lon, full, ref}}. Solo token. 404 not_found se non c'e'.
 
      POST   /api/v1/tracker/ai-table      {text, request?}: l'IA ricava una tabella dal testo incollato (non salva): {cols, rows, cells}. Solo token. 20 l'ora.
+     POST   /api/v1/projects/read-photo   {photos: [base64 jpeg|png|webp, max 6]}: l'IA legge un programma, un indice o una lista e ne ricava le parti di un progetto (non salva): {title, parts: [{name, level, date|null, minutes}]}. Solo token. 20 l'ora.
      POST   /api/v1/vocab/ai-fill         {course (uuid), word?, translation?, directions?}: l'assistente IA della parola, «Compila»: {word, translation, meaning, example}. Solo token. Crediti di testo come il sito.
      POST   /api/v1/vocab/ai-words        {course, topic? | words[]?, level?, count?, meaning?, example?, directions?, exclude[]?}: «Generate with AI» of the bulk entry: {words: [{word, translation, meaning, example}], credits}. Solo token. Crediti di testo come il sito.
      POST   /api/v1/fc/ai             {action: stima|concetti|densita|carte|migliora, ...}: l'IA delle carte di studio (Big Insert: «Generate with AI», «Improve with AI»), come fc_ai.php. Solo token.
@@ -153,6 +154,7 @@ require_once __DIR__ . '/../../../lib/todo_core.php';
 require_once __DIR__ . '/../../../lib/planner/planner_lib.php';
 require_once __DIR__ . '/../../../lib/planner/pl_meteo.php';
 require_once __DIR__ . '/../../../lib/tracker_ai.php';
+require_once __DIR__ . '/../../../lib/progetti_nuovo.php';
 require_once __DIR__ . '/../../../lib/fc/fc_ai_parola.php';
 require_once __DIR__ . '/../../../lib/habits_api.php';
 require_once __DIR__ . '/../../../lib/shopping_api.php';
@@ -867,6 +869,15 @@ function api_h_tracker_ai_tabella(array $ctx): void {
     api_ok(['cols' => $r['cols'], 'rows' => $r['rows'], 'cells' => (object)$r['cells']]);
 }
 
+/* «Nuovo progetto» dell'app: la foto di un programma diventa una lista di parti, come sul sito. */
+function api_h_progetti_foto(array $ctx): void {
+    $uid = (int)$ctx['utente']['id'];
+    sec_require_rate('progetti_foto', $uid, 20, 3600);
+    $r = prog_leggi_foto($uid, prog_foto_valide(api_corpo()['photos'] ?? []));
+    if (!$r['ok']) api_errore($r['code'] === 'plan_limit' ? 'quota_exceeded' : 'invalid_request', $r['message'], (int)$r['http'], ['reason' => $r['code']]);
+    api_ok(['title' => $r['titolo'], 'parts' => array_map(fn($p) => ['name' => $p['nome'], 'level' => $p['liv'], 'date' => $p['data'], 'minutes' => $p['tutto']], $r['parti'])]);
+}
+
 /* L'assistente IA della parola (modifica di una carta di lingua), per l'app: lo stesso
    lavoro e gli stessi addebiti del riquadro del sito (lib/fc/fc_ai_parola.php). */
 function api_vocab_ai_corso(int $uid, array $c): array {
@@ -1120,6 +1131,7 @@ api_v1_esegui([
     ['POST',   'weather/mode',      'api_h_meteo_modo',                   ['accetta' => ['token']]],
     ['POST',   'weather/preview',   'api_h_meteo_anteprima',              ['accetta' => ['token']]],
     ['POST',   'tracker/ai-table',  'api_h_tracker_ai_tabella',           ['accetta' => ['token']]],
+    ['POST',   'projects/read-photo', 'api_h_progetti_foto',              ['accetta' => ['token']]],
     ['POST',   'vocab/ai-fill',     'api_h_vocab_ai_compila',             ['accetta' => ['token']]],
     ['POST',   'vocab/ai-image',    'api_h_vocab_ai_immagine',            ['accetta' => ['token']]],
     ['POST',   'vocab/ai-words',    'api_h_vocab_ai_parole',              ['accetta' => ['token']]],

@@ -412,13 +412,7 @@ if (isset($_GET['ajax']) && in_array($_GET['ajax'], ['crea_albero', 'parti_di', 
         sec_json(['ok' => true, 'id' => $nuovoId]);
     }
     sec_require_rate('progetti_foto', $uidN, 20, 3600);
-    $foto = [];
-    foreach (array_slice((array)(sec_body()['foto'] ?? []), 0, 6) as $x) {   // jpeg gia' rimpiccioliti dalla pagina, in base64
-        $dati = is_string($x) ? base64_decode($x, true) : false;
-        if ($dati === false || strlen($dati) > 4000000 || !($misura = @getimagesizefromstring($dati)) || !in_array($misura['mime'], ['image/jpeg', 'image/png', 'image/webp'], true)) continue;
-        $foto[] = ['mime' => $misura['mime'], 'dati' => $x];
-    }
-    $letto = prog_leggi_foto($uidN, $foto);
+    $letto = prog_leggi_foto($uidN, prog_foto_valide(sec_body()['foto'] ?? []));
     if (!$letto['ok']) sec_die_json($letto['message'], (int)$letto['http'], $letto['code']);
     sec_json($letto);
 }

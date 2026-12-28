@@ -85,6 +85,17 @@ function prog_parti_di(int $uid, int $id): array {
     return $out;
 }
 
+/** Le foto arrivate in base64, gia' rimpicciolite dalla pagina o dal telefono: solo quelle che sono davvero immagini, sei al massimo. */
+function prog_foto_valide($lista): array {
+    $foto = [];
+    foreach (array_slice(is_array($lista) ? $lista : [], 0, 6) as $x) {
+        $dati = is_string($x) ? base64_decode($x, true) : false;
+        if ($dati === false || strlen($dati) > 4000000 || !($misura = @getimagesizefromstring($dati)) || !in_array($misura['mime'], ['image/jpeg', 'image/png', 'image/webp'], true)) continue;
+        $foto[] = ['mime' => $misura['mime'], 'dati' => $x];
+    }
+    return $foto;
+}
+
 /** Una o piu' foto di un programma d'esame, di un indice, di appunti: le parti che ci sono scritte. */
 function prog_leggi_foto(int $uid, array $immagini): array {
     require_once __DIR__ . '/fc/fc_ai_lib.php';
