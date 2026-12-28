@@ -314,7 +314,7 @@ body.pr-dragging-now .pr-row-wrap{ animation:none !important; }
 .pr-row-wrap.dragging.su{ box-shadow:0 18px 44px -12px rgba(0,0,0,.5), 0 0 0 .5px var(--hairline); }
 .pr-row-wrap.dragging.pr-posando{ box-shadow:none; }
 .pr-row-wrap.pr-via{ position:absolute !important; visibility:hidden; height:0 !important; overflow:hidden; padding:0 !important; pointer-events:none; }
-.pr-row-wrap.pr-attesa{ opacity:.34; transition:opacity .2s; }
+.pr-row-wrap.pr-attesa{ opacity:.34; transition:opacity .2s; } .pr-row-wrap.pr-attesa > .pr-children, .pr-row-wrap.pr-attesa > .pr-row > .pr-row-content::after{ display:none !important; }
 body.pr-in-mano #prList{ pointer-events:none; }
 body.pr-in-mano .pr-add-line, body.pr-in-mano .pr-add-in{ display:none !important; }
 .pr-quanti{ position:absolute; z-index:7; left:-6px; top:-9px; min-width:26px; height:26px; padding:0 6px; box-sizing:border-box; border-radius:13px; display:grid; place-items:center; background:var(--blue); color:#fff; font-size:14px; font-weight:800; box-shadow:0 0 0 2.5px var(--bg); }

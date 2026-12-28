@@ -99,8 +99,8 @@ function parti() {
     d.tutti = Array.prototype.filter.call(L.querySelectorAll('.pr-row-wrap'), function (x) { return x === w || d.altri.indexOf(x) >= 0; });   // nell'ordine della lista
     d.liv0 = 0; for (var u = w.parentElement; u !== L; u = u.parentElement) if (u.classList.contains('pr-children')) d.liv0++;
     d.da = { box: w.parentElement, dopo: w.nextElementSibling };
-    /* le righe «Aggiungi a...» spariscono: la pagina viene riallineata, la riga resta sotto il dito */
-    var prima = riga(w).getBoundingClientRect().top; document.body.classList.add('pr-senza-transizioni', 'pr-in-mano');
+    /* le righe «Aggiungi a...» e quello che c'e' dentro le altre scelte spariscono: la pagina viene riallineata, la riga resta sotto il dito */
+    var prima = riga(w).getBoundingClientRect().top; document.body.classList.add('pr-senza-transizioni', 'pr-in-mano'); d.altri.forEach(function (x) { x.classList.add('pr-attesa'); });
     scrollBy({ top: riga(w).getBoundingClientRect().top - prima, behavior: 'instant' });
     var r = riga(w).getBoundingClientRect();
     var c = w.cloneNode(true), k = figli(c); if (k) k.remove(); c.classList.remove('pr-sub-selected', 'pr-sub-locked', 'pr-nuovo'); c.classList.add('dragging'); c.removeAttribute('data-id');
@@ -109,7 +109,6 @@ function parti() {
     if (d.tutti.length > 1) { var n = document.createElement('b'); n.className = 'pr-quanti'; n.textContent = d.tutti.length; c.appendChild(n); c.classList.add('tanti'); }
     document.body.appendChild(c); d.c = c; d.r = r; d.fy = 0; d.gira = -Math.min(1.2, 470 / r.width);   // storta di poco, anche quando e' larga
     var ph = document.createElement('div'); ph.className = 'pr-drag-ph'; ph.style.height = r.height + 'px'; w.before(ph); d.ph = ph; w.classList.add('pr-via');
-    d.altri.forEach(function (x) { x.classList.add('pr-attesa'); });
     void L.offsetHeight; document.body.classList.remove('pr-senza-transizioni');
     misura(); d.i = d.R.filter(function (x) { return x.su < d.vuoto.su; }).length; d.vuoto.i = d.i; d.liv = d.liv0; d.dove0 = posto(d.R, d.i, d.liv, IO); d.fine = d.dove0; prende(d.fine.padre);
     c.offsetWidth; c.classList.add('su');
@@ -121,9 +120,9 @@ function misura() {
     var R = []; (function giro(box, liv) {
         Array.prototype.forEach.call(box.children, function (w) {
             if (!w.classList.contains('pr-row-wrap') || w === d.w) return;
-            var k = figli(w), ha = k && k.querySelector(':scope > .pr-row-wrap:not(.pr-via)'), ap = !!k && !k.classList.contains('collapsed') && !!(ha || k.contains(d.ph)), r = riga(w);
-            R.push({ id: +w.dataset.id, w: w, r: r, liv: liv, aperto: ap, foglia: !ha, ferma: d.altri.indexOf(w) >= 0, su: cima(r), h: r.offsetHeight });
-            if (k && !k.classList.contains('collapsed')) giro(k, liv + 1);
+            var fermo = d.altri.indexOf(w) >= 0, k = figli(w), ha = k && k.querySelector(':scope > .pr-row-wrap:not(.pr-via)'), ap = !fermo && !!k && !k.classList.contains('collapsed') && !!(ha || k.contains(d.ph)), r = riga(w);
+            R.push({ id: +w.dataset.id, w: w, r: r, liv: liv, aperto: ap, foglia: !ha, ferma: fermo, su: cima(r), h: r.offsetHeight });
+            if (k && !fermo && !k.classList.contains('collapsed')) giro(k, liv + 1);   // quello che c'e' dentro una scelta parte con lei
         });
     })(L, 0);
     d.R = R; d.vuoto = { su: cima(d.ph), h: d.ph.offsetHeight, i: d.vuoto ? d.vuoto.i : 0 };
