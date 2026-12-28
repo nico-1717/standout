@@ -4,15 +4,18 @@
    il nome grande, il tempo e la spunta, l'onda col punto dove si e' arrivati, la riga con la data, le attivita' e la nota,
    le tre schede. La nota e le attivita' si aprono in una finestra sola; il resto sta nel menu dei tre puntini (progetto.js).
    ===================================================================== */
-$pgOnda = prog_onda((int)$current_user_id, $byId, $selId);
+/* chi si scorre di lato: i fratelli nell'ordine in cui si vedono nell'elenco, compreso lui */
+$pgPadre = (int)($selectedProject['parent_id'] ?? 0); if (!isset($byId[$pgPadre])) $pgPadre = 0;
+$pgFila = array_map('intval', $pgPadre ? ($childrenOf[$pgPadre] ?? []) : array_column($rootProjects, 'id')); if (!in_array($selId, $pgFila, true)) $pgFila = [$selId];
+$pgTeste = prog_teste((int)$current_user_id, $byId, $totalMemo, $pgFila);
+$pgOnda = $pgTeste[array_search($selId, array_column($pgTeste, 'id'), true)]['w'];
 $pgFatto = $selectedProject['stato'] === 'completed';
 $pgAttN = (int)(sec_one("SELECT COUNT(*) AS n FROM todos WHERE user_id = ? AND project_id = ? AND list_type = 'todo' AND is_done = 0", [(int)$current_user_id, $selId], 'ii')['n'] ?? 0);
-$pgPadre = (int)($selectedProject['parent_id'] ?? 0);
 $pgOggi = 0; foreach (pr_da_fare((int)$current_user_id, date('Y-m-d')) as $x) if ($x['id'] === $selId) $pgOggi = (int)$x['manca'];
 $pgDati = [
-    'id' => $selId, 'nome' => (string)$selectedProject['name'], 'colore' => $accent, 'suo' => (int)$selectedProject['color_edited'] === 1, 'fatto' => $pgFatto,
-    'w' => $pgOnda, 'n' => $selTot, 'f' => $selFatti, 'pref' => $heroFav, 'figli' => !empty($selectedTree['children']),
-    'padre' => $pgPadre > 0 && isset($byId[$pgPadre]) ? ['id' => $pgPadre, 'nome' => (string)$byId[$pgPadre]['name'], 'colore' => (string)$byId[$pgPadre]['color']] : null,
+    'id' => $selId, 'nome' => (string)$selectedProject['name'], 'colore' => $accent, 'suo' => (int)$selectedProject['color_edited'] === 1,
+    'fila' => $pgTeste, 'pref' => $heroFav, 'figli' => !empty($selectedTree['children']),
+    'padre' => $pgPadre > 0 ? ['id' => $pgPadre, 'nome' => (string)$byId[$pgPadre]['name'], 'colore' => (string)$byId[$pgPadre]['color']] : null,
     'scadenza' => $selectedProject['data_scadenza'], 'obiettivo' => $selectedProject['data_obiettivo'], 'att' => $pgAttN, 'attiva' => $heroTodo,
     // il suo mazzo, la sua lingua, il mazzo di chi sta sopra, quelli di chi sta sotto
     'mazzo' => $corsoHero && $deckStato !== 'proprio' ? ['corso' => (int)$corsoHero['id'], 'nome' => (string)$corsoHero['breve']]
@@ -29,6 +32,8 @@ $pgData = function (string $d): string {
 ?>
 <script nonce="<?php echo sec_nonce(); ?>">window.PG = <?php echo json_encode($pgDati, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); ?>;</script>
 <div class="pg-capo" id="pgCapo" style="--accent:<?php echo sec_h($accent); ?>; --row-color:<?php echo sec_h($accent); ?>;">
+    <?php /* di lato ci sono i fratelli: progetto.js li mette prima e dopo questa pagina */ ?>
+    <div class="pf-eroe" id="pgFila"><section class="pf-uno" id="pgIo">
     <div class="pf-nome">
         <div class="pg-testi">
             <?php /* il nome si modifica scrivendoci sopra */ ?>
@@ -56,6 +61,8 @@ $pgData = function (string $d): string {
         <?php endif; ?>
     </div>
     <div class="pf-campo" id="pgOnda"></div>
+    </section></div>
+    <div class="pf-punti" id="pgPunti"<?php echo count($pgTeste) < 2 ? ' hidden' : ''; ?>></div>
 
     <div class="pg-linea" id="pgLinea">
         <?php foreach ($dTag as $dt): $pgCampo = $dt['campo'] === 'scadenza' ? 'scadenza' : 'obiettivo'; $pgVal = (string)$selectedProject[$pgCampo === 'scadenza' ? 'data_scadenza' : 'data_obiettivo']; ?>

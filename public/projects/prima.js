@@ -12,9 +12,8 @@
 var D = window.PRIMA, C = window.StandoutColori, host = document.getElementById('pfPagina');
 if (!D || !C) return;
 function t(k, v) { return window.T('prima.' + k, v); }
-function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms || 8); } catch (e) {} }
-var hm = C.hm;
+var hm = C.hm, esc = C.esc;
 
 /* ---------------- i progetti ---------------- */
 var N = {}, K = {};
@@ -44,31 +43,15 @@ function questa(id) { return (D.w[id] || [])[11] || 0; }
 var ora = Math.max(0, D.radici.indexOf(D.primo));
 var ALTA = 146, SOTTO = 46;
 function grande(id, W) {
-    var n = N[id], v = settimane(id), f = parte(id), F = figli(id), fatti = F.filter(function (x) { return N[x].fatto; }).length, o = onda(v, W, ALTA, SOTTO, f, n.colore, 2.6), T_ = C.tinta(n.colore), sett = questa(id), pz = '', i;
-    if (F.length && F.length <= 5) {        // ogni pezzo ha il suo nome
-        F.forEach(function (x, k) { pz += '<a class="pf-pezzo' + (N[x].fatto || n.fatto ? ' fatto' : '') + '" href="' + apri(x) + '" style="left:' + f1(k * W / F.length) + 'px;width:' + f1(W / F.length) + 'px">' + (N[x].fatto ? ic('ok', 13, 3.4) : '') + '<span>' + esc(N[x].nome) + '</span></a>'; });
-    } else if (F.length) {                  // da sei in su: una linea per ciascuno, e il nome solo del prossimo
-        for (i = 1; i < F.length; i++) pz += '<i class="pf-taglio" style="left:' + f1(i * W / F.length) + 'px;opacity:' + (F.length < 20 ? 0.5 : 0.3) + '"></i>';
-        var x = f * W, pros = F[fatti], fine = F.length - fatti - 1, testo = t('fatti', { n: fatti }), lungo = 40 + testo.length * 8;
-        if (fatti) pz += '<span class="pf-fatti">' + ic('ok', 13, 3.4) + esc(testo) + '</span>';
-        if (pros && !n.fatto) {
-            var sx = Math.max(x + 14, fatti ? lungo : 18), destra = sx > W * 0.62;
-            pz += '<a class="pf-pros" href="' + apri(pros) + '" style="' + (destra ? 'right:' + (fine ? 92 : 18) + 'px;text-align:right;max-width:' + f1(W - 110 - lungo) : 'left:' + f1(sx) + 'px;max-width:' + f1(W - sx - (fine ? 96 : 18))) + 'px"><small>' + esc(t('prossimo')) + '</small><b>' + esc(N[pros].nome) + '</b></a>';
-            if (fine) pz += '<button type="button" class="pf-altri" data-f="altri">' + esc(t('altri', { n: fine })) + '</button>';
-        }
-    }
+    var n = N[id], T_ = C.tinta(n.colore), sett = questa(id);
+    var o = C.campo({ id: id, nome: n.nome, colore: n.colore, fatto: n.fatto, w: settimane(id), pezzi: (K[id] || []).map(function (x) { return [x, N[x].nome, N[x].fatto, N[x].sec]; }) }, W, ALTA, SOTTO, S, true);
     return '<section class="pf-uno" data-id="' + id + '" aria-label="' + esc(n.nome) + '"><div class="pf-nome"><a href="' + apri(id) + '"><b style="color:' + C.nome(n.colore, S) + '">' + esc(n.nome) + '</b><small>' + esc(n.sec ? sett ? t('in_tutto_sett', { a: hm(n.sec), b: hm(sett) }) : t('in_tutto', { a: hm(n.sec) }) : t('mai')) + '</small></a>'
         + '<a class="pf-via" href="' + avvia(id) + '" style="background:' + T_.pieno + '" aria-label="' + esc(t('avvia', { n: n.nome })) + '">' + via(22) + '</a></div>'
-        + '<div class="pf-campo" style="height:' + ALTA + 'px"><a class="pf-tutta" href="' + apri(id) + '" tabindex="-1" aria-hidden="true"></a>' + o.svg + pz
-        + '<button type="button" class="pf-punto" data-f="punto" style="left:' + f1(Math.max(14, Math.min(W - 14, W * f))) + 'px;top:' + f1(o.y) + 'px;--c:' + n.colore + '" aria-label="' + esc(t('n_di_m', { n: fatti, m: F.length })) + '"' + (F.length ? '' : ' disabled') + '><i></i></button></div></section>';
+        + '<div class="pf-campo" style="height:' + ALTA + 'px"><a class="pf-tutta" href="' + apri(id) + '" tabindex="-1" aria-hidden="true"></a>' + o.html
+        + '<button type="button" class="pf-punto" data-f="punto" style="left:' + f1(Math.max(14, Math.min(W - 14, W * o.f))) + 'px;top:' + f1(o.y) + 'px;--c:' + n.colore + '" aria-label="' + esc(t('n_di_m', { n: o.fatti, m: o.n })) + '"' + (o.n ? '' : ' disabled') + '><i></i></button></div></section>';
 }
 function nomiGrandi() { host.querySelectorAll('.pf-nome').forEach(function (r) { var b = r.querySelector('b'); C.adatta(b, b.parentNode.clientWidth, 54, 34); }); }
-function punti() {
-    var n = D.radici.length; if (n < 2) return '';
-    var a = Math.max(0, Math.min(ora - 4, n - 9)), z = Math.min(n, a + 9), h = '';
-    for (var i = a; i < z; i++) h += '<button type="button" data-f="vai" data-v="' + i + '" aria-label="' + esc(N[D.radici[i]].nome) + '"' + (i === ora ? ' aria-current="true"' : '') + '><i style="' + (i === ora ? 'background:' + N[D.radici[i]].colore : '') + '"></i></button>';
-    return h;
-}
+function punti() { return C.punti(D.radici.map(function (id) { return N[id].colore; }), D.radici.map(function (id) { return N[id].nome; }), ora); }
 
 /* =====================================================================
    I PREFERITI E TUTTI I PROGETTI

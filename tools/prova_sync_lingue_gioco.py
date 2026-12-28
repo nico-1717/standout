@@ -148,7 +148,7 @@ def main():
         r = A.push([mut('fc_vocab_plays', P1, {'user_answer': 'Correct', 'play_date': '2026-11-01 10:00:20'})]); B.aggiorna()
         ok(esito(r)['status'] == 'applied' and B.copia[('fc_vocab_plays', P1)]['user_answer'] == 'Correct', 'risposta data')
         for patch, campo in [({'game_uuid': G, 'card_uuid': W1, 'position': 0}, 'stessa parola e posizione'), ({'game_uuid': G, 'card_uuid': W1, 'child_uuid': S1, 'position': 7}, 'due bersagli'),
-                             ({'game_uuid': G, 'position': 7}, 'nessun bersaglio'), ({'game_uuid': G, 'card_uuid': W2, 'position': 7, 'user_answer': 'Titolo'}, 'Titolo non esiste in lingua'),
+                             ({'game_uuid': G, 'position': 7}, 'nessun bersaglio'), ({'game_uuid': G, 'card_uuid': W2, 'position': 7, 'user_answer': 'Boh'}, 'una risposta che non esiste'),
                              ({'game_uuid': GS, 'card_uuid': W2, 'position': 7}, 'risposta in una partita di studio'), ({'game_uuid': G, 'card_uuid': nuovo(), 'position': 7}, 'parola che non c\'e'),
                              ({'game_uuid': G, 'card_uuid': W2}, 'manca la posizione')]:
             r = A.push([mut('fc_vocab_plays', nuovo(), patch)]); ok(esito(r)['status'] == 'rejected', f"{campo}: rifiutata ({esito(r).get('message')})")

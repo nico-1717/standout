@@ -1,6 +1,7 @@
 /* =====================================================================
    STANDOUT — PROGETTO.JS: la pagina di un progetto
-     - l'onda delle ultime dodici settimane col punto dove si e' arrivati
+     - l'onda delle ultime dodici settimane, tagliata in un pezzo per sotto-progetto, col punto dove si e' arrivati; di lato si
+       scorrono i fratelli
      - la finestra Nota · Attivita'
      - il menu dei tre puntini: colore, preferito, attivita', nota, flashcard; le date; spostare, ordinare, eliminare
    I dati arrivano con la pagina (progetto_capo.php, window.PG). La lista dei sotto-progetti sta in progetti.php.
@@ -10,37 +11,72 @@
 var D = window.PG, C = window.StandoutColori, capo = document.getElementById('pgCapo');
 if (!D || !C || !capo) return;
 function t(k, v) { return window.T('prima.' + k, v); }
-function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+var esc = C.esc;
 function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms || 8); } catch (e) {} }
 function toast(m) { if (window.prToast) window.prToast(m); }
 function manda(az, corpo) { return fetch('progetti.php?ajax=' + az, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(corpo).toString() }).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }); }
 
 /* ---------------- la testa ---------------- */
-var S = true, largo = 0, nome = document.getElementById('prHeroName');
+var S = true, largo = 0, nome = document.getElementById('prHeroName'), fila = document.getElementById('pgFila'), io = document.getElementById('pgIo');
+var posto = D.fila.map(function (x) { return x.id; }).indexOf(D.id), ME = D.fila[posto], ora = posto;
+/* l'onda di uno della fila: 146 come nella prima pagina se ha i nomi sotto; senza sotto-progetti 104; piu' bassa nel calendario
+   (lo spazio serve al mese) e per chi non e' mai stato studiato */
+function disegnaOnda(o, x, W) {
+    var cal = document.body.getAttribute('data-pp') === 'cal', mai = !Math.max.apply(null, x.w), nomi = x.pezzi.length > 0 && !cal, H = mai ? (nomi ? 62 : 46) : cal ? 60 : nomi ? 146 : 104;
+    var c = C.campo({ id: x.id, nome: x.nome, colore: x.colore, fatto: x.stato === 'completed', w: x.w, pezzi: x.pezzi }, W, H, nomi ? 46 : H < 80 ? 12 : 20, S, nomi); o.style.height = H + 'px';
+    o.innerHTML = c.html + '<span class="pf-punto" style="left:' + Math.max(14, Math.min(W - 14, W * c.f)) + 'px;top:' + c.y + 'px;--c:' + x.colore + '" role="img" aria-label="' + esc(t('n_di_m', { n: c.fatti, m: c.n })) + '"><i></i></span>';
+}
+var ANELLO = { completed: '<circle cx="12" cy="12" r="10.5" fill="currentColor"/><path d="M7.6 12.4l3 3 5.8-6.3" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+    planned: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.5v4.8l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>', '': '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.4"/>' };
+/* un fratello: la stessa testa, da guardare soltanto; quando ci si ferma sopra si apre la sua pagina */
+function fratello(x) {
+    var e = document.createElement('section'), sett = x.w[11], fatto = x.stato === 'completed'; e.className = 'pf-uno'; e.setAttribute('aria-hidden', 'true'); e.inert = true;
+    e.innerHTML = '<div class="pf-nome"><div class="pg-testi"><span class="pr-hero-name' + (fatto ? ' fatto' : '') + '" style="color:' + C.nome(x.colore, S) + '">' + esc(x.nome) + '</span><div class="pg-sotto"><svg class="pg-anello" viewBox="0 0 24 24" style="color:' + x.colore + '">' + (ANELLO[x.stato] || ANELLO['']) + '</svg><span class="pg-tempo">'
+        + esc(x.sec ? sett ? t('in_tutto_sett', { a: C.hm(x.sec), b: C.hm(sett) }) : t('in_tutto', { a: C.hm(x.sec) }) : t('mai')) + '</span></div></div><span class="pf-via" style="background:' + C.tinta(x.colore).pieno + '"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg></span></div><div class="pf-campo"></div>';
+    return e;
+}
+function alza(piano) { if (D.fila.length < 2) return; var u = fila.children[ora]; fila.style.transition = piano ? 'height .25s' : 'none'; fila.style.height = u.offsetHeight + 'px'; }
+function punti() { document.getElementById('pgPunti').innerHTML = C.punti(D.fila.map(function (x) { return x.colore; }), D.fila.map(function (x) { return x.nome; }), ora); }
 function testa() {
-    S = C.scuro(); var o = document.getElementById('pgOnda'), W = o.clientWidth, f = D.fatto ? 1 : D.n ? D.f / D.n : 0, H = !Math.max.apply(null, D.w) ? 46 : document.body.getAttribute('data-pp') === 'cal' ? 60 : 104;   // mai studiato: niente onda, basta la riga
-    largo = W;
-    var x = C.onda(D.w, W, H, H < 80 ? 12 : 20, f, D.colore, 2.6, S); o.style.height = H + 'px';
-    o.innerHTML = x.svg + '<span class="pf-punto" style="left:' + Math.max(14, Math.min(W - 14, W * f)) + 'px;top:' + x.y + 'px;--c:' + D.colore + '" role="img" aria-label="' + esc(t('n_di_m', { n: D.f, m: D.n })) + '"><i></i></span>';
+    S = C.scuro(); var W = fila.clientWidth; largo = W; ME.colore = D.colore;
+    if (D.fila.length > 1) {
+        fila.querySelectorAll('.pf-uno:not(#pgIo)').forEach(function (e) { e.remove(); });
+        D.fila.forEach(function (x, i) { if (i < posto) fila.insertBefore(fratello(x), io); else if (i > posto) fila.appendChild(fratello(x)); });
+        D.fila.forEach(function (x, i) { if (i === posto) return; var e = fila.children[i], b = e.querySelector('.pr-hero-name'); disegnaOnda(e.querySelector('.pf-campo'), x, W); C.adatta(b, b.parentNode.clientWidth, 54, 34); });
+    }
+    disegnaOnda(document.getElementById('pgOnda'), ME, W);
     nome.style.color = C.nome(D.colore, S); capo.style.setProperty('--accent', D.colore); capo.style.setProperty('--row-color', D.colore);
     var T_ = C.tinta(D.colore), B = document.body.style;   // i colori del progetto per le altre schede e le finestre
     B.setProperty('--accent', D.colore); B.setProperty('--acc-pieno', T_.pieno); B.setProperty('--acc-scuro', S ? C.mix(D.colore, '#000000', 0.3) : C.mix(D.colore, '#ffffff', 0.18)); B.setProperty('--acc-segno', S ? '#fff' : T_.pieno);
-    capo.querySelectorAll('.pf-via').forEach(function (v) { v.style.background = C.tinta(D.colore).pieno; });
+    io.querySelectorAll('.pf-via').forEach(function (v) { v.style.background = T_.pieno; });
     if (document.activeElement !== nome) C.adatta(nome, nome.parentNode.clientWidth, 54, 34);
+    fila.scrollLeft = ora * W; alza(false); punti();
 }
 testa();
 window.pgVista = testa;   // nel calendario l'onda e' piu' bassa: lo spazio serve al mese e alle penne
-nome.addEventListener('input', function () { nome.classList.add('lungo'); nome.style.fontSize = '34px'; });
+/* di lato: ci si ferma su un fratello e si apre la sua pagina, al posto di questa (indietro torna da dove si era arrivati) */
+var fermo = null, via = false;
+function arrivato() { if (via || ora === posto) return; via = true; buzz(5); var pp = document.body.getAttribute('data-pp'); location.replace('progetti.php?id=' + D.fila[ora].id + (pp && pp !== 'list' ? '&pp=' + pp : '')); }
+fila.addEventListener('scroll', function () {
+    if (via || !largo) return; var i = Math.max(0, Math.min(D.fila.length - 1, Math.round(fila.scrollLeft / largo)));
+    if (i !== ora) { ora = i; punti(); alza(true); }
+    clearTimeout(fermo); fermo = setTimeout(function () { if (Math.abs(fila.scrollLeft - ora * largo) < 2) arrivato(); }, 130);
+}, { passive: true });
+window.addEventListener('pageshow', function (e) { if (e.persisted) { via = false; ora = posto; testa(); } });
+document.getElementById('pgPunti').addEventListener('click', function (e) { var b = e.target.closest('[data-v]'); if (b) fila.scrollTo({ left: +b.dataset.v * largo, behavior: 'smooth' }); });
+fila.addEventListener('click', function (e) { if (e.target.closest('.pf-altri')) document.getElementById('prList').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+nome.addEventListener('input', function () { nome.classList.add('lungo'); nome.style.fontSize = '34px'; alza(false); });
 nome.addEventListener('blur', function () { setTimeout(testa, 0); });
 var att = null;
-window.addEventListener('resize', function () { clearTimeout(att); att = setTimeout(function () { if (document.getElementById('pgOnda').clientWidth !== largo) testa(); }, 90); });
+window.addEventListener('resize', function () { clearTimeout(att); att = setTimeout(function () { if (fila.clientWidth !== largo) testa(); }, 90); });
 try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', testa); document.fonts.ready.then(testa); } catch (e) {}
-/* la spunta accanto al tempo: la pagina cambia lo stato da sola, qui segue il punto */
+/* le spunte (la sua, accanto al tempo, e quelle dei sotto-progetti): la pagina cambia lo stato da sola, qui segue l'onda */
 document.addEventListener('click', function (e) {
     var c = e.target.closest && e.target.closest('.pr-check'); if (!c) return;
     setTimeout(function () {
-        var suo = capo.querySelector('.pr-check'); D.fatto = suo.classList.contains('pr-check-completed'); nome.classList.toggle('fatto', D.fatto);
-        var f = document.querySelectorAll('#prList > .pr-row-wrap'); if (f.length === D.n) D.f = document.querySelectorAll('#prList > .pr-row-wrap > .pr-row .pr-check-completed').length;
+        var stato = function (b) { return b.classList.contains('pr-check-completed') ? 'completed' : b.classList.contains('pr-check-planned') ? 'planned' : 'in_progress'; };
+        ME.stato = stato(io.querySelector('.pr-check')); nome.classList.toggle('fatto', ME.stato === 'completed');
+        ME.pezzi.forEach(function (x) { var b = document.querySelector('#prList .pr-check[data-id="' + x[0] + '"]'); if (b) x[2] = stato(b) === 'completed' ? 1 : 0; });
         testa();
     }, 450);
 });

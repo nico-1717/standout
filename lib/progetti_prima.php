@@ -35,14 +35,7 @@ function prog_prima_dati(int $uid, array $byId, array $tot, array $radici, int $
         return $id;
     };
     $oggi = date('Y-m-d');
-    $lun = date('Y-m-d', strtotime($oggi . ' 12:00:00 -' . ((int)date('N') - 1 + 77) . ' day'));   // il lunedi' di undici settimane fa
-    $w = [];
-    foreach (sec_all("SELECT project_id, FLOOR(DATEDIFF(DATE(start_time), ?) / 7) AS s, SUM(duration_seconds) AS n FROM pomodoro_sessions
-                       WHERE user_id = ? AND project_id IS NOT NULL AND start_time >= ? GROUP BY project_id, s", [$lun, $uid, $lun], 'sis') as $r) {
-        $id = (int)$r['project_id']; $s = (int)$r['s'];
-        if (!isset($byId[$id]) || $s < 0 || $s > 11) continue;
-        $x = $radice($id); $w[$x] = $w[$x] ?? array_fill(0, 12, 0); $w[$x][$s] += (int)$r['n'];
-    }
+    $w = array_filter(prog_onde($uid, $byId, $radici), fn($v) => max($v) > 0);
     /* i sette puntini: un preferito e tutto quello che c'e' sotto */
     $pref = array_values(array_filter(prog_preferiti($uid), fn($id) => isset($byId[$id])));
     $da7 = date('Y-m-d', strtotime($oggi . ' 12:00:00 -6 day')); $d7 = [];
@@ -69,16 +62,30 @@ function prog_prima_dati(int $uid, array $byId, array $tot, array $radici, int $
             'oggi' => (object)$fare, 'ordina' => prog_ha_ordine_preferiti()];
 }
 
-/** L'onda di un progetto qualunque: i secondi delle ultime 12 settimane, sotto-progetti compresi. */
-function prog_onda(int $uid, array $byId, int $id): array {
-    $figli = []; foreach ($byId as $x => $p) $figli[(int)($p['parent_id'] ?? 0)][] = (int)$x;
-    $ramo = [$id]; for ($i = 0; $i < count($ramo) && $i < 5000; $i++) foreach ($figli[$ramo[$i]] ?? [] as $k) $ramo[] = $k;
-    $dentro = array_flip($ramo); $oggi = date('Y-m-d'); $w = array_fill(0, 12, 0);
-    $lun = date('Y-m-d', strtotime($oggi . ' 12:00:00 -' . ((int)date('N') - 1 + 77) . ' day'));
+/** L'onda di questi progetti: per ciascuno i secondi delle ultime 12 settimane (lunedi' prima), sotto-progetti compresi. */
+function prog_onde(int $uid, array $byId, array $ids): array {
+    $w = array_fill_keys($ids, array_fill(0, 12, 0)); $oggi = date('Y-m-d');
+    $lun = date('Y-m-d', strtotime($oggi . ' 12:00:00 -' . ((int)date('N') - 1 + 77) . ' day'));   // il lunedi' di undici settimane fa
     foreach (sec_all("SELECT project_id, FLOOR(DATEDIFF(DATE(start_time), ?) / 7) AS s, SUM(duration_seconds) AS n FROM pomodoro_sessions
-                       WHERE user_id = ? AND project_id IS NOT NULL AND start_time >= ? GROUP BY project_id, s", [$lun, $uid, $lun], 'sis') as $r)
-        if (isset($dentro[(int)$r['project_id']]) && isset($w[(int)$r['s']])) $w[(int)$r['s']] += (int)$r['n'];
+                       WHERE user_id = ? AND project_id IS NOT NULL AND start_time >= ? GROUP BY project_id, s", [$lun, $uid, $lun], 'sis') as $r) {
+        $s = (int)$r['s']; if ($s < 0 || $s > 11) continue;
+        for ($x = (int)$r['project_id'], $g = 0; $x && isset($byId[$x]) && $g++ < 60; $x = (int)($byId[$x]['parent_id'] ?? 0)) if (isset($w[$x])) $w[$x][$s] += (int)$r['n'];
+    }
     return $w;
+}
+
+/**
+ * La testa della pagina di questi progetti (quello aperto e i suoi fratelli, che si scorrono di lato): nome, colore, tempo, onda e
+ * i sotto-progetti che la tagliano: [id, nome, fatto, secondi].
+ */
+function prog_teste(int $uid, array $byId, array $tot, array $ids): array {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn($id) => isset($byId[$id]))));
+    $w = prog_onde($uid, $byId, $ids); $figli = array_fill_keys($ids, []);
+    foreach ($byId as $id => $p) if (isset($figli[(int)($p['parent_id'] ?? 0)])) $figli[(int)$p['parent_id']][] = [(int)$id, (string)$p['name'], ($p['status'] ?? '') === 'completed' ? 1 : 0, (int)($tot[$id] ?? 0)];
+    return array_map(fn($id) => [
+        'id' => $id, 'nome' => (string)$byId[$id]['name'], 'colore' => preg_match('/^#[0-9A-Fa-f]{6}$/', (string)$byId[$id]['color']) ? (string)$byId[$id]['color'] : '#8E8E93',
+        'stato' => (string)($byId[$id]['stato'] ?? $byId[$id]['status'] ?? ''), 'sec' => (int)($tot[$id] ?? 0), 'w' => $w[$id], 'pezzi' => $figli[$id],
+    ], $ids);
 }
 
 /** Le carte di un mazzo con quelli che ha dentro, e quante sono da ripassare: ['carte' => n, 'ripasso' => n]. */

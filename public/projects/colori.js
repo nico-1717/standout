@@ -44,5 +44,37 @@ function adatta(b, largo, max, min) {
     for (var z = max; z >= min && b.scrollWidth > largo; z -= 2) b.style.fontSize = z + 'px';
     if (b.scrollWidth > largo) { b.style.fontSize = ''; b.classList.add('lungo'); }
 }
-return { onda: onda, hm: hm, adatta: adatta, rgb: rgb, hex: hex, mix: mix, lum: lum, tinta: tinta, scuro: scuro, nome: nome };
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+var OK = '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.6 4.6L19 7.4"/></svg>';
+/* L'onda di un progetto tagliata in un pezzo per sotto-progetto: prima i fatti (la parte accesa), poi gli altri.
+   n = { id, nome, colore, fatto, w, pezzi: [[id, nome, fatto, secondi], ...] }; senza nomi (nel calendario) restano solo i tagli.
+   Torna il disegno, l'altezza del punto e fin dove si e' arrivati. */
+function campo(n, W, H, sotto, s, nomi) {
+    var F = n.pezzi.filter(function (x) { return x[2]; }).concat(n.pezzi.filter(function (x) { return !x[2]; })), fatti = n.pezzi.filter(function (x) { return x[2]; }).length;
+    var f = n.fatto ? 1 : F.length ? fatti / F.length : 0, o = onda(n.w, W, H, sotto, f, n.colore, 2.6, s), pz = '', i;
+    function t(k, v) { return window.T('prima.' + k, v); }
+    function apri(id) { return 'progetti.php?id=' + id; }
+    if (F.length && F.length <= 5 && nomi) {        // ogni pezzo ha il suo nome
+        F.forEach(function (x, k) { pz += '<a class="pf-pezzo' + (x[2] || n.fatto ? ' fatto' : '') + '" href="' + apri(x[0]) + '" draggable="false" style="left:' + f1(k * W / F.length) + 'px;width:' + f1(W / F.length) + 'px">' + (x[2] ? OK : '') + '<span>' + esc(x[1]) + '</span></a>'; });
+    } else if (F.length) {                  // da sei in su: una linea per ciascuno, e il nome solo del prossimo
+        for (i = 1; i < F.length; i++) pz += '<i class="pf-taglio" style="left:' + f1(i * W / F.length) + 'px;opacity:' + (F.length < 20 ? 0.5 : 0.3) + '"></i>';
+        var x = f * W, pros = F[fatti], fine = F.length - fatti - 1, testo = t('fatti', { n: fatti }), lungo = 40 + testo.length * 8;
+        if (fatti && nomi) pz += '<span class="pf-fatti">' + OK + esc(testo) + '</span>';
+        if (pros && !n.fatto && nomi) {
+            var sx = Math.max(x + 14, fatti ? lungo : 18), destra = sx > W * 0.62;
+            pz += '<a class="pf-pros" href="' + apri(pros[0]) + '" draggable="false" style="' + (destra ? 'right:' + (fine ? 92 : 18) + 'px;text-align:right;max-width:' + f1(W - 110 - lungo) : 'left:' + f1(sx) + 'px;max-width:' + f1(W - sx - (fine ? 96 : 18))) + 'px"><small>' + esc(t('prossimo')) + '</small><b>' + esc(pros[1]) + '</b></a>';
+            if (fine) pz += '<button type="button" class="pf-altri" data-f="altri">' + esc(t('altri', { n: fine })) + '</button>';
+        }
+    }
+    return { html: o.svg + pz, y: o.y, f: f, fatti: fatti, n: F.length };
+}
+/* i puntini sotto le pagine che si scorrono di lato: al piu' nove. c = i colori, nomi = i nomi */
+function punti(c, nomi, ora) {
+    var n = c.length; if (n < 2) return '';
+    var a = Math.max(0, Math.min(ora - 4, n - 9)), z = Math.min(n, a + 9), h = '';
+    for (var i = a; i < z; i++) h += '<button type="button" data-f="vai" data-v="' + i + '" aria-label="' + esc(nomi[i]) + '"' + (i === ora ? ' aria-current="true"' : '') + '><i style="' + (i === ora ? 'background:' + c[i] : '') + '"></i></button>';
+    return h;
+}
+return { onda: onda, campo: campo, punti: punti, esc: esc, hm: hm, adatta: adatta, rgb: rgb, hex: hex, mix: mix, lum: lum, tinta: tinta, scuro: scuro, nome: nome };
 })();
