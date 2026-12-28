@@ -38,18 +38,19 @@
 .pf-campo{ position:relative; overflow:hidden; }
 .pf-onda{ display:block; position:absolute; left:0; top:0; pointer-events:none; }
 .pf-tutta{ position:absolute; inset:0; }
-.pf-pezzo{ position:absolute; top:0; bottom:0; display:flex; align-items:flex-end; justify-content:center; gap:4px; padding:0 5px 17px; box-sizing:border-box; font-size:14px; font-weight:700; color:#4A5568 !important; }
+.pf-pezzo{ position:absolute; top:0; bottom:0; display:flex; align-items:flex-end; justify-content:center; padding:0 0 3px; box-sizing:border-box; pointer-events:none; }
+.pf-pezzo a{ display:flex; align-items:center; gap:4px; min-width:44px; max-width:100%; min-height:44px; padding:0 5px; box-sizing:border-box; justify-content:center; font-size:14px; font-weight:700; color:#4A5568 !important; pointer-events:auto; }
 .pf-pezzo + .pf-pezzo{ border-left:1.5px solid rgba(255,255,255,.7); }
 .pf-pezzo span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.pf-pezzo svg{ flex-shrink:0; margin-bottom:2px; }
-.pf-pezzo.fatto{ color:#fff !important; font-weight:800; }
+.pf-pezzo svg{ flex-shrink:0; }
+.pf-pezzo.fatto a{ color:#fff !important; font-weight:800; }
 .pf-taglio{ position:absolute; top:0; bottom:0; width:1px; background:#fff; pointer-events:none; }
 .pf-fatti{ position:absolute; left:18px; bottom:14px; display:flex; align-items:center; gap:5px; color:#fff; font-size:14.5px; font-weight:800; white-space:nowrap; pointer-events:none; }
 .pf-pros{ position:absolute; bottom:12px; }
 .pf-pros small{ display:block; font-size:12.5px; font-weight:700; color:#5B6675; }
 .pf-pros b{ display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:15px; font-weight:800; line-height:1.3; }
 #pfPagina .pf-altri{ position:absolute; right:0; bottom:0; min-height:44px; padding:0 18px 0 10px; font-size:14px; font-weight:700; color:#4A5568; }
-@media (prefers-color-scheme:dark){ .pf-pezzo, #pfPagina .pf-altri, .pf-pros small{ color:#B9C4D6 !important; } .pf-pezzo + .pf-pezzo{ border-left-color:rgba(0,0,0,.5); } .pf-taglio{ background:#000; } }
+@media (prefers-color-scheme:dark){ .pf-pezzo a, #pfPagina .pf-altri, .pf-pros small{ color:#B9C4D6 !important; } .pf-pezzo.fatto a{ color:#fff !important; } .pf-pezzo + .pf-pezzo{ border-left-color:rgba(0,0,0,.5); } .pf-taglio{ background:#000; } }
 .pf-punto{ position:absolute; width:48px; height:48px; margin:-24px 0 0 -24px; display:grid; place-items:center; }
 .pf-punto i{ width:20px; height:20px; box-sizing:border-box; border-radius:50%; background:#fff; border:5px solid var(--c); transition:transform .2s; }
 .pf-punto:active i{ transform:scale(1.25); }

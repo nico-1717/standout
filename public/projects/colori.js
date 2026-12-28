@@ -64,8 +64,8 @@ function campo(n, W, H, sotto, s, nomi) {
     var f = n.fatto ? 1 : F.length ? fatti / F.length : 0, o = onda(linea(n), W, H, sotto, f, n.colore, 2.6, s), pz = '', i;
     function t(k, v) { return window.T('prima.' + k, v); }
     function apri(id) { return 'progetti.php?id=' + id; }
-    if (F.length && F.length <= 5 && nomi) {        // ogni pezzo ha il suo nome
-        F.forEach(function (x, k) { pz += '<a class="pf-pezzo' + (x[2] || n.fatto ? ' fatto' : '') + '" href="' + apri(x[0]) + '" draggable="false" style="left:' + f1(k * W / F.length) + 'px;width:' + f1(W / F.length) + 'px">' + (x[2] ? OK : '') + '<span>' + esc(x[1]) + '</span></a>'; });
+    if (F.length && F.length <= 5 && nomi) {        // ogni pezzo ha il suo nome: un tocco sul nome apre lui, sull'onda il progetto
+        F.forEach(function (x, k) { pz += '<div class="pf-pezzo' + (x[2] || n.fatto ? ' fatto' : '') + '" style="left:' + f1(k * W / F.length) + 'px;width:' + f1(W / F.length) + 'px"><a href="' + apri(x[0]) + '" draggable="false">' + (x[2] ? OK : '') + '<span>' + esc(x[1]) + '</span></a></div>'; });
     } else if (F.length) {                  // da sei in su: una linea per ciascuno, e il nome solo del prossimo
         for (i = 1; i < F.length; i++) pz += '<i class="pf-taglio" style="left:' + f1(i * W / F.length) + 'px;opacity:' + (F.length < 20 ? 0.5 : 0.3) + '"></i>';
         var x = f * W, pros = F[fatti], fine = F.length - fatti - 1, testo = t('fatti', { n: fatti }), lungo = 40 + testo.length * 8;
