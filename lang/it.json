@@ -6690,7 +6690,8 @@
     "n_g": "{n} giorni",
     "ogni_di": "ogni giorno",
     "per_ripeti": "per quello che ripeti",
-    "vedi_ore": "{h} evidenziate, mostra le ore di ogni giorno"
+    "vedi_ore": "{h} evidenziate, mostra le ore di ogni giorno",
+    "di_cui_ogni": "{h} ogni dì"
   },
   "prima": {
     "ogni_g": "Fallo ogni giorno",

@@ -6690,7 +6690,8 @@
     "n_g": "{n} days",
     "ogni_di": "every day",
     "per_ripeti": "for what you repeat",
-    "vedi_ore": "{h} highlighted, show the hours of each day"
+    "vedi_ore": "{h} highlighted, show the hours of each day",
+    "di_cui_ogni": "{h} daily"
   },
   "prima": {
     "ogni_g": "Do it every day",
