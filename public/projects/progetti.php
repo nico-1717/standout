@@ -1276,7 +1276,7 @@ echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tra
 <body class="pf-nuova<?php echo ($viewAll ? '' : ' pg-nuova') . ($viewCal ? ' pr-vista-cal' : ''); ?>">
 
 <?php if ($viewAll): ?>
-<?php /* La prima pagina e il calendario: in cima si cerca un progetto; accanto le impostazioni e il profilo. */ ?>
+<?php /* La prima pagina e il calendario: in cima si cerca un progetto; accanto il profilo. */ ?>
 <div class="app-header pf-testa">
     <div class="pf-cima">
         <label class="pf-cerca">
@@ -1284,10 +1284,6 @@ echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tra
             <input type="search" id="pfCerca" placeholder="<?php te('prima.cerca'); ?>" aria-label="<?php te('prima.cerca'); ?>" autocomplete="off" enterkeyhint="go">
         </label>
         <div class="hdr-tools">
-            <button type="button" class="hdr-tool" id="prOpzBtn" data-on-click="prOpenOpzioni()"
-                    aria-label="<?php te('progetti.impostazioni'); ?>" title="<?php te('progetti.impostazioni'); ?>">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></svg>
-            </button>
             <?php $fr_widget_inline = true; include __DIR__ . '/../partials/notifiche_widget.php'; ?>
         </div>
     </div>
@@ -3673,8 +3669,8 @@ window.prSpostaSalva = function (ids, nuovoPadre, info) {
 })();
 </script>
 <!-- Impostazioni della pagina. Cinque scelte che restano: quello che si vede
-     e in che ordine. Sono modi di guardare, non modifiche ai progetti — per
-     questo stanno qui e non nella scheda di un progetto. -->
+     e in che ordine. Si aprono solo dentro un progetto, dal tasto della riga
+     dei sotto-progetti (#prOpzSotto): sono loro che si ordinano. -->
 <div class="pf-opz" id="prOpzOv" data-on-click="if(event.target===this) prCloseOpzioni()" data-sb-popup>
     <div role="dialog" aria-modal="true" aria-label="<?php te('progetti.impostazioni'); ?>">
         <div class="t"><b><?php te('progetti.impostazioni'); ?></b><button type="button" data-on-click="prCloseOpzioni()"><?php te('prima.fine'); ?></button></div>
