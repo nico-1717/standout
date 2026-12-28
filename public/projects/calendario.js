@@ -1020,7 +1020,7 @@ function foglioOre(mese, torna) {
     };
     var nGiorni = function (n) { return n === 1 ? t('un_g') : t('n_g', { n: n }); };
     var quanteScelte = function () { var n = 0; scelti.forEach(function (d) { n += minDi(d); }); return n; };
-    var classi = function (d) { var m = minDi(d); return 'cl-bg' + (d < S.d.oggi ? ' via' : '') + (!m ? ' z' : m !== solito(d) ? ' suo' : '') + (d === S.d.oggi ? ' oggi' : '') + (scelti && scelti.has(d) || menu === d || T_ && T_.tipo === 'tira' && d >= T_.a && d <= T_.b ? ' preso' : '') + (livello(d) > alti() - 15 ? ' colma' : ''); };
+    var classi = function (d) { var m = minDi(d); return 'cl-bg' + (d < S.d.oggi ? ' via' : '') + (!m ? ' z' : m !== solito(d) ? ' suo' : '') + (d === S.d.oggi ? ' oggi' : '') + (scelti && scelti.has(d) || menu === d || T_ && T_.tipo === 'tira' && d >= T_.a && d <= T_.b ? ' preso' : '') + (livello(d) > alti() - 7 ? ' colma' : ''); };
     var dentro = function (d) { var m = minDi(d); return m ? '<em>' + hcorte(m) + '</em>' : luna(15); };
     var livello = function (d) { var m = minDi(d); return !m ? 0 : Math.max(21, Math.round(Math.min(1, m / pieno) * alti())); };   // mai piu' bassa delle ore scritte dentro
     var acceso = function () { if (!S.d.tempo.sql) return false; return !!S.d.tempo.m[I(primo(mese)).slice(0, 7)]; };
