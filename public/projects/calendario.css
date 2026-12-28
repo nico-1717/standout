@@ -3,8 +3,8 @@
    Niente riquadri: il mese sta sulla pagina, le penne escono dal fondo dello schermo, i fogli salgono da sotto.
    I colori dei progetti li scrive il JS; qui i toni che seguono il tema.
    ===================================================================== */
-.cl, .cl-tav, .cl-ov{ --cl-si:#1F8A3B; --cl-no:#C9302C; --cl-lk:#0063CC; --cl-t2:#6A6A70; --cl-t3:#9A9AA0; --cl-b:#ECECF0; --cl-l:rgba(0,0,0,.1); --cl-f:#fff; }
-@media (prefers-color-scheme:dark){ .cl, .cl-tav, .cl-ov{ --cl-si:#5FDC7E; --cl-no:#FF7A6B; --cl-lk:#64B0FF; --cl-t2:#98989F; --cl-t3:#74747B; --cl-b:#1E1E22; --cl-l:rgba(255,255,255,.1); --cl-f:#17171A; } }
+.cl, .cl-tav, .cl-ov{ --cl-si:#1F8A3B; --cl-no:#C9302C; --cl-lk:#0063CC; --cl-t2:#6A6A70; --cl-t3:#9A9AA0; --cl-b:#ECECF0; --cl-l:rgba(0,0,0,.1); --cl-f:#fff; --cl-att:#8A6100; }
+@media (prefers-color-scheme:dark){ .cl, .cl-tav, .cl-ov{ --cl-si:#5FDC7E; --cl-no:#FF7A6B; --cl-lk:#64B0FF; --cl-t2:#98989F; --cl-t3:#74747B; --cl-b:#1E1E22; --cl-l:rgba(255,255,255,.1); --cl-f:#17171A; --cl-att:#FFD60A; } }
 .cl{ position:relative; padding:0 0 calc(320px + var(--safe-bottom)); color:var(--text); font-variant-numeric:tabular-nums; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 .cl *, .cl-tav *, .cl-ov *{ box-sizing:border-box; }
 .cl button, .cl-tav button, .cl-ov button{ font:inherit; color:inherit; border:0; background:none; padding:0; cursor:pointer; -webkit-tap-highlight-color:transparent; }
@@ -60,8 +60,10 @@ html.pomo-bar-attiva .cl-su{ top:var(--pomo-bar-h, 20px); }
 .cl-d.oggi{ font-weight:800; }
 .cl-d.oggi::after{ content:""; position:absolute; bottom:2px; width:16px; height:2.5px; max-width:60%; border-radius:2px; background:currentColor; }
 .cl-d.cur{ box-shadow:inset 0 0 0 2px var(--cl-lk); border-radius:8px; }
-.cl-fl{ display:grid; place-items:center; border-radius:50%; background:#FF453A; box-shadow:0 0 0 2px var(--bg); }
-.cl-fl.gialla{ background:#C98F00; }
+.cl-fl{ --f:#FF453A; display:grid; place-items:center; border-radius:50%; background:var(--f); color:#fff; box-shadow:0 0 0 2px var(--bg); }
+.cl-fl.gialla{ --f:#C98F00; }
+.cl-fl.vuota{ background:var(--bg); color:var(--f); border:1.6px dashed var(--f); }   /* non e' ancora di un progetto */
+@media (prefers-color-scheme:dark){ .cl-fl.vuota.gialla{ --f:#F7BC14; } .cl-bd.vuota.gialla{ border-color:#F7BC14 !important; color:#F7BC14 !important; } }
 
 /* sotto il mese: la penna scelta, annulla, la boccetta */
 .cl-info{ position:absolute; bottom:calc(252px - var(--giu, 0px) + var(--safe-bottom)); display:flex; align-items:center; gap:10px; padding-top:9px; border-top:1px solid var(--cl-l); min-height:71px; background:var(--bg); color:var(--text); pointer-events:auto; font-variant-numeric:tabular-nums; }
@@ -146,9 +148,15 @@ html.pomo-bar-attiva .cl-su{ top:var(--pomo-bar-h, 20px); }
 .cl-ov label input[type=date], .cl-ov label input[type=time]{ position:absolute; inset:0; width:100%; height:100%; opacity:0; border:0; cursor:pointer; }
 .cl-ov label input[type=date]::-webkit-calendar-picker-indicator, .cl-ov label input[type=time]::-webkit-calendar-picker-indicator{ position:absolute; inset:0; width:100%; height:100%; }
 
-/* una data */
-.cl-nome{ width:100%; margin-top:10px; padding:10px 0; border:0; border-bottom:1px solid var(--cl-l); border-radius:0; outline:0 !important; background:none; color:var(--text); font:inherit; font-size:20px; font-weight:600; letter-spacing:-.02em; } .cl-nome::placeholder{ color:var(--cl-t3); opacity:1; }
-.cl-quat{ display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-top:16px; } .cl-ov .cl-quat > *{ position:relative; display:flex; align-items:center; justify-content:center; gap:9px; min-width:0; min-height:50px; padding:0 14px; border-radius:25px; background:rgba(120,120,128,.18); font-size:15.5px; font-weight:600; } .cl-quat span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .cl-quat i{ width:10px; height:10px; border-radius:50%; flex-shrink:0; } .cl-ov .cl-quat .rossa{ background:#C9302C; color:#fff; } .cl-ov .cl-quat .gialla{ background:#F2B807; color:#1C1908; } .cl-quat .larga{ grid-column:1 / -1; }
+/* una data: il suo nome sotto l'evidenziatore del progetto, o nel contorno che lo aspetta */
+.cl-evi{ position:relative; height:50px; margin:14px -4px 0; } .cl-evi svg{ position:absolute; left:0; top:0; overflow:visible; } .cl-evi svg .att{ stroke:var(--cl-t3); stroke-width:2; stroke-dasharray:6 6; }
+.cl-evi > span{ position:absolute; visibility:hidden; white-space:pre; } .cl-evi > span, .cl-nome{ font:inherit; font-size:21px; font-weight:700; letter-spacing:-.02em; }
+.cl-nome{ position:relative; width:100%; height:50px; padding:0 20px; border:0; border-radius:0; outline:0 !important; background:none; color:var(--text); } .cl-nome::placeholder{ color:var(--cl-t3); opacity:1; } .cl-evi.ha .cl-nome{ color:#fff; } .cl-evi.ha .cl-nome::placeholder{ color:rgba(255,255,255,.75); }
+@keyframes clPassa{ from{ clip-path:inset(-4px 100% -4px -4px); } to{ clip-path:inset(-4px); } } .cl-evi svg.passa{ animation:clPassa .5s cubic-bezier(.3,.1,.2,1); }
+.cl-ov .cl-suo{ display:flex; align-items:center; gap:8px; min-height:44px; max-width:100%; margin-top:4px; color:var(--cl-att); font-size:16px; text-align:left; } .cl-suo b{ font-weight:700; overflow:hidden; text-overflow:ellipsis; } .cl-ov .cl-suo small{ font-size:14.5px; white-space:nowrap; }
+.cl-ov .cl-rd{ min-height:70px; gap:14px; } .cl-bd{ --f:#C9302C; width:44px; height:44px; display:grid; place-items:center; flex-shrink:0; border-radius:50%; background:var(--f); color:#fff; } .cl-bd.gialla{ --f:#A87900; } .cl-bd.vuota{ background:none; border:2px dashed #FF453A; color:#FF453A; } .cl-bd.vuota.gialla{ border-color:#C98F00; color:#C98F00; }
+.cl-ov .cl-rd small{ font-size:14px; font-weight:600; } .cl-ov small.att{ color:var(--cl-att); } .cl-righe + .cl-evi{ margin-top:12px; } .cl-evi.altra:has(:placeholder-shown) + .cl-suo{ display:none; } .cl-evi.altra + .cl-quat, .cl-evi.altra:has(:placeholder-shown) ~ .cl-quat{ margin-top:14px; } .cl-piedi{ display:flex; justify-content:space-between; margin-top:8px; } .cl-ov .cl-piedi .cl-lk{ margin:0; }
+.cl-quat{ display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-top:8px; } .cl-ov .cl-quat > *{ position:relative; display:flex; align-items:center; justify-content:center; gap:9px; min-width:0; min-height:50px; padding:0 14px; border-radius:25px; background:rgba(120,120,128,.18); font-size:15.5px; font-weight:600; } .cl-quat span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .cl-quat i{ width:10px; height:10px; border-radius:50%; flex-shrink:0; } .cl-ov .cl-quat .rossa{ background:#C9302C; color:#fff; } .cl-ov .cl-quat .gialla{ background:#F2B807; color:#1C1908; } .cl-quat .larga{ grid-column:1 / -1; }
 
 /* l'inchiostro */
 .cl-ripiano{ display:flex; align-items:flex-end; gap:14px; margin-top:12px; }

@@ -67,6 +67,7 @@ function tinte(p) { var i = 0; figli(p).forEach(function (id) { var n = S.n[id];
 
 /* ---------------- le icone ---------------- */
 var IC = {
+    lega: '<path d="M9.5 14.5a4 4 0 0 0 5.700 0l3.300-3.300a4 4 0 0 0-5.700-5.700l-1 1"/><path d="M14.5 9.5a4 4 0 0 0-5.700 0l-3.300 3.300a4 4 0 0 0 5.700 5.700l1-1"/>',
     sx: '<path d="m15 18-6-6 6-6"/>', dx: '<path d="m9 18 6-6-6-6"/>', giu: '<path d="m6 9 6 6 6-6"/>', disfa: '<path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
     flag: '<path d="M6 21V4.5M6 5c4-2 7 2 12 0v8.5c-5 2-8-2-12 0"/>', piu: '<path d="M12 5v14M5 12h14"/>', meno: '<path d="M5 12h14"/>', ok: '<path d="M5 12.5l4.6 4.6L19 7.4"/>',
     stella: '<path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/>', ora: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 1.500M9.5 2.500h5"/>',
@@ -264,19 +265,21 @@ function numeri(quad, vista, accesi, flag, cursore, riposo) {
         for (var i = vista === 1 && !q.dopo ? -off : 0; i < L; i++) {
             var c = (i + off) % 7, r = Math.floor((i + off) / 7), d = p + i, x = q.x + c * q.w, y = q.y + r * q.h;
             h += '<span class="cl-d' + (i < 0 ? ' fuori' : riposo && riposo.has(d) ? ' rip' : accesi.has(d) ? ' on' : '') + (d === S.d.oggi && i >= 0 ? ' oggi' : '') + (d === cursore ? ' cur' : '') + '" style="left:' + x.toFixed(1) + 'px;top:' + y.toFixed(1) + 'px;width:' + q.w.toFixed(1) + 'px;height:' + (alta(q) + 2) + 'px;font-size:' + corpoT + 'px">' + (i < 0 ? D(d).getUTCDate() : i + 1) + '</span>';
-            if (i >= 0 && flag[d]) { var z = vista === 1 ? 19 : vista === 2 ? 16 : vista === 4 ? 9 : 6; h += '<span class="cl-fl' + (flag[d] === 2 ? '' : ' gialla') + '" style="left:' + (x + q.w - z).toFixed(1) + 'px;top:' + (y - 3).toFixed(1) + 'px;width:' + z + 'px;height:' + z + 'px">' + (z > 12 ? ic('flag', z - 7, 2.8, '#fff') : '') + '</span>'; }
+            if (i >= 0 && flag[d]) { var z = (vista === 1 ? 19 : vista === 2 ? 16 : vista === 4 ? 9 : 6) + (flag[d] < 0 && vista < 4 ? 3 : 0); h += '<span class="cl-fl' + (Math.abs(flag[d]) === 2 ? '' : ' gialla') + (flag[d] < 0 ? ' vuota' : '') + '" style="left:' + (x + q.w - z).toFixed(1) + 'px;top:' + (y - 3).toFixed(1) + 'px;width:' + z + 'px;height:' + z + 'px">' + (z > 12 ? ic('flag', z - 7, 2.8) : '') + '</span>'; }
         }
     });
     return h;
 }
-/* le date con la bandierina: rossa = scadenza o molto importante, gialla = obiettivo o importante. Con un progetto scelto, solo le sue. */
+/* le date con la bandierina: 2 rossa = scadenza o molto importante, 1 gialla = obiettivo o importante. Col segno meno e' vuota e
+   tratteggiata: da oggi in poi, una data che non e' ancora di un progetto. Con un progetto scelto, solo le sue. */
 function bandierine(id) {
     var out = {}, mie = id ? new Set(ramo(id)) : null;
-    var metti = function (d, f) { out[d] = Math.max(out[d] || 0, f); };
+    var metti = function (d, f, sola) { var c = out[d] || 0; out[d] = Math.max(Math.abs(c), f) * (sola || c < 0 ? -1 : 1); };
     S.d.nodi.forEach(function (n) { if (mie && !mie.has(n.id)) return; if (n.due !== null) metti(n.due, 2); if (n.target !== null) metti(n.target, 1); });
-    S.d.eventi.forEach(function (e) { if (mie ? !mie.has(e.p) : false) return; for (var d = e.da; d <= e.a && d < e.da + 60; d++) metti(d, e.alta ? 2 : 1); });
+    S.d.eventi.forEach(function (e) { if (mie ? !mie.has(e.p) : false) return; for (var d = e.da; d <= e.a && d < e.da + 60; d++) metti(d, e.alta ? 2 : 1, senzaP(e) && d >= S.d.oggi); });
     return out;
 }
+function senzaP(e) { return !(e.p && S.n[e.p]); }
 /* chi si vede grosso per primo quando nessuna penna e' scelta: gli obblighi, chi ha piu' ore, in fondo chi si ripete e basta */
 function inOrdine(ids) {
     var r = { must: 0, should: 1, nice: 2 }, k = {};
@@ -744,8 +747,8 @@ function foglioGiorno(d) {
         var date = S.d.eventi.filter(function (e) { return e.da <= d && e.a >= d; }), scad = S.d.nodi.filter(function (n) { return n.due === d || n.target === d; });
         return capo(maiu(scritta(d, { weekday: 'long', day: 'numeric' })), passato ? (usati ? esc(t('fatte', { h: hm(usati) })) : '') : riposa(d) ? esc(t('giorno_riposo')) : esc(t('di_liberi', { a: hm(Math.max(0, lib - usati)), b: hm(lib) })), t('fatto'), 'x')
             + '<div class="cl-righe">'
-            + date.map(function (e) { return rigaData('ev', e.id, e.alta, e.nome, [e.p && S.n[e.p] ? S.n[e.p].nome : '', e.ora || ''].filter(Boolean).join(', ')); }).join('')
-            + scad.map(function (n) { return '<div class="cl-riga"><span class="b">' + ic('flag', 18, 2.4, n.due === d ? '#FF453A' : '#E0A800') + '</span><span class="c"><b style="color:' + nomeCol(n.colore) + '">' + esc(n.nome) + '</b><small>' + esc(t(n.due === d ? 'scadenza' : 'obiettivo')) + '</small></span></div>'; }).join('')
+            + date.map(function (e) { return rigaData('ev', e.id, e.alta, e.nome, S.n[e.p], e.ora); }).join('')
+            + scad.map(function (n) { return rigaData('sc', n.id + (n.due === d ? '|due' : '|target'), n.due === d, n.nome, n, '', dove(n.id) || t(n.due === d ? 'scadenza' : 'obiettivo')); }).join('')
             + (r.length ? r.map(function (x) {
                 var n = S.n[x.id];
                 return '<div class="cl-riga"><span class="c"><b style="color:' + nomeCol(n.colore) + '">' + esc(n.nome) + '</b><small>' + esc(dove(x.id)) + '</small></span>' + (passato ? '<em>' + hm(x.m) + '</em>'
@@ -755,7 +758,7 @@ function foglioGiorno(d) {
                 + (riposa(d) ? '' : '<div class="cl-riga"><span class="c"><b class="n">' + esc(t('ore_libere')) + '</b>' + (occ && !proprio ? '<small>' + esc(t('planner_h', { h: hm(occ) })) + '</small>' : '') + '</span>' + tasto('lm', null, ic('meno', 16), 'cl-pm') + '<em class="k">' + hm(lib) + '</em>' + tasto('lp', null, ic('piu', 16), 'cl-pm') + '</div>'))
                 + '<div class="cl-riga"><span class="c"><b class="n">' + esc(t('giorno_libero')) + '</b></span><button type="button" class="cl-int" role="switch" aria-checked="' + (proprio && lib === 0) + '" aria-label="' + esc(t('giorno_libero')) + '" data-f="li"><i></i></button></div>');
     }, {
-        x: chiudi, ev: function (v) { var e = S.d.eventi.filter(function (x) { return x.id === +v; })[0]; if (e) foglioData({ ev: e, torna: function () { foglioGiorno(d); } }); },
+        x: chiudi, ev: function (v) { var e = S.d.eventi.filter(function (x) { return x.id === +v; })[0]; if (e) foglioData({ ev: e, torna: function () { foglioGiorno(d); } }); }, sc: function (v) { v = v.split('|'); foglioScadenza(+v[0], v[1], function () { foglioGiorno(d); }); },
         p: function (v) { var x = pianoIl(d)[v], n = S.n[v], m = x ? x[0] : n.sett ? n.sett[dow(d)] : 0; pianoIl(d)[v] = [passo(m, 1), 1]; buzz(5); foglioAperto.rifai(); manda_(v); },
         m: function (v) {
             var x = pianoIl(d)[v], n = S.n[v], m = passo(x ? x[0] : n.sett ? n.sett[dow(d)] : 0, -1); buzz(5);
@@ -806,39 +809,62 @@ function foglioData(o) {
     var rifai = function () { var n = foglioAperto.box.querySelector('.cl-nome'); if (n) s.nome = n.value; };
     var gia = function () {
         if (e || o.nuova) return '';
-        return S.d.eventi.filter(function (x) { return x.da <= s.giorno && x.a >= s.giorno; }).map(function (x) { return rigaData('ev', x.id, x.alta, x.nome, [x.p && S.n[x.p] ? S.n[x.p].nome : t('senza_progetto'), x.ora || ''].filter(Boolean).join(', ')); }).join('')
-            + S.d.nodi.map(function (n) { return (n.due === s.giorno ? rigaData('sc', n.id + '|due', true, n.nome, t('scadenza')) : '') + (n.target === s.giorno ? rigaData('sc', n.id + '|target', false, n.nome, t('obiettivo')) : ''); }).join('');
+        return S.d.eventi.filter(function (x) { return x.da <= s.giorno && x.a >= s.giorno; }).map(function (x) { return rigaData('ev', x.id, x.alta, x.nome, S.n[x.p], x.ora); }).join('')
+            + S.d.nodi.map(function (n) { return (n.due === s.giorno ? rigaData('sc', n.id + '|due', true, n.nome, n, '', dove(n.id) || t('scadenza')) : '') + (n.target === s.giorno ? rigaData('sc', n.id + '|target', false, n.nome, n, '', dove(n.id) || t('obiettivo')) : ''); }).join('');
     };
-    var salva = function () {
+    var passa = false;   // appena scelto il progetto: l'evidenziatore passa sul nome
+    var salva = function (resta_) {
         rifai(); if (!s.nome.trim()) { if (gia()) { S.arnese = null; torna(); return; } foglioAperto.box.querySelector('.cl-nome').focus(); return; }
         var corpo_ = e ? null : { title: s.nome.trim(), date: I(s.giorno), all_day: s.ora ? 0 : 1, start: s.ora || undefined, importance: s.alta ? 'highest' : 'high', type: 'event', notify: 'none', project_id: s.p };
         (e ? chiama(API + '?ajax=kd_update', { id: e.id, title: s.nome.trim(), date: I(s.giorno), importance: s.alta ? 'highest' : 'high', project_id: s.p }) : chiama(PLANNER + '?ajax=event_save', corpo_)).then(function () { return manda('cal'); }).catch(guasto);
         if (e) { e.nome = s.nome.trim(); e.alta = s.alta; e.p = s.p; if (e.da !== s.giorno && !e.ripete) { e.a += s.giorno - e.da; e.da = s.giorno; } }   // si vede subito, il server poi conferma
-        S.arnese = null; torna();
+        if (resta_ === true) return; S.arnese = null; torna();
     };
-    var qui = function () { foglioData({ giorno: s.giorno, p: s.p, torna: o.torna, stato: s }); };
+    var qui = function () { foglioData({ giorno: s.giorno, p: s.p, torna: o.torna, stato: s }); }; qui.data = true;
     foglio(function () {
         var p = s.p && S.n[s.p], prima = gia();
-        return capo(dataLunga(s.giorno), '', t('salva'), 'ok') + (prima ? '<div class="cl-righe">' + prima + '</div>' : '') + '<input class="cl-nome" type="text" maxlength="180" placeholder="' + esc(t(prima ? 'altra_data' : 'ev_nome')) + '" aria-label="' + esc(t(prima ? 'altra_data' : 'ev_nome')) + '" value="' + esc(s.nome) + '">'
+        return capo(dataLunga(s.giorno), esc(fraQuanto(s.giorno)), t('salva'), 'ok') + (prima ? '<div class="cl-righe">' + prima + '</div>' : '')
+            + '<div class="cl-evi' + (p ? ' ha' : '') + (prima ? ' altra' : '') + '"><svg aria-hidden="true"></svg><span aria-hidden="true"></span><input class="cl-nome" type="text" maxlength="180" placeholder="' + esc(t(prima ? 'altra_data' : 'ev_nome')) + '" aria-label="' + esc(t(prima ? 'altra_data' : 'ev_nome')) + '" value="' + esc(s.nome) + '"></div>'
+            + '<button type="button" class="cl-suo" data-f="p">' + (p ? '<b style="color:' + nomeCol(p.suo) + '">' + esc(p.nome) + '</b><small>' + esc(quantoAlGiorno(s.p, s.giorno)) + '</small>' : ic('lega', 17, 2.3) + '<b>' + esc(t('data_sola')) + '</b>') + '</button>'
             + '<div class="cl-quat"><button type="button" data-f="alta" class="' + (s.alta ? 'rossa' : '') + '" aria-pressed="' + s.alta + '">' + ic('flag', 18, 2.4, s.alta ? '#fff' : '#FF453A') + esc(t('molto_imp')) + '</button><button type="button" data-f="bassa" class="' + (s.alta ? '' : 'gialla') + '" aria-pressed="' + !s.alta + '">' + ic('flag', 18, 2.4, s.alta ? '#E0A800' : '#1C1908') + esc(t('imp')) + '</button>'
-            + '<button type="button" data-f="p"><i style="background:' + (p ? p.suo : '#8E8E93') + '"></i><span>' + esc(p ? p.nome : t('senza_progetto')) + '</span></button>'
-            + (e ? '' : '<label>' + ic('ora', 18, 2.2) + '<span>' + esc(s.ora || t('tutto_g')) + '</span><input type="time" value="' + (s.ora || '') + '" aria-label="' + esc(t('tutto_g')) + '"></label>')
-            + (e && !e.ripete ? '<label>' + ic('flag', 18, 2.2) + '<span>' + esc(dataLunga(s.giorno)) + '</span><input type="date" value="' + I(s.giorno) + '" aria-label="' + esc(t('data')) + '"></label>' : '') + '</div>'
-            + (e ? tasto('via', null, esc(t(sicuro ? 'sicuro' : 'togli')), 'cl-lk rosso') : '');
+            + (e ? '' : '<label class="larga">' + ic('ora', 18, 2.2) + '<span>' + esc(s.ora || t('tutto_g')) + '</span><input type="time" value="' + (s.ora || '') + '" aria-label="' + esc(t('tutto_g')) + '"></label>')
+            + (e && !e.ripete ? '<label class="larga">' + ic('flag', 18, 2.2) + '<span>' + esc(dataLunga(s.giorno)) + '</span><input type="date" value="' + I(s.giorno) + '" aria-label="' + esc(t('data')) + '"></label>' : '') + '</div>'
+            + (e ? '<div class="cl-piedi">' + tasto('via', null, esc(t(sicuro ? 'sicuro' : 'togli')), 'cl-lk rosso') + tasto('altra', null, ic('piu', 17) + esc(t('altra')), 'cl-lk') + '</div>' : '');
     }, {
         ok: salva, alta: function () { rifai(); s.alta = true; foglioAperto.rifai(); }, bassa: function () { rifai(); s.alta = false; foglioAperto.rifai(); },
-        p: function () { rifai(); scegliProgetto(function (id) { s.p = id; if (foglioAperto) foglioAperto.rifai(); }, { ora: s.p, nessuno: true, nome: s.nome }); },
+        p: function () { rifai(); scegliProgetto(function (id) { passa = id && id !== s.p; s.p = id; if (foglioAperto) foglioAperto.rifai(); }, { ora: s.p, nessuno: true, nome: s.nome }); },
+        altra: function () { if (torna.data) { salva(); return; } var g = e.da; salva(true); foglioData({ giorno: g, torna: o.torna }); },
         ev: function (v) { rifai(); var x = S.d.eventi.filter(function (y) { return y.id === +v; })[0]; if (x) foglioData({ ev: x, torna: qui }); },
         sc: function (v) { rifai(); v = v.split('|'); foglioScadenza(+v[0], v[1], qui); },
         via: function () { if (!sicuro) { sicuro = true; rifai(); foglioAperto.rifai(); return; } chiama(PLANNER + '?ajax=event_delete', { id: e.id, scope: 'one' }).then(function () { return manda('cal'); }).catch(guasto); S.d.eventi = S.d.eventi.filter(function (x) { return x !== e; }); torna(); }
     }, function (box) {
+        evidenziaNome(box.querySelector('.cl-evi'), s.p && S.n[s.p] ? corpo(S.n[s.p].suo) : null, passa); if (passa) buzz(18); passa = false;
         var n = box.querySelector('.cl-nome'); n.addEventListener('keydown', function (x) { if (x.key === 'Enter') salva(); }); if (!s.nome && !gia()) setTimeout(function () { n.focus(); }, 280);
         var h = box.querySelector('input[type=time]'); if (h) h.addEventListener('change', function () { rifai(); s.ora = h.value || null; foglioAperto.rifai(); });
         var g = box.querySelector('input[type=date]'); if (g) g.addEventListener('change', function () { if (!g.value) return; rifai(); s.giorno = G(g.value); foglioAperto.rifai(); });
         box.querySelectorAll('input[type=time], input[type=date]').forEach(apriSubito);
     }, { fermo: true });
 }
-function rigaData(f, v, alta, nome, sotto) { return '<button type="button" class="cl-riga" data-f="' + f + '" data-v="' + v + '"><span class="b">' + ic('flag', 18, 2.4, alta ? '#FF453A' : '#E0A800') + '</span><span class="c"><b>' + esc(nome) + '</b><small>' + esc(sotto) + '</small></span>' + ic('dx', 16) + '</button>'; }
+/* una data in un elenco: la bandierina e' vuota e tratteggiata finche' non e' di un progetto */
+function rigaData(f, v, alta, nome, n, ora, sotto) {
+    return '<button type="button" class="cl-riga cl-rd" data-f="' + f + '" data-v="' + v + '"><span class="cl-bd' + (alta ? '' : ' gialla') + (n ? '' : ' vuota') + '">' + ic('flag', 19, 2.4) + '</span><span class="c"><b>' + esc(nome) + '</b><small' + (n ? ' style="color:' + nomeCol(n.suo) + '"' : ' class="att"') + '>' + esc(sotto || (n ? n.nome : t('collega_p')) + (ora ? ', ' + ora : '')) + '</small></span>' + ic('dx', 16) + '</button>';
+}
+function fraQuanto(d) { var n = d - S.d.oggi; return n === 0 ? maiu(t('oggi_stesso')) : n === 1 ? t('manca_uno') : n > 0 ? t('mancano', { n: n }) : -n + ' ' + t(n === -1 ? 'giorno_fa' : 'fa'); }
+/* quello che resta di un progetto diviso per i giorni prima della data: «12h da fare, 17m al giorno» */
+function quantoAlGiorno(id, d) {
+    var m = resta(id), n = 0; if (!m) return ''; for (var g = S.d.oggi; g < d && n < 3000; g++) if (!riposa(g)) n++;
+    return n ? t('per_data', { h: ore(m), g: hm(Math.max(5, Math.round(m / n / 5) * 5)) }) : t('per_data0', { h: ore(m) });
+}
+/* il nome della data sotto l'evidenziatore del suo progetto; senza, il contorno tratteggiato che lo aspetta */
+function evidenziaNome(q, col, passa) {
+    var i = q.querySelector('input'), sp = q.querySelector('span'), sv = q.querySelector('svg');
+    var fai = function () {
+        sp.textContent = i.value || i.placeholder; var w = Math.min(q.clientWidth, Math.ceil(sp.getBoundingClientRect().width) + 44), h = 50;
+        sv.setAttribute('width', w); sv.setAttribute('height', h); sv.innerHTML = col ? striscia(w, h, col, 7, 9) : striscia(w - 2, h, 'none', 7, 9, ' class="att"');
+        sv.style.setProperty('--w', w + 'px');
+    };
+    fai(); i.addEventListener('input', fai); if (passa) sv.classList.add('passa');
+}
 function apriSubito(i) { i.addEventListener('click', function () { try { i.showPicker(); } catch (e) {} }); }
 
 /* ---------------- l'inchiostro ---------------- */
