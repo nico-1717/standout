@@ -1775,12 +1775,22 @@ function passi() {
     });
     return out;
 }
-/* le date con una bandierina, da oggi in poi: gli impegni importanti, le scadenze e gli obiettivi dei progetti */
-function dateInArrivo() {
+/* le date con una bandierina fra due giorni: gli impegni importanti, le scadenze e gli obiettivi dei progetti. Una gia' cominciata sta
+   sul primo giorno. (datesIn nell'app) */
+function dateFra(da, a) {
     var mie = S.radice ? new Set(ramo(S.radice)) : null, out = [];
-    S.d.eventi.forEach(function (e) { if ((!mie || mie.has(e.p)) && e.a >= S.d.oggi) out.push({ d: Math.max(e.da, S.d.oggi), nome: e.nome, f: e.alta ? 2 : 1, p: S.n[e.p] ? e.p : 0, sola: senzaP(e), apri: 'ev', v: e.id }); });
-    S.d.nodi.forEach(function (n) { if (!mie || mie.has(n.id)) ['due', 'target'].forEach(function (c) { if (n[c] !== null && n[c] >= S.d.oggi) out.push({ d: n[c], nome: n.nome, f: c === 'due' ? 2 : 1, p: n.id, apri: 'sc', v: n.id + '|' + c }); }); });
-    return out.sort(function (a, b) { return a.d - b.d; }).slice(0, 8);
+    S.d.eventi.forEach(function (e) { if ((!mie || mie.has(e.p)) && e.a >= da && e.da <= a) out.push({ d: Math.max(e.da, da), nome: e.nome, f: e.alta ? 2 : 1, p: S.n[e.p] ? e.p : 0, sola: senzaP(e) && e.a >= S.d.oggi, apri: 'ev', v: e.id }); });
+    S.d.nodi.forEach(function (n) { if (!mie || mie.has(n.id)) ['due', 'target'].forEach(function (c) { if (n[c] !== null && n[c] >= da && n[c] <= a) out.push({ d: n[c], nome: n.nome, f: c === 'due' ? 2 : 1, p: n.id, apri: 'sc', v: n.id + '|' + c }); }); });
+    return out.sort(function (a, b) { return a.d - b.d; });
+}
+function dateInArrivo() { return dateFra(S.d.oggi, Infinity).slice(0, 8); }
+/* le bandiere di una settimana, sotto ai loro giorni: una data si apre, se sono di piu' si apre il giorno. (weekFlags nell'app) */
+function bandiereSett(lun, w) {
+    var l = dateFra(lun, lun + 6); if (!l.length) return '';
+    return '<div class="cl-sf">' + [0, 1, 2, 3, 4, 5, 6].map(function (i) {
+        var q = l.filter(function (x) { return x.d === lun + i; }).sort(function (a, b) { return b.f - a.f || !!b.sola - !!a.sola; }), x = q[0]; if (!x) return '<i></i>';
+        return '<button type="button" data-f="' + (q.length > 1 ? 'giorno' : x.apri === 'ev' ? 'ev' : 'pr') + '" data-v="' + (q.length > 1 ? x.d : x.v) + '" aria-label="' + esc(q.map(function (y) { return y.nome; }).join(', ') + ', ' + dataLunga(x.d)) + '">' + bandiera({ f: x.f, nome: x.nome, sola: x.sola, n: q.length }, 0, 0, Math.min(w, 62)) + '</button>';
+    }).join('') + '</div>';
 }
 /* «4 to 11 Jan», «11 and 12 Jan», «now, until 3 Jan» */
 function quandoPasso(x) {
@@ -1821,8 +1831,8 @@ function foglioPanoramica() {
 
 /* ---------------- la linea del tempo ---------------- */
 /* Tutte le date insieme, le piu' vicine prima: quando, e le due bandierine accese (spegnerne una lascia solo l'altra). */
-function foglioLinea(che) {
-    var alte = true, basse = true, filtro = 'dopo', lun = S.d.oggi - dow(S.d.oggi), mie = S.radice ? new Set(ramo(S.radice)) : null;
+function foglioLinea(che, dal) {   // dal: il lunedi' della settimana da cui si torna
+    var alte = true, basse = true, filtro = 'dopo', lun = dal === undefined ? S.d.oggi - dow(S.d.oggi) : dal, mie = S.radice ? new Set(ramo(S.radice)) : null;
     var date = function () {
         var l = [];
         S.d.nodi.forEach(function (n) { if (mie && !mie.has(n.id)) return; ['due', 'target'].forEach(function (k) { if (n[k] !== null) l.push({ d: n[k], nome: n.nome, sotto: dove(n.id), c: n.suo, alta: k === 'due', f: 'pr', v: n.id + '|' + k }); }); });
@@ -1850,12 +1860,13 @@ function foglioLinea(che) {
         });
         blocchi.sort(function (x, y) { return (y.z - y.a) - (x.z - x.a) || x.a - y.a; }).forEach(function (b) { for (var i = 0; ; i++) { righe[i] = righe[i] || []; if (righe[i].every(function (o) { return b.z < o.a || b.a > o.z; })) { righe[i].push(b); return; } } });
         return h + '<p class="cl-sub">' + esc(maiu(t('da_a', { a: D(lun).getUTCDate() + (meseDi(lun) === meseDi(lun + 6) ? '' : ' ' + scritta(lun, { month: 'long' })), b: scritta(lun + 6, { day: 'numeric', month: 'long' }) }))) + '</p><div class="cl-sw">' + [0, 1, 2, 3, 4, 5, 6].map(function (i) { return '<button type="button" data-f="giorno" data-v="' + (lun + i) + '" class="' + (lun + i === S.d.oggi ? 'oggi' : '') + '"><small>' + esc(nomeGiorno(i)) + '</small><b>' + D(lun + i).getUTCDate() + '</b></button>'; }).join('') + '</div>'
+            + bandiereSett(lun, (((foglioAperto && foglioAperto.box.clientWidth) || Math.min(520, window.innerWidth)) - 40) / 7)
             + (righe.length ? '<div class="cl-bl">' + righe.map(function (r) { return '<div>' + r.map(function (b) { var lo = Math.min.apply(null, b.m), hi = Math.max.apply(null, b.m), tx = lo === hi ? hm(lo) : hm(lo) + ' – ' + hm(hi); return '<button type="button" data-f="ap" data-v="' + b.n.id + '"' + (b.a === b.z ? ' class="corto"' : '') + ' style="grid-column:' + (b.a + 1) + '/' + (b.z + 2) + ';background:' + corpo(b.n.colore) + '"><b>' + esc(b.n.nome) + '</b><small>' + esc(b.a === b.z ? tx : t('al_giorno', { h: tx })) + '</small></button>'; }).join('') + '</div>'; }).join('') + '</div>' : '<p class="cl-nulla">' + esc(t('sett_vuota')) + '</p>');
     }, {
         che: function (v) { che = v; foglioAperto.rifai(); }, alte: function () { alte = !alte; if (!alte) basse = true; buzz(); foglioAperto.rifai(); }, basse: function () { basse = !basse; if (!basse) alte = true; buzz(); foglioAperto.rifai(); },
         filtro: function (v) { filtro = v; foglioAperto.rifai(); }, sx: function () { lun -= 7; vediSett(); }, dx: function () { lun += 7; vediSett(); },
         nuova: function () { foglioData({ giorno: S.d.oggi, p: S.sel, torna: function () { foglioLinea('date'); }, nuova: true }); }, ap: function (v) { S.sel = +v; S.arnese = null; S.mese = meseDi(lun + 3); chiudi(); }, giorno: function (v) { foglioGiorno(+v); },
-        ev: function (v) { var e = S.d.eventi.filter(function (x) { return x.id === +v; })[0]; if (e) foglioData({ ev: e, torna: function () { foglioLinea('date'); } }); }, pr: function (v) { v = v.split('|'); foglioScadenza(+v[0], v[1], function () { foglioLinea('date'); }); }
+        ev: function (v) { var e = S.d.eventi.filter(function (x) { return x.id === +v; })[0]; if (e) foglioData({ ev: e, torna: function () { foglioLinea(che, lun); } }); }, pr: function (v) { v = v.split('|'); foglioScadenza(+v[0], v[1], function () { foglioLinea(che, lun); }); }
     });
     function vediSett() { foglioAperto.rifai(); if (lun < S.d.da || lun + 6 > S.d.a) porta(meseDi(lun)); }
 }
