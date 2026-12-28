@@ -292,7 +292,12 @@ function impianto() {
 var AZIONI = {
     pan: function () { foglioPanoramica(); }, lin: function () { foglioLinea('date'); }, oggi: function () { foglioOggi(); },
     prima: function () { vai(-1); }, dopo: function () { vai(1); }, disfa: disfa, ink: function () { foglioInchiostro(0); },
-    mesi: function (v) { S.vista = +v; scrivi('mesi', v); vai(0); }
+    mesi: function (v) {
+        // dall'anno si torna al mese che si guardava (o a quello di oggi), non a gennaio
+        if (+v === 12 && S.vista !== 12) S.daMese = S.mese;
+        else if (+v !== 12 && S.vista === 12) { var m = S.daMese || meseDi(S.d.oggi); if (Math.floor(m / 12) === Math.floor(S.mese / 12)) S.mese = m; }
+        S.vista = +v; scrivi('mesi', v); vai(0);
+    }
 };
 function tocchi(e) {
     var b = e.target.closest('[data-a]'); if (!b || !S.host.contains(b)) return;
