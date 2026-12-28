@@ -303,7 +303,7 @@ function partiDi(id, da, n, di) {
 /* I giorni della penna in mano, come nel calendario di tutti: il tratto ha i colori delle parti piu' in fondo, e l'angolo girato quello
    della parte della penna in cui stanno (la penna stessa, se in mezzo non c'e' niente). Dove cambia quella parte comincia un altro
    tratto. (penDays nell'app) */
-function dentroPenna(quad, id, miei, di, op) {
+function trattiPenna(quad, id, miei, di, op) {
     var sua = function (x) { for (var g = 0; g < 30 && x !== id && padre(x) !== id; g++) x = padre(x); return x; };
     return quad.map(function (q) {
         var g = q.w > 30 ? 2.5 : 1.2, A = alta(q), p = primo(q.m) - dow(primo(q.m));
@@ -530,7 +530,7 @@ function strati(quad, sel, di, fantasma) {
         if (S.radice && sel === S.radice) radici().forEach(function (id) { if (ramo(id).indexOf(sel) >= 0) return; var m = new Set(); di(id).forEach(function (d) { if (!presi.has(d)) { m.add(d); presi.add(d); } }); h += grossa(quad, m, spento(S.n[id].colore, 0.32)); });
         else if (padre(sel)) { var r = new Set(); di(padre(sel)).forEach(function (d) { if (!presi.has(d)) r.add(d); }); h += grossa(quad, r, spento(S.n[padre(sel)].colore, 0.22)); }
         if (!fantasma && conOre()) { var o = {}; miei.forEach(function (d) { o[d] = oreIl(sel, d); }); return { html: h + gradini(quad, o, titoli(sel)), accesi: accesi, ore: o }; }
-        h += dentroPenna(quad, sel, miei, di, fantasma ? 0.78 : 0); miei.forEach(function (d) { accesi.add(d); });
+        h += trattiPenna(quad, sel, miei, di, fantasma ? 0.78 : 0); miei.forEach(function (d) { accesi.add(d); });
     } else if (!fantasma) {
         var d_ = disposti(quad, di);
         h += quad.map(function (q) { return pile(q, d_.grandi, di); }).join('');
