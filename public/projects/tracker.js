@@ -5,6 +5,7 @@
    spunte, nota, il ripasso NeetCode 150 e il collegamento a un sito. E' lo stesso del telefono: la logica
    (formule, scelta dei problemi, intervalli, import) sta in tracker_core.js, che si ricrea dal codice
    dell'app (`npm run build:web-tracker`), cosi' sito e telefono calcolano e scelgono allo stesso modo.
+   A riposo ogni blocco mostra solo i suoi dati, fra righe sottili; toccandolo compaiono i comandi per cambiarlo.
    Parla solo con tracker_api.php. Tutto il testo viene dai file lingua (gruppo «tracker»).
 
      StandoutTracker.open(host, projectId)
@@ -47,6 +48,23 @@
         i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); i.blur(); } });
         return i;
     }
+    /* le icone: un tratto solo, come nel resto della pagina */
+    var IC = {
+        su: 'm6 14.5 6-6 6 6', giu: 'm6 9.5 6 6 6-6', x: 'M6.5 6.5l11 11M17.5 6.5l-11 11', piu: 'M12 5v14M5 12h14', meno: 'M5 12h14',
+        table: 'M3.5 5.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2zM13.5 5.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2zM3.5 15.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2zM13.5 15.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2z',
+        counter: 'M12 5v14M5 12h14', progress: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM12 12h.01',
+        checklist: 'M4 6.5l1.6 1.6L8.5 5M4 12.5l1.6 1.6 2.9-3.1M4 18.5l1.6 1.6 2.9-3.1M12 7h8M12 13h8M12 19h8',
+        note: 'M15 3.5H6A2.5 2.5 0 0 0 3.5 6v12A2.5 2.5 0 0 0 6 20.5h8.5l6-6V6A2.5 2.5 0 0 0 18 3.5zM14.5 20.5V17a2.5 2.5 0 0 1 2.5-2.5h3.5',
+        advanced: 'M5 12h.01M12 12h.01M19 12h.01', connection: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+        review: 'M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9zM19 15.5v4M17 17.5h4', blind75: 'M8 6.5h12M8 12h12M8 17.5h12M4 6.5h.01M4 12h.01M4 17.5h.01',
+        streak: 'M6.5 5h11a3 3 0 0 1 3 3v9.5a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zM3.5 10h17M8 3v4M16 3v4'
+    };
+    function ic(n, size, w) {
+        var NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
+        s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', size || 18); s.setAttribute('height', size || 18); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor');
+        s.setAttribute('stroke-width', w || (n === 'advanced' ? 3 : 2)); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round'); s.setAttribute('aria-hidden', 'true');
+        p.setAttribute('d', IC[n]); s.appendChild(p); return s;
+    }
     function two(n) { return (n < 10 ? '0' : '') + n; }
     function today() { var d = new Date(); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
     function uid() {
@@ -79,10 +97,10 @@
     var S = { host: null, pid: 0, blocks: [], max: 20, loaded: false, timers: {}, pending: {} };
 
     /* ---------------- fogli (bottom sheet), gli stessi del piano ---------------- */
-    function sheet(title, body, onClose) {
+    function sheet(title, body, chiudi) {
         var ov = h('div', 'pp-ov'), box = h('div', 'pp-sheet');
         box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', title);
-        var head = h('div', 'pp-sheet-head', [h('div', 'pp-sheet-title', title), btn('pp-x', '✕', close, t('cancel'))]);
+        var head = h('div', 'pp-sheet-head', [h('div', 'pp-sheet-title', title), btn('pp-x', chiudi || T('prima.fine'), close)]);
         box.appendChild(head); box.appendChild(h('div', 'pp-sheet-body', body));
         ov.appendChild(box);
         function onKey(e) { if (e.key === 'Escape') close(); }
@@ -90,7 +108,6 @@
             document.removeEventListener('keydown', onKey);
             ov.classList.remove('show');
             setTimeout(function () { if (ov.parentNode) ov.parentNode.removeChild(ov); }, 200);
-            if (onClose) onClose();
         }
         ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
         document.addEventListener('keydown', onKey);
@@ -100,10 +117,9 @@
     }
     function confirmBox(text, onYes) {
         var body = h('div', 'tk-ask', [h('p', '', text)]);
-        var sh = sheet(t('remove'), body);
+        var sh = sheet(t('remove'), body, t('cancel'));
         body.appendChild(h('div', 'tk-row', [
-            btn('pp-btn', t('cancel'), sh.close),
-            btn('pp-btn danger', t('remove'), function () { sh.close(); onYes(); })
+            btn('pp-btn danger full', t('remove'), function () { sh.close(); onYes(); })
         ]));
     }
 
@@ -135,30 +151,47 @@
     function render() {
         var host = S.host; host.textContent = '';
         var root = h('div', 'tk');
-        if (!S.blocks.length) {
-            root.appendChild(h('div', 'tk-empty', [h('div', 'tk-empty-t', t('empty_title')), h('div', 'pp-sub', t('empty_text'))]));
+        if (!S.blocks.length) {   // vuoto: si parte da uno di questi
+            var giri = h('div', 'tk-inizi');
+            ['table', 'counter', 'progress', 'checklist', 'note', 'advanced'].forEach(function (k) {
+                giri.appendChild(btn('tk-inizio', [h('i', '', ic(k, 22)), h('span', '', kindName(k))], function () { if (k === 'advanced') addSheet(); else addBlock(k, ''); }));
+            });
+            root.appendChild(h('div', 'tk-empty', [h('b', '', t('empty_title')), h('span', '', t('empty_sub')), giri]));
+            host.appendChild(root); return;
         }
         S.blocks.forEach(function (b, i) { root.appendChild(blockCard(b, i)); });
-        root.appendChild(btn('pp-btn primary tk-add', '+ ' + t('add_block'), function () { addSheet(); }));
+        root.appendChild(btn('tk-add', [ic('piu', 20), t('add_block')], function () { addSheet(); }));
         host.appendChild(root);
     }
 
     function blockCard(b, i) {
-        var card = h('section', 'pp-card tk-block'); card.setAttribute('data-kind', b.kind);
+        var card = h('section', 'tk-block' + (S.aperto === b.id ? ' apre' : '')); card.setAttribute('data-kind', b.kind);
         var head = h('div', 'tk-head');
         head.appendChild(input('tk-title', b.title, kindName(b.kind), function (v) { save(b, { title: v.trim().slice(0, 120) }, true); }));
         var tools = h('div', 'tk-tools');
-        if (i > 0) tools.appendChild(btn('tk-ic', '↑', function () { move(b, -1); }, t('move_up')));
-        if (i < S.blocks.length - 1) tools.appendChild(btn('tk-ic', '↓', function () { move(b, 1); }, t('move_down')));
-        tools.appendChild(btn('tk-ic', '✕', function () { confirmBox(t('remove_ask'), function () { remove(b); }); }, t('remove')));
+        if (i > 0) tools.appendChild(btn('tk-ic', ic('su', 18, 2.3), function () { move(b, -1); }, t('move_up')));
+        if (i < S.blocks.length - 1) tools.appendChild(btn('tk-ic', ic('giu', 18, 2.3), function () { move(b, 1); }, t('move_down')));
+        tools.appendChild(btn('tk-ic', ic('x', 18, 2.3), function () { confirmBox(t('remove_ask'), function () { remove(b); }); }, t('remove')));
+        b._conto = h('span', 'tk-conto'); head.appendChild(b._conto);
         head.appendChild(tools);
         card.appendChild(head);
         var body = h('div', 'tk-body');
         card.appendChild(body);
-        b._body = body;
+        b._body = body; b._card = card;
+        card.addEventListener('focusin', function (e) { if (b.kind === 'table' && e.target.classList.contains('tk-cell')) apri(b); });
         drawBody(b);
         return card;
     }
+    /* un blocco alla volta mostra i comandi per cambiarlo; un tocco fuori li richiude */
+    function apri(b) {
+        var id = b ? b.id : null; if (S.aperto === id) return; S.aperto = id;
+        S.blocks.forEach(function (x) { if (x._card) x._card.classList.toggle('apre', x.id === id); });
+    }
+    /* al click, non appena si tocca: se la tabella si richiudesse sotto al dito, il tocco finirebbe su un'altra cosa */
+    document.addEventListener('click', function (e) {
+        if (!S.aperto || !S.host || !S.host.offsetParent) return;
+        var c = e.target.closest && e.target.closest('.tk-block'); if (!c || !c.classList.contains('apre')) apri(null);
+    }, true);
     function drawBody(b) {
         var body = b._body; if (!body) return;
         body.textContent = '';
@@ -196,39 +229,19 @@
         }).catch(function (e) { fail(e); return null; });
     }
 
-    /* il menu «Aggiungi un blocco»: una scelta alla volta; Avanzato apre altre opzioni */
+    /* il menu «Aggiungi un blocco»: tutto in una pagina, gli avanzati in fondo */
     function addSheet() {
-        var page = 'root';
-        var body = h('div', 'tk-pick');
-        var sh = sheet(t('pick_block'), body);
-        function choice(label, desc, fn, chevron) {
-            var b = btn('tk-choice', [h('span', 'tk-choice-t', label), h('span', 'tk-choice-d', desc), chevron ? h('span', 'tk-choice-c', '›') : null], fn);
-            return b;
-        }
+        var body = h('div', 'tk-pick'), sh = sheet(t('add_block'), body, t('cancel'));
+        function choice(k, fn) { body.appendChild(btn('tk-choice', [h('i', '', ic(k, 19)), h('span', '', [h('b', '', t('k_' + k)), h('small', '', t('d_' + k))])], fn)); }
         function pick(kind, title) { sh.close(); addBlock(kind, title); }
-        function draw() {
-            body.textContent = '';
-            if (page !== 'root') body.appendChild(btn('tk-back', '‹ ' + t('back'), function () { page = page === 'programming' ? 'advanced' : 'root'; draw(); }));
-            if (page === 'root') {
-                ['table', 'counter', 'progress', 'checklist', 'note'].forEach(function (k) {
-                    body.appendChild(choice(t('k_' + k), t('d_' + k), function () { pick(k, ''); }));
-                });
-                body.appendChild(choice(t('k_advanced'), t('d_advanced'), function () { page = 'advanced'; draw(); }, true));
-            } else if (page === 'advanced') {
-                body.appendChild(choice(t('k_connection'), t('d_connection'), function () { pick('connection', t('k_connection')); }));
-                body.appendChild(choice(t('k_programming'), t('d_programming'), function () { page = 'programming'; draw(); }, true));
-            } else {
-                body.appendChild(choice(t('k_review'), t('d_review'), function () { pick('review', t('k_review')); }));
-                /* i modelli già riempiti: blocchi normali (lista, tabella), poi si cambiano come gli altri */
-                ['blind75', 'streak'].forEach(function (id) {
-                    body.appendChild(choice(t('k_' + id), t('d_' + id), function () {
-                        var tpl = C.templateBlock(id);
-                        sh.close(); addBlock(tpl.kind, t('k_' + id), { config: tpl.config, data: tpl.data });
-                    }));
-                });
-            }
-        }
-        draw();
+        ['table', 'counter', 'progress', 'checklist', 'note'].forEach(function (k) { choice(k, function () { pick(k, ''); }); });
+        body.appendChild(h('div', 'pp-lab', t('k_advanced')));
+        choice('connection', function () { pick('connection', t('k_connection')); });
+        choice('review', function () { pick('review', t('k_review')); });
+        /* i modelli già riempiti: blocchi normali (lista, tabella), poi si cambiano come gli altri */
+        ['blind75', 'streak'].forEach(function (id) {
+            choice(id, function () { var tpl = C.templateBlock(id); sh.close(); addBlock(tpl.kind, t('k_' + id), { config: tpl.config, data: tpl.data }); });
+        });
     }
 
     /* =================================================================
@@ -249,22 +262,39 @@
             });
             put(n, { cols: cols, rows: rows, headers: cfg.headers.slice(0, cols) });
         }
-        var tb = h('table', 'tk-grid'), hr = h('tr');
+        /* A riposo: la prima riga di sole parole fa da intestazione, ogni colonna e' larga quanto serve, il totale c'e' solo dove
+           si somma qualcosa. Lettere, numeri di riga e comandi compaiono toccando una casella. */
+        function mostra(v) { return typeof v === 'number' && Math.abs(v) >= 1 ? C.show(Math.round(v * 100) / 100) : C.show(v); }   // 24.67, non 24.6667
+        function pieno(k) { return cells[k] !== undefined && cells[k] !== ''; }
+        var testa = cfg.rows > 1, qualcosa = false, sotto = false, somme = [], c, r;
+        for (c = 0; c < cfg.cols; c++) {
+            var v0 = values[C.cellKey(c, 0)]; if (pieno(C.cellKey(c, 0))) { qualcosa = true; if (typeof v0 === 'number') testa = false; }
+            somme[c] = false; for (r = 0; r < cfg.rows; r++) { if (typeof values[C.cellKey(c, r)] === 'number') somme[c] = true; if (r && pieno(C.cellKey(c, r))) sotto = true; }
+        }
+        testa = testa && qualcosa && sotto;
+        /* una tabella che finisce gia' con una formula (la media, la somma…) non ha bisogno di un altro totale */
+        var ultima = cfg.rows - 1; while (ultima > 0) { for (c = 0; c < cfg.cols; c++) if (pieno(C.cellKey(c, ultima))) break; if (c < cfg.cols) break; ultima--; }
+        var chiusa = false; for (c = 0; c < cfg.cols; c++) if (String(cells[C.cellKey(c, ultima)] || '').charAt(0) === '=') chiusa = true;
+        /* 1, 2, 3… sono numeri di riga, non cose da sommare */
+        var conta = true; for (r = testa ? 1 : 0; r <= ultima; r++) { var vr = values[C.cellKey(0, r)]; if (typeof vr === 'number' && vr !== r + (testa ? 0 : 1)) conta = false; }
+        if (conta) somme[0] = false;
+        function largo(c) { var n = 0; for (var r = 0; r < cfg.rows; r++) n = Math.max(n, mostra(values[C.cellKey(c, r)]).length); return Math.min(230, Math.max(62, Math.round(n * 8.6 + 18))); }
+        var tb = h('table', 'tk-grid' + (testa ? ' testa' : '') + (chiusa ? ' chiusa' : '')), hr = h('tr', 'tk-mod');
         hr.appendChild(h('th', 'tk-corner'));
-        for (var c = 0; c < cfg.cols; c++) hr.appendChild(h('th', '', C.colName(c)));
+        for (c = 0; c < cfg.cols; c++) hr.appendChild(h('th', '', C.colName(c)));
         tb.appendChild(hr);
-        for (var r = 0; r < cfg.rows; r++) {
-            var tr = h('tr'); tr.appendChild(h('th', 'tk-rown', r + 1));
-            for (c = 0; c < cfg.cols; c++) tr.appendChild(h('td', '', cellInput(C.cellKey(c, r))));
+        for (r = 0; r < cfg.rows; r++) {
+            var tr = h('tr', chiusa && r === ultima ? 'ultima' : ''); tr.appendChild(h('th', 'tk-rown', r + 1));
+            for (c = 0; c < cfg.cols; c++) { var td = h('td', '', cellInput(C.cellKey(c, r))); if (!r) td.style.minWidth = largo(c) + 'px'; tr.appendChild(td); }
             tb.appendChild(tr);
         }
         var tot = h('tr', 'tk-tot'); tot.appendChild(h('th', 'tk-rown', 'Σ'));
         for (c = 0; c < cfg.cols; c++) {
-            tot.appendChild(h('td', '', c === 0 && !cells[C.cellKey(0, 0)] ? t('t_total') : C.show(C.columnSum(values, c, cfg.rows))));
+            tot.appendChild(h('td', '', c === 0 && !somme[0] ? t('t_total') : somme[c] ? mostra(C.columnSum(values, c, cfg.rows)) : ''));
         }
-        tb.appendChild(tot);
+        if (somme.some(Boolean)) tb.appendChild(tot);
         function cellInput(key) {
-            var raw = cells[key] || '', shown = C.show(values[key]);
+            var raw = cells[key] || '', shown = mostra(values[key]);
             var i = input('tk-cell' + (typeof values[key] === 'number' ? ' num' : '') + (/^#/.test(shown) ? ' err' : ''), raw, '', function (v) { if (v !== raw) setCell(key, v); });
             if (raw.charAt(0) === '=') { i.value = shown; i.setAttribute('data-formula', raw); }
             i.addEventListener('focus', function () { i.value = raw; i.select(); });
@@ -272,13 +302,13 @@
             return i;
         }
         root.appendChild(h('div', 'tk-scroll', tb));
-        root.appendChild(h('div', 'tk-row wrap', [
+        root.appendChild(h('div', 'tk-row wrap tk-mod', [
             btn('pp-btn small', t('t_add_row'), function () { resize(cfg.cols, cfg.rows + 1); }),
             btn('pp-btn small', t('t_add_col'), function () { resize(cfg.cols + 1, cfg.rows); }),
             btn('pp-btn small', t('t_del_row'), function () { resize(cfg.cols, cfg.rows - 1); }),
             btn('pp-btn small', t('t_del_col'), function () { resize(cfg.cols - 1, cfg.rows); })
         ]));
-        root.appendChild(h('div', 'pp-hint', t('t_hint')));
+        root.appendChild(h('div', 'pp-hint tk-mod', t('t_hint')));
     }
 
     /* =================================================================
@@ -288,11 +318,11 @@
         var cfg = C.counterConfig(b.config), value = C.counterData(b.data).value;
         function go(d) { save(b, { data: { value: Math.round((value + d) * 1e4) / 1e4 } }); redrawAll(); }
         root.appendChild(h('div', 'tk-counter', [
-            btn('tk-round', '−', function () { go(-cfg.step); }, t('c_minus')),
-            h('div', 'tk-bignum', [h('b', '', fmt(value)), cfg.unit ? h('small', '', cfg.unit) : null]),
-            btn('tk-round', '+', function () { go(cfg.step); }, t('c_plus'))
+            btn('tk-round', ic('meno', 19, 2.6), function () { go(-cfg.step); }, t('c_minus')),
+            btn('tk-bignum', [h('b', '', fmt(value)), h('small', '', (cfg.unit ? cfg.unit + ', ' : '') + t('step_n', { n: fmt(cfg.step) }))], function () { apri(S.aperto === b.id ? null : b); }),
+            btn('tk-round piu', ic('piu', 19, 2.6), function () { go(cfg.step); }, t('c_plus'))
         ]));
-        root.appendChild(h('div', 'tk-row wrap', [
+        root.appendChild(h('div', 'tk-row wrap tk-mod', [
             h('label', 'tk-field', [h('span', '', t('c_unit_ph')), input('tk-in', cfg.unit, '', function (v) { save(b, { config: { step: cfg.step, unit: v.trim().slice(0, 20) } }, true); redrawAll(); })]),
             h('label', 'tk-field', [h('span', '', t('c_step')), input('tk-in short', fmt(cfg.step), '', function (v) { save(b, { config: { step: C.counterConfig({ step: num(v, 1) }).step, unit: cfg.unit } }, true); redrawAll(); }, { inputmode: 'decimal' })])
         ]));
@@ -309,13 +339,14 @@
             h('span', 'pp-sub', Math.round(ratio * 100) + '%')
         ]));
         var bar = h('div', 'pp-bar big'), fill = h('i'); fill.style.width = (ratio * 100) + '%'; bar.appendChild(fill); root.appendChild(bar);
-        var row = h('div', 'tk-row wrap');
+        root.appendChild(btn('tk-da', source ? t('from_counter', { c: source.title || t('k_counter') }) : t('p_by_hand'), function () { apri(S.aperto === b.id ? null : b); }));
+        var row = h('div', 'tk-row wrap tk-mod');
         row.appendChild(h('label', 'tk-field', [h('span', '', t('p_goal')), input('tk-in short', fmt(cfg.goal), '', function (v) { save(b, { config: { goal: C.progressConfig({ goal: num(v, 100) }).goal, unit: cfg.unit, source: cfg.source } }, true); redrawAll(); }, { inputmode: 'decimal' })]));
         row.appendChild(h('label', 'tk-field', [h('span', '', t('c_unit_ph')), input('tk-in short', cfg.unit, '', function (v) { save(b, { config: { goal: cfg.goal, unit: v.trim().slice(0, 20), source: cfg.source } }, true); redrawAll(); })]));
         if (!source) row.appendChild(h('label', 'tk-field', [h('span', '', t('p_done')), input('tk-in short', fmt(value), '', function (v) { save(b, { data: { value: num(v, 0) } }, true); redrawAll(); }, { inputmode: 'decimal' })]));
         root.appendChild(row);
         if (counters.length) {
-            var pick = h('div', 'tk-row wrap');
+            var pick = h('div', 'tk-row wrap tk-mod');
             pick.appendChild(h('span', 'pp-sub', t('p_source')));
             function setSource(id) { save(b, { config: { goal: cfg.goal, unit: cfg.unit, source: id } }, true); redrawAll(); }
             pick.appendChild(btn('pp-btn small' + (!cfg.source ? ' primary' : ''), t('p_by_hand'), function () { setSource(null); }));
@@ -327,20 +358,20 @@
         var items = C.checklistData(b.data).items;
         var done = items.filter(function (i) { return i.done; }).length;
         function put(next) { save(b, { data: { items: next } }); drawBody(b); redrawAll(); }
-        if (items.length) root.appendChild(h('div', 'pp-sub', t('l_n_of_m', { n: done, m: items.length })));
+        if (b._conto) b._conto.textContent = items.length ? t('l_n_of_m', { n: done, m: items.length }) : '';
         items.forEach(function (it) {
             var cb = h('input'); cb.type = 'checkbox'; cb.checked = !!it.done;
             cb.addEventListener('change', function () { put(items.map(function (x) { return x.id === it.id ? { id: x.id, text: x.text, done: cb.checked } : x; })); });
             root.appendChild(h('div', 'tk-item' + (it.done ? ' done' : ''), [
                 h('label', 'tk-item-l', [cb, h('span', '', it.text)]),
-                btn('tk-ic', '✕', function () { put(items.filter(function (x) { return x.id !== it.id; })); }, t('l_remove_item'))
+                btn('tk-ic', ic('x', 15, 2.2), function () { put(items.filter(function (x) { return x.id !== it.id; })); }, t('l_remove_item'))
             ]));
         });
         var add = input('tk-in wide', '', t('l_add_ph'), function (v, el) {
             var text = v.trim().slice(0, 200); if (!text || items.length >= 500) { el.value = ''; return; }
             put(items.concat([{ id: uid(), text: text, done: false }]));
         });
-        root.appendChild(add);
+        root.appendChild(h('div', 'tk-item nuova', [ic('piu', 19), add]));
     }
     function bNote(root, b) {
         var text = C.noteData(b.data).text;

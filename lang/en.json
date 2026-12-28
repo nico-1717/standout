@@ -5709,7 +5709,10 @@
     "ai_lungo_risposta": "The table would be too big. Paste a smaller part of the page.",
     "ai_filtro": "The AI could not use this text.",
     "ai_fallita": "The AI could not build a table. Try again, or paste only the part with the data.",
-    "ai_nessuna": "The AI found no table in this text. Paste the part with the rows of data."
+    "ai_nessuna": "The AI found no table in this text. Paste the part with the rows of data.",
+    "empty_sub": "Build it your way, start from one of these",
+    "step_n": "step {n}",
+    "from_counter": "value from “{c}”"
   },
   "piano": {
     "v_elenco": "List",

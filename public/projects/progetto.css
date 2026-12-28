@@ -3,7 +3,7 @@
    Niente riquadri: il nome grande nel suo colore, l'onda da bordo a bordo, un filo colorato che unisce i figli al padre.
    Tutto sta sotto body.pg-nuova. Le variabili --pf-* sono in prima.css.
    ===================================================================== */
-.pg-nuova{ --pg-box:#fff; --pg-pop:#fff; --pg-tasto:#EFEFF2; --pg-riga:rgba(0,0,0,.1); --pg-filo:#fff; }
+.pg-nuova{ --pg-box:#fff; --pg-pop:#fff; --pg-tasto:#E5E5EB; --pg-riga:rgba(0,0,0,.1); --pg-filo:#fff; }
 @media (prefers-color-scheme:dark){ .pg-nuova{ --pg-box:#131315; --pg-pop:#1E1E22; --pg-tasto:#2C2C31; --pg-riga:rgba(255,255,255,.11); --pg-filo:#000; } }
 .pg-nuova .page{ padding-top:0; }
 .pg-nuova .hdr-tool svg, .pg-nuova button svg, .pg-nuova a svg{ flex-shrink:0; }
@@ -45,9 +45,10 @@
 
 /* ---- Elenco · Calendario · Tracker ---- */
 body[data-pp=cal] .pg-linea, body[data-pp=trk] .pg-linea, body[data-pp=cal] .pg-nota, body[data-pp=trk] .pg-nota{ display:none; }
-.pg-nuova .pp-views{ gap:24px; margin:0; padding:10px 22px 0; border:0; align-items:center; }
-.pg-nuova .pp-views > button{ min-height:40px; padding:2px 0 6px; font-size:15.5px; font-weight:600; color:var(--pf-t3); } .pg-nuova .pp-views > button.on{ font-weight:700; color:var(--text); }
-.pg-nuova .pp-views > button::after{ height:2.5px; background:var(--accent); }
+.pp-views{ display:flex; align-items:center; gap:24px; padding:10px 22px 0; }
+.pp-views > button{ position:relative; min-height:40px; padding:2px 0 6px; font-size:15.5px; font-weight:600; color:var(--pf-t3); transition:color .2s; } .pg-capo .pp-views > button{ padding:2px 0 6px; color:var(--pf-t3); font-size:15.5px; font-weight:600; } .pg-capo .pp-views > button.on{ font-weight:700; color:var(--text); }
+.pp-views > button::after{ content:""; position:absolute; left:0; right:0; bottom:0; height:2.5px; border-radius:2px; background:var(--accent); transform:scaleX(0); opacity:0; transition:transform .25s, opacity .2s; } .pp-views > button.on::after{ transform:none; opacity:1; }
+#ppHost{ display:none; } body[data-pp=cal] #ppHost{ display:block; }
 
 /* ---- gli strumenti dell'elenco ---- */
 .pg-nuova .pr-lab:has(.pr-lab-tools){ margin:8px -4px 0 2px; min-height:44px; font-size:13px; font-weight:600; letter-spacing:0; text-transform:none; color:var(--pf-t3); }
@@ -179,7 +180,7 @@ body[data-pp=cal] .pg-linea, body[data-pp=trk] .pg-linea, body[data-pp=cal] .pg-
 /* ---- su computer ---- */
 @media (min-width:900px){
     .pg-velo{ align-items:center; } .pg-fin{ border-radius:30px; transform:translateY(24px); opacity:0; transition:transform .25s, opacity .2s; } .pg-velo.su .pg-fin{ opacity:1; } .pg-presa{ visibility:hidden; }
-    .pg-capo{ margin:0 -20px; } .pg-capo .pf-campo{ border-radius:28px; margin:0 20px; }
+    .pg-capo .pf-campo{ border-radius:28px; margin:0 var(--pf-b); } .pg-nuova .pg-nota{ margin-left:var(--pf-b); margin-right:var(--pf-b); } .pg-capo .pp-views{ padding-left:var(--pf-b); padding-right:var(--pf-b); } .pg-nuova .pr-lab:has(.pr-lab-tools){ margin-left:0; margin-right:0; } .pg-nuova .pr-list, .pg-nuova .pg-giu{ margin-left:-9px; margin-right:-10px; } .pg-nuova .pr-grid{ margin:0; }
     .pg-nuova .pr-row-content:hover{ background:color-mix(in srgb, var(--text) 4%, var(--bg)); }
 }
 @media (prefers-reduced-motion:reduce){ .pg-fin, .pg-menu, .pg-velo, .pg-mvelo{ transition:none; } }

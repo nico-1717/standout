@@ -22,6 +22,8 @@ function testa() {
     var x = C.onda(D.w, W, H, H < 80 ? 12 : 20, f, D.colore, 2.6, S); o.style.height = H + 'px';
     o.innerHTML = x.svg + '<span class="pf-punto" style="left:' + Math.max(14, Math.min(W - 14, W * f)) + 'px;top:' + x.y + 'px;--c:' + D.colore + '" role="img" aria-label="' + esc(t('n_di_m', { n: D.f, m: D.n })) + '"><i></i></span>';
     nome.style.color = C.nome(D.colore, S); capo.style.setProperty('--accent', D.colore); capo.style.setProperty('--row-color', D.colore);
+    var T_ = C.tinta(D.colore), B = document.body.style;   // i colori del progetto per le altre schede e le finestre
+    B.setProperty('--accent', D.colore); B.setProperty('--acc-pieno', T_.pieno); B.setProperty('--acc-scuro', S ? C.mix(D.colore, '#000000', 0.3) : C.mix(D.colore, '#ffffff', 0.18)); B.setProperty('--acc-segno', S ? '#fff' : T_.pieno);
     capo.querySelectorAll('.pf-via').forEach(function (v) { v.style.background = C.tinta(D.colore).pieno; });
     if (document.activeElement !== nome) C.adatta(nome, nome.parentNode.clientWidth, 54, 34);
 }
