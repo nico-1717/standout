@@ -238,7 +238,7 @@ function rotolo(W, stanza) {
     }
     return S.rot = { k: k, quad: quad, file: file, capi: capi, alt: y };
 }
-function alta(q) { return Math.round(q.h * (q.t ? 0.64 : 0.72)); }   // un mese alla volta: dentro ci stanno anche le lineette
+function alta(q) { return Math.round(q.h * (q.t ? 0.64 : 0.72)); }   // un mese alla volta: dentro ci sta anche altro
 /* con un mese alla volta le date sono bandiere vere, col titolo: la loro riga scende per farle posto. q.giu[r] = di quanto */
 function riga(q, r) { return q.y + r * q.h + (q.giu ? q.giu[r] : 0); }
 function finisce(q) { return riga(q, q.r - 1) + q.h; }
@@ -299,6 +299,25 @@ function partiDi(id, da, n, di) {
         metti(i, a); metti(i + (tot ? Math.max(0.3, Math.min(0.7, m[a] / tot)) : 0.5), b);
     }
     return out;
+}
+/* I giorni della penna in mano, come nel calendario di tutti: il tratto ha i colori delle parti piu' in fondo, e l'angolo girato quello
+   della parte della penna in cui stanno (la penna stessa, se in mezzo non c'e' niente). Dove cambia quella parte comincia un altro
+   tratto. (penDays nell'app) */
+function dentroPenna(quad, id, miei, di, op) {
+    var sua = function (x) { for (var g = 0; g < 30 && x !== id && padre(x) !== id; g++) x = padre(x); return x; };
+    return quad.map(function (q) {
+        var g = q.w > 30 ? 2.5 : 1.2, A = alta(q), p = primo(q.m) - dow(primo(q.m));
+        return tratti(miei, q).map(function (x) {
+            var gruppi = [];
+            partiDi(id, p + x[0] * 7 + x[1], x[2], di).forEach(function (e) { var s = sua(e[1]), u = gruppi[gruppi.length - 1]; if (u && u.sua === s) u.parti.push(e); else gruppi.push({ sua: s, parti: [e] }); });
+            return gruppi.map(function (u, i) {
+                var da = u.parti[0][0], W = ((gruppi[i + 1] ? gruppi[i + 1].parti[0][0] : x[2]) - da) * q.w - 2 * g;
+                var orlo = u.sua === id || A < 12 ? '' : S.n[u.parti[0][1] === u.sua ? id : u.sua].colore;
+                return '<svg class="cl-st" aria-hidden="true" style="left:' + (q.x + (x[1] + da) * q.w + g).toFixed(1) + 'px;top:' + (riga(q, x[0]) + 1).toFixed(1) + 'px' + (op ? ';opacity:' + op : '') + '" width="' + W.toFixed(1) + '" height="' + A + '">'
+                    + colorata(W, A, x[0] * 7 + x[1] + x[2] * 31 + q.m + i, u.parti.map(function (e) { return [Math.max(0, (e[0] - da) * q.w - g), corpo(S.n[e[1]].colore)]; }), orlo) + '</svg>';
+            }).join('');
+        }).join('');
+    }).join('');
 }
 function grossa(quad, s, col, op) {
     return quad.map(function (q) {
@@ -511,8 +530,7 @@ function strati(quad, sel, di, fantasma) {
         if (S.radice && sel === S.radice) radici().forEach(function (id) { if (ramo(id).indexOf(sel) >= 0) return; var m = new Set(); di(id).forEach(function (d) { if (!presi.has(d)) { m.add(d); presi.add(d); } }); h += grossa(quad, m, spento(S.n[id].colore, 0.32)); });
         else if (padre(sel)) { var r = new Set(); di(padre(sel)).forEach(function (d) { if (!presi.has(d)) r.add(d); }); h += grossa(quad, r, spento(S.n[padre(sel)].colore, 0.22)); }
         if (!fantasma && conOre()) { var o = {}; miei.forEach(function (d) { o[d] = oreIl(sel, d); }); return { html: h + gradini(quad, o, titoli(sel)), accesi: accesi, ore: o }; }
-        h += grossa(quad, miei, corpo(S.n[sel].colore), fantasma ? 0.78 : 0); miei.forEach(function (d) { accesi.add(d); });
-        h += sottili(quad, figli(sel).map(function (k) { return [nomeCol(S.n[k].colore), di(k)]; }));
+        h += dentroPenna(quad, sel, miei, di, fantasma ? 0.78 : 0); miei.forEach(function (d) { accesi.add(d); });
     } else if (!fantasma) {
         var d_ = disposti(quad, di);
         h += quad.map(function (q) { return pile(q, d_.grandi, di); }).join('');
@@ -795,6 +813,8 @@ function salvaSegni(cambi) {
     manda('segna', { cambi: avanti });
 }
 function ricorda(f) { S.annulla.push(f); if (S.annulla.length > 40) S.annulla.shift(); }
+/* annulla dentro una finestra: solo quello che si e' appena cambiato li', non quello che da li' non si vede */
+function annullaQui(tipo, sospeso) { var u = S.annulla[S.annulla.length - 1]; return '<button type="button" class="cl-ann" data-f="disfa" aria-label="' + esc(t('disfa')) + '"' + (sospeso || u && u.tipo === tipo ? '' : ' disabled') + '>' + ic('disfa', 18, 2) + '</button>'; }
 function disfa() { var f = S.annulla.pop(); if (!f) return; buzz(); f(); disegna(); }
 
 /* il riposo: prima[giorno] = i minuti che aveva (null = come gli altri), dopo[giorno] = quelli che ha */
@@ -803,11 +823,11 @@ function mettiRiposo(giorno, si, r) {
     if (!(giorno in r.prima)) r.prima[giorno] = g[giorno] === undefined ? null : g[giorno];
     r.dopo[giorno] = si ? 0 : r.prima[giorno] || null; if (r.dopo[giorno] === null) delete g[giorno]; else g[giorno] = r.dopo[giorno];
 }
-function salvaRiposo(r) {
+function salvaRiposo(r, tipo) {
     var k = Object.keys(r.dopo).filter(function (g) { return r.dopo[g] !== r.prima[g]; }), l = Object.keys(r.oraL).filter(function (g) { return r.oraL[g] !== r.eraL[g]; }); if (!k.length && !l.length) return;
     if (l.length && !S.d.tempo.sql) { rifaiLeggeri(r.eraL); toast(t('sql')); return; }
     var corpo_ = function (da, daL) { var c = {}; if (k.length) { c.giorni = {}; k.forEach(function (g) { c.giorni[I(+g)] = da[g]; }); } if (l.length) { c.leggeri = {}; l.forEach(function (g) { c.leggeri[I(+g)] = daL[g] ? 1 : 0; }); } return c; };
-    ricorda(function () { k.forEach(function (g) { if (r.prima[g] === null) delete S.d.tempo.giorni[g]; else S.d.tempo.giorni[g] = r.prima[g]; }); rifaiLeggeri(r.eraL); return manda('tempo', corpo_(r.prima, r.eraL)); });
+    var torna = function () { k.forEach(function (g) { if (r.prima[g] === null) delete S.d.tempo.giorni[g]; else S.d.tempo.giorni[g] = r.prima[g]; }); rifaiLeggeri(r.eraL); return manda('tempo', corpo_(r.prima, r.eraL)); }; torna.tipo = tipo; ricorda(torna);
     manda('tempo', corpo_(r.dopo, r.oraL));
 }
 /* l'altro modo: prima e dopo = se il giorno era, ed e', leggero. Un giorno sta in un modo solo */
@@ -1133,7 +1153,7 @@ function cambiaOre(id, min, cambi) {
 function salvaOre(cambi) {
     var ids = Object.keys(cambi).filter(function (k) { return k[0] !== 'f' && cambi[k] !== S.n[k].ore; }); if (!ids.length) return;
     var dietro = ids.map(function (id) { return { id: +id, min: cambi[id] }; });
-    ricorda(function () { return manda('inchiostro', { ore: dietro }); });
+    var torna = function () { return manda('inchiostro', { ore: dietro }); }; torna.tipo = 'ink'; ricorda(torna);
     manda('inchiostro', { ore: ids.map(function (id) { return { id: +id, min: S.n[id].ore }; }) });
 }
 /* quanto va a quello che si ripete, e a chi: la frase col totale e una barra a righe divisa fra i progetti */
@@ -1152,15 +1172,16 @@ function foglioInchiostro(di) {
         var tit = di ? (zero || q.avanza <= 0 ? t('ink_di_zero', { n: n.nome }) : t('ink_di', { n: n.nome, h: ore(q.avanza) })) : zero ? t('ink_zero') : q.avanza < 0 ? t('ink_troppo', { h: ore(-q.avanza) }) : t('ink_resta', { h: ore(q.avanza) });
         var sub = di ? t('ink_di_sub', { n: n.nome, h: ore(q.tot) }) : zero ? t('ink_sub_zero', { h: ore(q.tot) }) : t(q.avanza < 0 ? 'ink_sub_troppo' : 'ink_sub');
         var pw = Math.max(46, Math.min(di ? 62 : 54, (Math.min(520, window.innerWidth) - (di ? 152 : 164) - 6 * (L.length - 1)) / Math.max(1, L.length)));
-        return capo(tit, esc(sub), t('fatto'), 'x') + (di ? '' : barraRipete())
+        var annulla = annullaQui('ink');
+        return capo(tit, esc(sub), t('fatto'), 'x').replace('<button type="button" class="cl-lk" data-f="x"', function (b) { return (di ? '' : annulla) + b; }) + (di ? '' : barraRipete())
             + (di ? '' : tasto('fino', null, esc(t('fino', { d: dataLunga(S.d.fino) })) + ic('giu', 16), 'cl-lk mezzo'))
             + '<div class="cl-ripiano">' + (di ? '<button type="button" class="cl-bt" data-f="su" aria-label="' + esc(t('tutte_penne')) + '">' + pennaPiena(n.colore, q.tot, Math.max(cap, 1800), 96, 250, 27) + '<em style="color:' + nomeCol(n.colore) + '">' + esc(n.nome) + '</em><small>' + esc(t('da_dare', { h: ore(Math.max(0, q.avanza)) })) + '</small></button>'
                 : '<button type="button" class="cl-bt" data-f="tempo">' + boccetta(Math.max(0, q.avanza), Math.max(60, q.tot) * 0.5, 108, 186, 28) + '<em>' + esc(t('tuo_tempo')) + '</em><small>' + esc(t('in_tutto', { h: ore(q.tot) })) + '</small></button>')
             + '<div class="cl-pp">' + L.map(function (id) { var x = S.n[id], r = dentroPenna(id), f = x.ore ? x.fatto : 0, rip = ripeteDentro(id, 1); return '<div class="cl-ip" data-p="' + id + '" role="slider" tabindex="0" aria-label="' + esc(x.nome) + '" aria-valuenow="' + Math.round(r / 60) + '" aria-valuetext="' + ore(r) + '" aria-valuemin="0">' + pennaPiena(x.colore, r, cap, pw, h, 15, 1, preso && preso.id === id, rip) + '<em style="color:' + nomeCol(x.colore) + ';max-width:' + pw + 'px">' + esc(x.nome) + '</em><small>' + (r && !resta(id) && daGiorni(id) >= 1 ? esc(futuriDi(id).length === 1 ? t('un_g') : t('n_g', { n: futuriDi(id).length })) : r && !resta(id) ? esc(t('ogni_di')) : r && rip >= 30 ? esc(t('di_cui_ogni', { h: ore(rip) })) : figli(id).length && r ? esc(t('sue_parti')) : f >= 30 ? esc(t('fatte', { h: ore(f) })) : '&nbsp;') + '</small></div>'; }).join('') + '</div></div>'
-            + (di ? '<div class="cl-due">' + tasto('su', null, esc(t('tutte_penne')), 'cl-lk') + (L.length > 1 ? tasto('pari', null, esc(t('parti_uguali')), 'cl-lk') : '') + '</div>'
+            + (di ? '<div class="cl-due">' + tasto('su', null, esc(t('tutte_penne')), 'cl-lk') + annulla + (L.length > 1 ? tasto('pari', null, esc(t('parti_uguali')), 'cl-lk') : '') + '</div>'
                 : q.avanza < 30 ? '<div class="cl-voci">' + scelta('tempo', 'ora', t('piu_tempo'), t('piu_tempo_s')) + '</div>' : '');
     }, {
-        x: chiudi, su: function () { foglioInchiostro(padre(di)); }, tempo: function () { foglioOre(null, function () { foglioInchiostro(0); }); }, fino: foglioFino,
+        x: chiudi, disfa: function () { disfa(); if (foglioAperto) foglioAperto.rifai(); }, su: function () { foglioInchiostro(padre(di)); }, tempo: function () { foglioOre(null, function () { foglioInchiostro(0); }); }, fino: foglioFino,
         pari: function () { var c = {}, L = figli(di), tot = dentroPenna(di), q = Math.floor(tot / L.length / 30) * 30; L.forEach(function (id, i) { riempi(id, i ? q : tot - q * (L.length - 1), c); }); foglioAperto.rifai(); salvaOre(c); }
     }, function (box) {
         var ripiano = box.querySelector('.cl-pp');
@@ -1205,14 +1226,15 @@ function foglioFino(torna) {
 /* ---------------- il mio tempo ---------------- */
 /* tutto il tempo com'e' scritto nel database, con una modifica */
 function tempoScritto() { var x = S.d.tempo; return JSON.parse(JSON.stringify({ a: x.a, m: x.m, w: x.w, until: S.d.scelto ? I(S.d.fino) : undefined, r: Array.from(x.r).map(I) })); }
-var primaTempo = null, attesaTempo = null;
-function salvaTempo(cambia, aspetta) {
+var primaTempo = null, attesaTempo = null, mandaTempo = null;
+function salvaTempo(cambia, aspetta, tipo) {
     if (!S.d.tempo.sql) { toast(t('sql')); return false; }
     var era = tempoScritto(), ora = tempoScritto(); cambia(ora);
     if (primaTempo === null) primaTempo = era;
     S.d.tempo.a = ora.a || null; S.d.tempo.m = ora.m; S.d.tempo.w = ora.w;
     S.giro++; clearTimeout(attesaTempo);   // una risposta partita prima di questa modifica non vale piu'
-    attesaTempo = setTimeout(function () { var p = primaTempo; primaTempo = null; ricorda(function () { return manda('tempo', { tempo: p }); }); manda('tempo', { tempo: ora }); }, aspetta || 0);
+    mandaTempo = function () { clearTimeout(attesaTempo); mandaTempo = null; var p = primaTempo, torna = function () { return manda('tempo', { tempo: p }); }; primaTempo = null; torna.tipo = tipo; ricorda(torna); manda('tempo', { tempo: ora }); };
+    attesaTempo = setTimeout(mandaTempo, aspetta || 0);
     return true;
 }
 /* ---------------- le mie ore libere ----------------
@@ -1232,7 +1254,7 @@ function metteGiorno(d, m) {
     if (m !== null && m === solito(d) && !S.d.tempo.w[I(d - dow(d))]) m = null;   // come al solito: non e' piu' un giorno a parte
     r.dopo[d] = m; if (m === null) delete g[d]; else g[d] = m; S.giro++;
 }
-function salvaGiorni(aspetta) { clearTimeout(attesaGiorni); attesaGiorni = setTimeout(function () { var r = inSospeso; inSospeso = null; if (r) salvaRiposo(r); }, aspetta || 0); }
+function salvaGiorni(aspetta) { clearTimeout(attesaGiorni); attesaGiorni = setTimeout(function () { var r = inSospeso; inSospeso = null; if (r) salvaRiposo(r, 'ore'); }, aspetta || 0); }
 
 function foglioOre(mese, torna) {
     mese = Math.max(meseDi(S.d.oggi), mese === undefined || mese === null ? S.mese : mese);
@@ -1275,12 +1297,13 @@ function foglioOre(mese, torna) {
     foglio(function () {
         var off = dow(primo(mese)), fl = bandierine(S.radice), h = alti(), oggiM = meseDi(S.d.oggi);
         var celle = ''; for (var d = primo(mese); d < primo(mese + 1); d++) celle += '<div class="' + classi(d) + '" data-d="' + d + '"' + (d === primo(mese) ? ' style="grid-column:' + (off + 1) + '"' : '') + (d < S.d.oggi ? '' : ' role="slider" tabindex="0" aria-label="' + esc(maiu(scritta(d, { weekday: 'long', day: 'numeric' }))) + '" aria-valuemin="0" aria-valuemax="960" aria-valuenow="' + minDi(d) + '" aria-valuetext="' + (minDi(d) ? hm(minDi(d)) : esc(t('riposo'))) + '"') + '><span class="v"><i style="height:' + livello(d) + 'px"></i></span><b>' + D(d).getUTCDate() + '</b><span class="q">' + dentro(d) + '</span>' + (fl[d] ? '<span class="cl-fl' + (Math.abs(fl[d]) === 2 ? '' : ' gialla') + (fl[d] < 0 ? ' vuota' : '') + '">' + ic('flag', 11, 2.8) + '</span>' : '') + '</div>';
-        return '<div class="cl-h"><div class="cl-om"><h3>' + esc(nomeMese(mese)) + (Math.floor(mese / 12) !== D(S.d.oggi).getUTCFullYear() ? ' <small>' + Math.floor(mese / 12) + '</small>' : '') + '</h3><button type="button" class="cl-fr" data-f="sx" aria-label="' + esc(t('prima')) + '"' + (mese <= oggiM ? ' disabled' : '') + '>' + ic('sx', 18, 2.6) + '</button><button type="button" class="cl-fr" data-f="dx" aria-label="' + esc(t('dopo')) + '">' + ic('dx', 18, 2.6) + '</button></div>' + tasto('x', null, esc(t('fatto')), 'cl-lk') + '</div>'
+        return '<div class="cl-h"><div class="cl-om"><h3>' + esc(nomeMese(mese)) + (Math.floor(mese / 12) !== D(S.d.oggi).getUTCFullYear() ? ' <small>' + Math.floor(mese / 12) + '</small>' : '') + '</h3><button type="button" class="cl-fr" data-f="sx" aria-label="' + esc(t('prima')) + '"' + (mese <= oggiM ? ' disabled' : '') + '>' + ic('sx', 18, 2.6) + '</button><button type="button" class="cl-fr" data-f="dx" aria-label="' + esc(t('dopo')) + '">' + ic('dx', 18, 2.6) + '</button></div>' + annullaQui('ore', inSospeso || mandaTempo) + tasto('x', null, esc(t('fatto')), 'cl-lk') + '</div>'
             + '<p class="cl-ol">' + sopra() + '</p><div class="cl-ob">' + barra() + '</div>'
             + '<div class="cl-og">' + [0, 1, 2, 3, 4, 5, 6].map(function (i) { return '<button type="button" data-f="col" data-v="' + i + '" aria-label="' + esc(t('tutti_i', { d: nomeGiorno(i, 1) })) + '">' + esc(nomeGiorno(i)) + '</button>'; }).join('') + '</div>'
             + '<div class="cl-bicc" style="--h:' + h + 'px">' + celle + '<div class="cl-sopra">' + fumetto() + opzioni() + '</div></div><p class="cl-oh">' + esc(t(scelti ? 'ore_aiuto2' : 'ore_aiuto')) + '</p>';
     }, {
-        x: function () { (torna || chiudi)(); }, sx: function () { mese--; cambiaMese(); }, dx: function () { mese++; cambiaMese(); },
+        x: function () { (torna || chiudi)(); }, sx: function () { mese--; cambiaMese(); },
+        disfa: function () { if (mandaTempo) mandaTempo(); if (inSospeso) { clearTimeout(attesaGiorni); var r = inSospeso; inSospeso = null; salvaRiposo(r, 'ore'); } menu = null; disfa(); misuraPieno(); foglioAperto.rifai(); }, dx: function () { mese++; cambiaMese(); },
         sett: function () { menu = null; foglioSettimana(mese, function () { misuraPieno(); foglioAperto.rifai(); }); },
         torna: function () { var d = menu; menu = null; metteGiorno(d, S.d.tempo.w[I(d - dow(d))] ? solito(d) : null); salvaGiorni(); buzz(); aggiorna(); },
         ripo: function () { var d = menu; menu = null; metteGiorno(d, 0); salvaGiorni(); buzz(); aggiorna(); },
@@ -1308,6 +1331,7 @@ function foglioOre(mese, torna) {
     /* si aggiorna quello che c'e', senza rifare: cosi' l'acqua sale e scende */
     function aggiorna() {
         var box = foglioAperto && foglioAperto.box, g = box && box.querySelector('.cl-bicc'); if (!g) return;
+        box.querySelector('.cl-ann').outerHTML = annullaQui('ore', inSospeso || mandaTempo);
         box.querySelector('.cl-ol').innerHTML = sopra(); box.querySelector('.cl-ob').innerHTML = barra(); box.querySelector('.cl-oh').textContent = t(scelti ? 'ore_aiuto2' : 'ore_aiuto'); g.querySelector('.cl-sopra').innerHTML = fumetto() + opzioni();
         g.querySelectorAll('[data-d]').forEach(function (c) { var d = +c.dataset.d, m = minDi(d); c.className = classi(d); c.querySelector('i').style.height = livello(d) + 'px'; var q = c.querySelector('.q'), x = dentro(d); if (q.innerHTML !== x) q.innerHTML = x; if (d >= S.d.oggi) { c.setAttribute('aria-valuenow', m); c.setAttribute('aria-valuetext', m ? hm(m) : t('riposo')); } });
     }
@@ -1362,7 +1386,7 @@ function foglioOre(mese, torna) {
 function foglioSettimana(mese, dopo) {
     var ch = I(primo(mese)).slice(0, 7), modo = S.d.tempo.m[ch] ? 'm' : 'a', tira = null, pieno = 360, prima = document.activeElement;
     var sempre = function () { return S.d.tempo.a || sempreDiPrima(); }, sett = function () { return modo === 'm' && S.d.tempo.m[ch] || sempre(); };
-    var metti = function (l, aspetta) { return salvaTempo(function (x) { if (modo === 'a') x.a = l; else if (l) x.m[ch] = l; else delete x.m[ch]; }, aspetta); };
+    var metti = function (l, aspetta) { return salvaTempo(function (x) { if (modo === 'a') x.a = l; else if (l) x.m[ch] = l; else delete x.m[ch]; }, aspetta, 'ore'); };
     var misura_ = function () { pieno = Math.max(360, Math.max.apply(null, sett())); };
     var ov = document.createElement('div'); ov.className = 'cl-ov'; ov.setAttribute('data-sb-popup', ''); document.body.appendChild(ov);
     var tot = function () { return esc(t('riempie', { h: hm(sett().reduce(function (a, b) { return a + b; }, 0)) })); };
