@@ -12,6 +12,10 @@ $pgOnda = $pgTeste[array_search($selId, array_column($pgTeste, 'id'), true)]['w'
 $pgFatto = $selectedProject['stato'] === 'completed';
 $pgAttN = (int)(sec_one("SELECT COUNT(*) AS n FROM todos WHERE user_id = ? AND project_id = ? AND list_type = 'todo' AND is_done = 0", [(int)$current_user_id, $selId], 'ii')['n'] ?? 0);
 $pgOggi = 0; foreach (pr_da_fare((int)$current_user_id, date('Y-m-d')) as $x) if ($x['id'] === $selId) $pgOggi = (int)$x['manca'];
+/* un tocco sul tempo o sul tasto apre lo storico di questo progetto, e da li' parte il suo pomodoro */
+$statsHero = ' data-stats-id="' . $selId . '" data-stats-nome="' . sec_h($selectedProject['name']) . '" data-stats-colore="' . sec_h($accent) . '"'
+           . ' data-stats-min="' . ($dailyMin > 0 ? $dailyMin : min(600, max(0, $pgOggi))) . '" data-stats-daily="' . ($dailyMin > 0 && !$dailyFatto ? 1 : '') . '"'
+           . ' data-on-click="prOpenStats(+this.dataset.statsId, this.dataset.statsNome, this.dataset.statsColore, this.dataset.statsMin, this.dataset.statsDaily)"';
 $pgDati = [
     'id' => $selId, 'nome' => (string)$selectedProject['name'], 'colore' => $accent, 'suo' => (int)$selectedProject['color_edited'] === 1,
     'fila' => $pgTeste, 'pref' => $heroFav, 'figli' => !empty($selectedTree['children']),
@@ -58,11 +62,11 @@ $pgData = function (string $d): string {
         <?php if (isset($pomoRamo[$selId])): ?>
         <a class="pf-via vivo" href="pomodoro.php" aria-label="<?php te('progetti.in_corso'); ?>"><i></i><span data-pomo-live><?php echo sec_h(prog_tempo_vivo($pomoAttivo)); ?></span></a>
         <?php elseif ($dailyMin > 0): ?>
-        <button type="button" class="pf-via pr-focus<?php echo $dailyFatto ? ' is-done' : ''; ?>" data-daily-min="<?php echo $dailyMin; ?>" data-daily-id="<?php echo $selId; ?>" data-on-click="prDailyApri()" aria-label="<?php te('prima.concentra'); ?>"><?php
+        <button type="button" class="pf-via pr-focus<?php echo $dailyFatto ? ' is-done' : ''; ?>" data-daily-min="<?php echo $dailyMin; ?>" data-daily-id="<?php echo $selId; ?>"<?php echo $statsHero; ?> aria-label="<?php te('prima.concentra'); ?>"><?php
             echo $dailyFatto ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
                              : '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>'; ?></button>
         <?php else: ?>
-        <a class="pf-via" href="pomodoro.php?project_id=<?php echo $selId . ($pgOggi > 0 ? '&amp;min=' . min(600, $pgOggi) : ''); ?>&amp;auto=1" aria-label="<?php te('prima.concentra'); ?>"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg></a>
+        <button type="button" class="pf-via"<?php echo $statsHero; ?> aria-label="<?php te('prima.concentra'); ?>"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg></button>
         <?php endif; ?>
     </div>
     <div class="pf-campo" id="pgOnda"></div>

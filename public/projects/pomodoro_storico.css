@@ -62,7 +62,8 @@
 .ph-vuoto{ margin:0; padding:34px 10px; text-align:center; color:var(--ph-t2); font-size:14.5px; font-weight:600; }
 .ph-attesa{ width:26px; height:26px; margin:60px auto; border-radius:50%; border:2.5px solid var(--ph-linea); border-top-color:var(--ph-blu); animation:phGira .8s linear infinite; }
 @keyframes phGira{ to{ transform:rotate(1turn); } }
-.ph-overlay .ph-avvia{ width:100%; min-height:50px; display:flex; align-items:center; gap:9px; border-bottom:1px solid var(--ph-linea); font-size:15.5px; font-weight:700; }
+.ph-avvio{ display:flex; align-items:center; padding:0 4px; border-bottom:1px solid var(--ph-linea); }
+.ph-overlay .ph-avvia{ flex:1; min-height:50px; display:flex; align-items:center; gap:9px; font-size:15.5px; font-weight:700; }
 .ph-overlay .ph-avvia{ color:var(--ph-blu); }
 .ph-avvia .ph-ic{ fill:currentColor; }
 /* la lista: il mese come titolo, sotto le settimane con sette barrette (lunedi' - domenica) */

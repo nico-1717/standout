@@ -187,7 +187,18 @@
             linea.append(b);
         });
         t.append(linea, h('div', 'ph-attivi'));
+        if (ctx.progetto) t.append(avvio());
         segni();
+    }
+    /* aperto da un progetto: da qui parte il suo pomodoro, in qualunque vista. Il permesso per le notifiche si chiede adesso, che c'e'
+       un tocco: la pagina del pomodoro parte da sola e non potrebbe. */
+    function avvio() {
+        var min = Math.min(600, ctx.cfg.min || 0), gia = ctx.cfg.giaFatto;
+        return h('div', 'ph-avvio', tasto('ph-avvia', function () {
+            try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { /* non c'e' */ }
+            window.location.href = 'pomodoro.php?project_id=' + encodeURIComponent(ctx.progetto) + (min ? '&min=' + min : '') + '&auto=1';
+        }, ic('via'), min ? T('pomodoro.avvia_minuti', { d: L.durata(min * 60) }) : T('pomodoro.avvia_su_questo')),
+        gia ? tasto('ph-testo', function () { window.closePomodoroStorico(); gia(); }, T('progetti.daily_gia_fatto')) : null);
     }
     function cercaOra(v) { testo = v; C = L.cerca(testo, P, oggi); quantiGiorni = 60; $('phCorpo').scrollTop = 0; segni(); disegna(); }
 
@@ -257,7 +268,6 @@
     /* ---- lista, per settimana ---- */
     function lista(R) {
         var out = [], W = L.settimane(R);
-        if (!scelta && ctx.progetto) out.push(tasto('ph-avvia', function () { window.location.href = 'pomodoro.php?project_id=' + encodeURIComponent(ctx.progetto); }, ic('via'), T('pomodoro.avvia_su_questo')));
         if (!scelta) out.push(controlla());
         if (!W.length) return out.concat(vuoto());
         var mesi = L.perMese(R), mese = '';

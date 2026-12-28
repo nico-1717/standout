@@ -59,6 +59,8 @@ function testa() {
     fila.scrollLeft = ora * W; alza(false); nomi(false);
 }
 testa();
+/* i sotto-progetti sono cambiati e la lista si e' rifatta da sola (trascina.js): l'onda li segue */
+window.pgRifai = function (N) { D.fila.forEach(function (x) { var n = N.fila.filter(function (y) { return y.id === x.id; })[0]; if (n) ['pezzi', 'w', 'sec', 'stato'].forEach(function (k) { x[k] = n[k]; }); }); testa(); maniglie(); };
 window.pgVista = testa;   // nel calendario l'onda e' piu' bassa: lo spazio serve al mese e alle penne
 /* di lato: ci si ferma su un fratello e si apre la sua pagina, al posto di questa (indietro torna da dove si era arrivati) */
 var fermo = null, via = false;
@@ -218,6 +220,10 @@ stella();
 /* =====================================================================
    ORDINARE: ogni riga ha le sue tre linee, si trascina subito
    ===================================================================== */
+function maniglie() {
+    var si = document.body.classList.contains('pg-riordina');
+    document.querySelectorAll('#prList .pr-row-content').forEach(function (r) { var p = r.querySelector('.pg-tre'); if (si && !p) { p = document.createElement('span'); p.className = 'pg-tre'; p.innerHTML = '<i></i><i></i><i></i>'; r.appendChild(p); } if (!si && p) p.remove(); });
+}
 function riordina(si) {
     if (si && window.PR_OPZ && PR_OPZ.ordine !== 'manuale') {   // l'elenco era in un altro ordine: si torna a quello fatto a mano
         PR_OPZ.ordine = 'manuale';
@@ -226,7 +232,7 @@ function riordina(si) {
     }
     if (window.ppVai) window.ppVai('list'); if (window.prSetViewMode) window.prSetViewMode('list');
     document.body.classList.toggle('pg-riordina', si);
-    document.querySelectorAll('#prList .pr-row-content').forEach(function (r) { var p = r.querySelector('.pg-tre'); if (si && !p) { p = document.createElement('span'); p.className = 'pg-tre'; p.innerHTML = '<i></i><i></i><i></i>'; r.appendChild(p); } if (!si && p) p.remove(); });
+    maniglie();
     var l = document.querySelector('.pr-lab'), f = l && l.querySelector('.pg-fine');
     if (si && l && !f) { f = document.createElement('button'); f.type = 'button'; f.className = 'pg-fine'; f.textContent = t('fine'); f.addEventListener('click', function () { riordina(false); }); l.appendChild(f); } else if (!si && f) f.remove();
     if (si) { toast(t('trascina_ora')); if (l) l.scrollIntoView({ block: 'center', behavior: 'smooth' }); }

@@ -306,23 +306,21 @@ body.pr-selezionando .page{ padding-bottom:84px; }
    Durante il trascinamento l'animazione si spegne per tutte le righe. */
 body.pr-dragging-now .pr-row-wrap{ animation:none !important; }
 
-/* e la riga in mano si vede bene: sollevata, non sbiadita — prima con opacità
-   .5 sembrava già sparita per conto suo */
-.pr-row-wrap.dragging{
-    opacity:1;
-    box-shadow:0 18px 40px -14px rgba(0,0,0,.38), 0 2px 6px rgba(0,0,0,.08);
-    border-radius:14px; background:var(--surface);
-    will-change:transform; pointer-events:none;
-}
-.pr-row-wrap.dragging.pr-posando{ box-shadow:0 2px 6px rgba(0,0,0,.06); }
-/* tenendo premuta la maniglia: la riga si abbassa un poco, poi si stacca */
+/* tenuta premuta: si abbassa un poco, poi si stacca */
 .pr-row-wrap.pr-arming > .pr-row{ transform:scale(.985); transition:transform .28s ease; }
+.pr-row-wrap.pr-tenuta{ z-index:5; } .pr-row-wrap.pr-tenuta > .pr-row{ transform:scale(1.02); border-radius:18px; background:var(--pg-pop, var(--surface)); box-shadow:0 14px 34px -10px rgba(0,0,0,.45), 0 0 0 .5px var(--hairline); transition:transform .2s cubic-bezier(.2,1.4,.4,1), box-shadow .2s; } .pr-row-wrap.pr-tenuta > .pr-row > .pr-row-content{ background:none; }
+/* in mano (trascina.js): una copia sopra tutto, l'originale non occupa posto */
+.pr-row-wrap.dragging{ left:calc(var(--l) + var(--dx, 0px)); width:calc(var(--w) - var(--dx, 0px)); transition:left .2s cubic-bezier(.2,.8,.2,1), width .2s cubic-bezier(.2,.8,.2,1); border-radius:18px; background:var(--pg-pop, var(--surface)); pointer-events:none; will-change:transform; }
+.pr-row-wrap.dragging.su{ box-shadow:0 18px 44px -12px rgba(0,0,0,.5), 0 0 0 .5px var(--hairline); }
+.pr-row-wrap.dragging.pr-posando{ box-shadow:none; }
+.pr-row-wrap.pr-via{ position:absolute !important; visibility:hidden; height:0 !important; overflow:hidden; padding:0 !important; pointer-events:none; }
+.pr-row-wrap.pr-attesa{ opacity:.34; transition:opacity .2s; }
+body.pr-in-mano #prList{ pointer-events:none; }
+body.pr-in-mano .pr-add-line, body.pr-in-mano .pr-add-in{ display:none !important; }
+.pr-quanti{ position:absolute; z-index:7; left:-6px; top:-9px; min-width:26px; height:26px; padding:0 6px; box-sizing:border-box; border-radius:13px; display:grid; place-items:center; background:var(--blue); color:#fff; font-size:14px; font-weight:800; box-shadow:0 0 0 2.5px var(--bg); }
+.pr-row-wrap.dragging.tanti.su{ box-shadow:0 7px 0 -4px color-mix(in srgb, var(--pg-pop, var(--surface)) 82%, var(--text)), 0 20px 44px -12px rgba(0,0,0,.5); }
 /* il posto dove la riga andrà a posarsi */
-.pr-drag-ph{
-    border-radius:14px; margin:2px 0;
-    background:color-mix(in srgb, var(--row-color, var(--blue)) 7%, transparent);
-    box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--row-color, var(--blue)) 30%, transparent);
-}
+.pr-drag-ph{ position:relative; border-radius:16px; }
 /* i rami si chiudono di colpo all'inizio del trascinamento (la pagina viene
    riallineata nello stesso istante): qui niente transizioni */
 body.pr-senza-transizioni .pr-children{ transition:none !important; }
@@ -337,7 +335,6 @@ body.pr-dragging-now *{ -webkit-user-select:none; user-select:none; }
 /* La maniglia non è mai selezionabile, nemmeno prima che il gesto scatti:
    è lì che si tiene premuto, ed è lì che partiva la selezione. */
 .pr-grip, .pr-check, .pr-arrow{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
-.pr-row-wrap.drag-ghost{ position:fixed; z-index:500; pointer-events:none; box-shadow:0 12px 34px rgba(0,0,0,.28); border-radius:13px; opacity:.96; }
 
 .pr-empty{ text-align:center; padding:60px 20px; color:var(--text-2); }
 .pr-empty-icon{ width:56px; height:56px; margin:0 auto 14px; color:var(--text-3); }
@@ -813,31 +810,28 @@ body.pr-vista-cal .page{ padding-bottom:0; }
 .hdr-root-pill.pr-drop-dentro, .pr-crumb.pr-drop-dentro{ color:var(--text) !important; transform:scale(1.06); transition:transform .2s cubic-bezier(.34,1.56,.64,1); }
 .pr-drop-preso{ animation:prPreso .45s cubic-bezier(.34,1.56,.64,1); }
 @keyframes prPreso{ 0%{ transform:scale(1); } 40%{ transform:scale(1.035); } 100%{ transform:scale(1); } }
-.pr-row-wrap.dragging.pr-drag-nido{ opacity:.82; }
-.pr-row-wrap.dragging.pr-drag-nido > .pr-row{ transform:scale(.94); transition:transform .2s cubic-bezier(.32,.72,0,1); }
 /* dove finira': un'etichetta sulla riga in mano, vuota finche' non c'e' un bersaglio */
 .pr-drag-dove{
     position:absolute; right:10px; top:50%; transform:translateY(-50%); z-index:6;
     display:inline-flex; align-items:center; gap:5px; max-width:60%;
     padding:5px 10px 5px 8px; border-radius:99px; pointer-events:none;
     font-size:12px; font-weight:750; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-    background:var(--row-color, var(--blue)); box-shadow:0 6px 16px -6px rgba(0,0,0,.35);
+    background:var(--in, var(--blue)); box-shadow:0 6px 16px -6px rgba(0,0,0,.35);
     opacity:0; transition:opacity .15s ease;
 }
 .pr-drag-dove::before{ content:'↳'; font-weight:800; }
 .pr-drag-dove:not(:empty){ opacity:1; }
 
-/* «Sposta» nello scorrimento laterale della riga */
-
 /* l'avviso dopo lo spostamento, con «Annulla» */
 .pr-undo-toast{
     position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom, 0px)); z-index:9000;
-    display:flex; align-items:center; gap:14px; max-width:calc(100% - 32px);
+    display:flex; align-items:center; gap:14px; width:max-content; box-sizing:border-box; max-width:calc(100% - 32px);
     padding:11px 12px 11px 16px; border-radius:16px;
     background:rgba(28,28,30,.94); color:#fff; font-size:14px; font-weight:600;
     box-shadow:0 14px 36px -12px rgba(0,0,0,.5);
     transform:translate(-50%, 20px); opacity:0; transition:transform .3s cubic-bezier(.32,.72,0,1), opacity .25s ease;
 }
+@media (max-width:760px){ .pr-undo-toast{ bottom:calc(92px + env(safe-area-inset-bottom, 0px)); } }   /* sopra il tasto del menu */
 .pr-undo-toast.show{ transform:translate(-50%, 0); opacity:1; }
 .pr-undo-toast span{ min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .pr-undo-toast button{
@@ -846,5 +840,5 @@ body.pr-vista-cal .page{ padding-bottom:0; }
 }
 .pr-undo-toast button:active{ background:rgba(255,255,255,.12); }
 @media (prefers-reduced-motion: reduce){
-    .pr-drop-preso, .pr-row-wrap.dragging.pr-drag-nido > .pr-row, .pr-undo-toast{ animation:none; transition:none; }
+    .pr-drop-preso, .pr-row-wrap.dragging, .pr-row-wrap.pr-tenuta > .pr-row, .pr-undo-toast{ animation:none; transition:none; }
 }

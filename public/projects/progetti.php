@@ -121,6 +121,39 @@ if (!function_exists('prog_subtree_ids')) {
     }
 }
 
+/* Spostare dei progetti in un posto preciso. Ogni mossa dice chi, dentro chi (0 = accanto ai progetti principali) e fra quali due
+   fratelli (0 = nessuno; senza ne' l'uno ne' l'altro va in fondo). Si fanno in fila, tutte o nessuna; torna le mosse per
+   rimettere tutto com'era, o null se una non si puo' fare. */
+function prog_sposta(int $uid, array $mosse): ?array {
+    global $conn;
+    $indietro = [];
+    $fratelli = fn(int $p) => array_map(fn($r) => [(int)$r['id'], (int)$r['custom_order']], $p > 0
+        ? sec_all("SELECT id, custom_order FROM projects WHERE user_id = ? AND parent_id = ? ORDER BY custom_order, id", [$uid, $p], 'ii')
+        : sec_all("SELECT id, custom_order FROM projects WHERE user_id = ? AND parent_id IS NULL ORDER BY custom_order, id", [$uid], 'i'));
+    mysqli_begin_transaction($conn);
+    foreach ($mosse as $m) {
+        $id = sec_int($m['id'] ?? 0, 0); $padre = max(0, sec_int($m['padre'] ?? 0, 0));
+        $io = sec_one("SELECT parent_id, color, color_edited FROM projects WHERE id = ? AND user_id = ?", [$id, $uid], 'ii');
+        $figli = prog_children_map($uid);
+        if (!$io || in_array($padre, prog_subtree_ids($id, $figli), true) || ($padre > 0 && !sec_owns('projects', $padre, $uid))) { mysqli_rollback($conn); return null; }
+        $era = (int)($io['parent_id'] ?? 0);
+        $qui = array_column($fratelli($era), 0); $i = (int)array_search($id, $qui, true);
+        array_unshift($indietro, ['id' => $id, 'padre' => $era, 'prima' => $qui[$i - 1] ?? 0, 'dopo' => $qui[$i + 1] ?? 0]);
+        if ($era !== $padre) {   // un colore preso dal padre segue quello nuovo
+            $colore = (int)$io['color_edited'] === 1 ? (string)$io['color'] : prog_resolve_color($padre, $uid);
+            sec_q("UPDATE projects SET parent_id = ?, color = ? WHERE id = ? AND user_id = ?", [$padre > 0 ? $padre : null, $colore, $id, $uid], 'isii');
+            if ((int)$io['color_edited'] !== 1) prog_cascade_color($id, $colore, $uid);
+        }
+        $tutti = $fratelli($padre); $ordine = []; foreach ($tutti as [$x, $o]) $ordine[$x] = $o;
+        $fila = array_values(array_diff(array_column($tutti, 0), [$id]));
+        $a = array_search(sec_int($m['prima'] ?? 0, 0), $fila, true); $b = array_search(sec_int($m['dopo'] ?? 0, 0), $fila, true);
+        array_splice($fila, $a !== false ? $a + 1 : ($b !== false ? $b : count($fila)), 0, [$id]);
+        foreach ($fila as $n => $x) if (($ordine[$x] ?? -1) !== $n || $x === $id) sec_q("UPDATE projects SET custom_order = ? WHERE id = ? AND user_id = ?", [$n, $x, $uid], 'iii');
+    }
+    mysqli_commit($conn);
+    return $indietro;
+}
+
 /* ==========================================================================
    AJAX leggero: toggle stato checkbox (niente reload, per una UI reattiva)
    ========================================================================== */
@@ -309,6 +342,15 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'ordina_preferiti') {
     die(json_encode(['ok' => true]));
 }
 
+/* le righe trascinate (trascina.js) */
+if (isset($_GET['ajax']) && $_GET['ajax'] === 'sposta') {
+    header('Content-Type: application/json');
+    $mosse = json_decode((string)($_POST['mosse'] ?? ''), true);
+    $indietro = is_array($mosse) && $mosse && count($mosse) <= 200 ? prog_sposta((int)$utente_corrente['id'], array_filter($mosse, 'is_array')) : null;
+    if ($indietro === null) http_response_code(422);
+    die(json_encode(['ok' => $indietro !== null, 'indietro' => $indietro]));
+}
+
 if (isset($_GET['ajax']) && $_GET['ajax'] === 'toggle_stato') {
     header('Content-Type: application/json');
     $pid = sec_int($_POST['project_id'] ?? 0, 1);
@@ -439,14 +481,14 @@ if (isset($_GET['ajax']) && in_array($_GET['ajax'], ['crea_albero', 'parti_di', 
    AZIONI POST classiche (form nascosti + reload), come in fc_decks.php
    ========================================================================== */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
-    /* Anche i moduli classici (salva, elimina, riordina) sono scritture:
+    /* Anche i moduli classici (salva, elimina) sono scritture:
        il token arriva nel body come csrf_token, aggiunto da standout_fetch.js,
        oppure nell'header X-CSRF-Token. Senza, la richiesta si ferma qui. */
     sec_guard_write((int)($utente_corrente['id'] ?? 0), 'progetti_form', 0, 200, 60);
 
     /* elenco chiuso: un'azione non prevista non deve arrivare fino agli if */
     $action = sec_enum($_POST['action'] ?? null,
-                       ['save', 'delete', 'bulk_delete', 'bulk_set_color', 'bulk_reparent', 'reorder'], '');
+                       ['save', 'delete', 'bulk_delete', 'bulk_set_color', 'bulk_reparent'], '');
     $redirectId = sec_int($_POST['redirect_id'] ?? 0, 0);
 
     if ($action === 'save') {
@@ -677,15 +719,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                       [$parentVal, $finalColor, $pid, (int)$current_user_id]);
                 prog_cascade_color($pid, $finalColor, $current_user_id);
             }
-        }
-    } elseif ($action === 'reorder') {
-        $ids = array_slice(array_values(array_unique(array_filter(array_map(
-                   function ($x) { return sec_int($x, 1); },
-                   explode(',', (string)($_POST['project_ids'] ?? '')))))), 0, 500);
-        $ord = 0;
-        foreach ($ids as $id) {
-            sec_q("UPDATE projects SET custom_order=? WHERE id=? AND user_id=?", [$ord, $id, (int)$current_user_id]);
-            $ord++;
         }
     }
 
@@ -1427,10 +1460,8 @@ if ($deckProprio) {
     $corsoHero = $corsoLinks[$selId] ?? null;
     $dTag = prog_date_tags_info($selectedProject);
     $totDur = prog_fmt_duration($totalMemo[$selId] ?? 0);
-    $statsHero = ' data-stats-id="' . $selId . '" data-stats-nome="' . sec_h($selectedProject['name']) . '" data-stats-colore="' . sec_h($accent) . '"'
-               . ' data-on-click="prOpenStats(+this.dataset.statsId, this.dataset.statsNome, this.dataset.statsColore)"';
     /* «Ogni giorno»: se questo progetto è un'attività da N minuti al giorno, il
-       tondo non apre lo storico ma un timer da N minuti (o «l'ho già fatto»).
+       timer dello storico dura quei minuti, e si puo' dire «l'ho già fatto».
        Il verde di oggi viene dalle sessioni, come il «fatto» del piano. */
     $dailyMin = 0; $dailyFatto = false;
     if (sec_one("SHOW TABLES LIKE 'plan_goals'")) {
@@ -1721,10 +1752,6 @@ if ($deckProprio) {
     <input type="hidden" name="delete_sessions" id="fDelSessions" value="0">
     <input type="hidden" name="redirect_id" id="fDelRedirect">
 </form>
-<form id="formReorder" method="POST" style="display:none;">
-    <input type="hidden" name="action" value="reorder">
-    <input type="hidden" name="project_ids" id="fReorderIds">
-</form>
 <form id="formBulkDelete" method="POST" style="display:none;">
     <input type="hidden" name="action" value="bulk_delete">
     <input type="hidden" name="project_ids" id="fBulkDelIds">
@@ -1746,6 +1773,7 @@ if ($deckProprio) {
 
 <script nonce="<?php echo sec_nonce(); ?>">
     const PROJ_LOOKUP = <?php echo json_encode($jsProjLookup, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR); ?>;
+    window.prNuoviDati = function (n) { Object.keys(PROJ_LOOKUP).forEach(function (k) { delete PROJ_LOOKUP[k]; }); Object.assign(PROJ_LOOKUP, n); };   // la lista rifatta senza ricaricare (trascina.js)
     // padre di ogni materia (0 = radice) e nome, per risalire/scendere l'albero lato client
     const CAT_PARENT = <?php echo json_encode($catParentOf, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR); ?>;
     const CAT_NAME = <?php echo json_encode($catNameById, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR); ?>;
@@ -2626,32 +2654,8 @@ window.prDatesToggleSort = function(){
     prDatesRender();
 };
 
-/* ---------------- «ogni giorno»: timer da N minuti o «l'ho già fatto» ----------------
-   Si riusa la finestrella di conferma (stesso aspetto degli altri avvisi).
-   Il timer è il pomodoro di sempre: la pagina del pomodoro parte da sola con
-   la durata dell'attività e a fine tempo manda la notifica che già manda. */
-window.prDailyApri = function(){
-    var b = document.querySelector('.pr-focus[data-daily-id]');
-    if (!b) return;
-    // pomodoro di questo progetto già in corso: si va a vederlo, non se ne apre un altro
-    if (b.classList.contains('is-live')) { location.href = 'pomodoro.php'; return; }
-    var m = +b.dataset.dailyMin;
-    document.getElementById('prConfirmTitle').textContent = T('progetti.daily_titolo', {m: m});
-    document.getElementById('prConfirmMsg').textContent = T('progetti.daily_sub');
-    document.getElementById('prConfirmActions').innerHTML =
-        '<button type="button" class="pr-btn pr-btn-neutral" data-on-click="prDailyAvvia()">'+T('progetti.daily_avvia', {m: m})+'</button>' +
-        '<button type="button" class="pr-btn pr-btn-neutral" data-on-click="prDailyOra()">'+T('progetti.daily_gia_fatto')+'</button>' +
-        '<button type="button" class="pr-btn pr-btn-cancel" data-on-click="prCloseConfirm()">'+T('comune.annulla')+'</button>';
-    document.getElementById('prConfirmOverlay').classList.add('show');
-};
-window.prDailyAvvia = function(){
-    var b = document.querySelector('.pr-focus[data-daily-id]');
-    if (!b) return;
-    // il permesso per le notifiche si chiede qui, dove c'è un tocco dell'utente:
-    // la pagina del pomodoro parte da sola e non potrebbe chiederlo
-    try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
-    location.href = 'pomodoro.php?project_id=' + b.dataset.dailyId + '&min=' + b.dataset.dailyMin + '&auto=1';
-};
+/* ---------------- «ogni giorno»: «l'ho già fatto» ----------------
+   Dallo storico dei pomodori del progetto, accanto al tasto che avvia il timer. Si riusa la finestrella di conferma. */
 window.prDailyOra = function(){
     var b = document.querySelector('.pr-focus[data-daily-id]');
     if (!b) return;
@@ -2665,6 +2669,7 @@ window.prDailyOra = function(){
         '<input type="time" id="prDailyOraIn" class="pr-inp" value="'+hm+'" style="font-size:20px;text-align:center;padding:10px;border-radius:12px;border:1px solid var(--hairline-2);background:var(--surface-2);color:var(--text)">' +
         '<button type="button" class="pr-btn pr-btn-neutral" data-on-click="prDailySalva()">'+T('progetti.daily_salva', {m: m})+'</button>' +
         '<button type="button" class="pr-btn pr-btn-cancel" data-on-click="prCloseConfirm()">'+T('comune.annulla')+'</button>';
+    document.getElementById('prConfirmOverlay').classList.add('show');
 };
 window.prDailySalva = function(){
     var b = document.querySelector('.pr-focus[data-daily-id]');
@@ -2682,9 +2687,10 @@ window.prDailySalva = function(){
 };
 
 /* ---------------- popup pomodori (esternalizzato) ---------------- */
-window.prOpenStats = function(projectId, projectName, projectColor){
+/* min = quanto dura il timer che parte da li' (0 = come l'ultima volta); ogniGiorno = l'attivita' di oggi si puo' anche segnare come gia' fatta */
+window.prOpenStats = function(projectId, projectName, projectColor, min, ogniGiorno){
     if (window.openPomodoroStorico) {
-        window.openPomodoroStorico({ scope: 'project', projectId: projectId, projectName: projectName, projectColor: projectColor || '' });
+        window.openPomodoroStorico({ scope: 'project', projectId: projectId, projectName: projectName, projectColor: projectColor || '', min: +min || 0, giaFatto: ogniGiorno ? window.prDailyOra : null });
     } else {
         toast(T('progetti.storico_non_incluso'));
     }
@@ -2758,486 +2764,6 @@ window.prDoDelete = function(deleteSessions){
     document.getElementById('fDelRedirect').value = CURRENT_PROJECT_ID;
     document.getElementById('formDelete').submit();
 };
-
-/* ================================================================
-   SPOSTARE DENTRO UN ALTRO PROGETTO: salvataggio e «Annulla»
-   ================================================================
-   Si salva con la stessa azione del selettore «Sposta in…» (bulk_reparent),
-   poi la pagina si ricarica: l'albero, i conti dei figli, i colori ereditati
-   e le righe «Aggiungi a…» li ridisegna il server, ed e' meglio che rifarli
-   qui a mano. L'avviso con «Annulla» sopravvive al ricaricamento passando da
-   sessionStorage. */
-window.prSpostaSalva = function (ids, nuovoPadre, info) {
-    var fd = new FormData(document.getElementById('formBulkReparent'));
-    fd.set('project_ids', ids.join(','));
-    fd.set('new_parent_id', String(nuovoPadre || 0));
-    fd.set('redirect_id', String(CURRENT_PROJECT_ID || 0));
-    return fetch(window.location.href, { method: 'POST', body: fd, credentials: 'same-origin' })
-        .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); })
-        .then(function () {
-            try { if (info) sessionStorage.setItem('pr_spostato', JSON.stringify(info)); } catch (e) {}
-            window.location.reload();
-        })
-        .catch(function () { toast(T('progetti.sposta_errore')); setTimeout(function () { window.location.reload(); }, 1200); });
-};
-(function () {
-    var info = null;
-    try { info = JSON.parse(sessionStorage.getItem('pr_spostato') || 'null'); sessionStorage.removeItem('pr_spostato'); } catch (e) {}
-    if (!info || !info.testo) return;
-    var t = document.createElement('div');
-    t.className = 'pr-undo-toast';
-    t.setAttribute('role', 'status');
-    var sp = document.createElement('span'); sp.textContent = info.testo; t.appendChild(sp);
-    if (info.annulla) {
-        var b = document.createElement('button'); b.type = 'button'; b.textContent = T('comune.annulla');
-        b.addEventListener('click', function () {
-            b.disabled = true;
-            prSpostaSalva(info.annulla.ids, info.annulla.padre, { testo: T('progetti.spostamento_annullato') });
-        });
-        t.appendChild(b);
-    }
-    document.body.appendChild(t);
-    requestAnimationFrame(function () { t.classList.add('show'); });
-    setTimeout(function () { t.classList.remove('show'); setTimeout(function () { t.remove(); }, 300); }, info.annulla ? 6000 : 2500);
-})();
-
-/* ================================================================
-   DRAG REORDER — tenendo premuta la riga, tra fratelli dello stesso padre
-   ================================================================
-   20/10/2026: la maniglia ⋮⋮ non c'è più. Era una colonna di puntini su ogni
-   riga, sempre in vista per una cosa che si fa ogni tanto. Si trascina come
-   sul telefono: dito fermo sulla riga per un attimo, la riga si stacca e
-   segue. Col mouse basta premere e spostarsi in verticale.
-   Uno scorrimento che parte dalla riga resta uno scorrimento: se il dito si
-   muove prima dello scatto, non succede niente.
-   Rifatto il 19/10/2026 perché non era fluido. Prima la riga in mano veniva
-   spostata nel documento a ogni passo (insertBefore): saltava di posizione in
-   posizione invece di seguire il dito, e le altre righe si teletrasportavano
-   senza movimento. Adesso:
-   - la riga si SOLLEVA e segue il dito al pixel (position:fixed + transform,
-     niente ricalcolo della pagina a ogni movimento);
-   - al suo posto resta un SEGNAPOSTO della stessa altezza, ed è lui a
-     cambiare posto fra i fratelli;
-   - i fratelli SCIVOLANO (FLIP: si misura prima e dopo lo scambio e si
-     anima la differenza), invece di saltare;
-   - lasciando, la riga si POSA dolcemente dove sta il segnaposto;
-   - i rami chiusi all'inizio non spostano la pagina sotto il dito: la
-     differenza si compensa con lo scorrimento.
-   Le posizioni si leggono con offsetTop, che non risente delle animazioni in
-   corso: con getBoundingClientRect una riga a metà scivolamento sembrava
-   altrove, e la scelta del posto tremolava. */
-(function(){
-    var drag = null;
-    var dragArm = null;
-    /* Mezzo secondo era tanto: la maniglia è fatta apposta per spostare, e
-       l'attesa serve solo a distinguere uno scorrimento iniziato lì sopra. */
-    var ATTESA = 380;
-    var MOLLA = 'cubic-bezier(.2,.8,.2,1)';
-
-    function fratelli(list) {
-        return Array.prototype.filter.call(list.children, function (el) {
-            return el.classList.contains('pr-row-wrap') && !el.classList.contains('dragging');
-        });
-    }
-
-    /* dove NON si comincia a trascinare: i pulsanti dentro la riga fanno la
-       loro cosa, e nella modalità selezione la riga si tocca per sceglierla */
-    var NO_DRAG = '.pr-check, .pr-arrow, .pr-pomo-btn, .pr-pomo-run, .pr-note-tag, .pr-cat-tag, .pr-lang-tag, input, textarea';
-
-    document.addEventListener('pointerdown', function(e){
-        var content = e.target.closest('.pr-row-content');
-        if (!content || e.target.closest(NO_DRAG)) return;
-        if (e.pointerType === 'mouse' && e.button !== 0) return;
-        if (typeof prSubSelecting !== 'undefined' && prSubSelecting) return;
-        var wrap = content.closest('.pr-row-wrap');
-        if (!wrap || !wrap.parentElement || !wrap.parentElement.closest('#prList')) return;
-        var mouse = e.pointerType === 'mouse';
-        if (!mouse && e.target.closest('.pg-tre')) { inizia(wrap, e.clientY, e.pointerId, e.clientX); return; }   // «Trascina per ordinare»
-        dragArm = { pid: e.pointerId, startY: e.clientY, startX: e.clientX, wrap: wrap, mouse: mouse, timer: null };
-        if (mouse) {   // col mouse si trascina muovendosi (vedi sotto); fermo, e' la stessa pressione lunga del dito
-            dragArm.timer = setTimeout(function(){ dragArm = null; document.addEventListener('pointerup', fermaIlClic, { once:true }); scegliCosi(wrap); }, ATTESA);
-            return;
-        }
-        /* un'anticipazione mentre si tiene premuto: la riga si abbassa appena,
-           così si capisce che sta per staccarsi */
-        dragArm.timer = setTimeout(function(){
-            var a = dragArm; dragArm = null;
-            if (!a) return;
-            wrap.classList.remove('pr-arming');
-            inizia(wrap, a.startY, a.pid, a.startX);
-        }, ATTESA);
-        setTimeout(function(){ if (dragArm && dragArm.wrap === wrap) wrap.classList.add('pr-arming'); }, 120);
-    }, { passive:true });
-
-    function disarma() {
-        if (!dragArm) return;
-        clearTimeout(dragArm.timer);
-        dragArm.wrap.classList.remove('pr-arming');
-        dragArm = null;
-    }
-    /* Col dito: se scorre prima che scatti, il trascinamento si annulla.
-       Col mouse: uno spostamento soprattutto verticale lo fa partire (quello
-       orizzontale resta allo scorrimento laterale della riga). */
-    document.addEventListener('pointermove', function(e){
-        if (!dragArm || e.pointerId !== dragArm.pid) return;
-        var dx = Math.abs(e.clientX - dragArm.startX), dy = Math.abs(e.clientY - dragArm.startY);
-        if (dragArm.mouse) {
-            if (dy > 6 && dy > dx) { var a = dragArm; clearTimeout(a.timer); dragArm = null; inizia(a.wrap, a.startY, a.pid, a.startX); }
-            else if (dx > 6) disarma();
-            return;
-        }
-        if (dy > 8 || dx > 8) disarma();
-    }, { passive:true });
-    /* Col dito, una volta staccata la riga, il telefono non deve scorrere la
-       pagina: il primo movimento si ferma qui. Senza, al primo spostamento il
-       browser prendeva il gesto per uno scorrimento e lasciava cadere la riga. */
-    document.addEventListener('touchmove', function(e){
-        if (window.prDragging && e.cancelable) e.preventDefault();
-    }, { passive:false });
-    /* il menu del tocco lungo (copia, condividi…) sulla riga darebbe due cose insieme */
-    document.addEventListener('contextmenu', function(e){
-        if (e.target.closest && e.target.closest('#prList .pr-row-content')) e.preventDefault();
-    });
-    document.addEventListener('pointerup', disarma, { passive:true });
-    document.addEventListener('pointercancel', disarma, { passive:true });
-
-    function inizia(wrap, y0, pid, x0) {
-        var list = wrap.parentElement;
-        document.body.style.touchAction = 'none';
-        document.body.classList.add('pr-dragging-now');
-        window.prDragging = true;
-        /* il nome che scorreva torna all'inizio, se no resta a metà */
-        try {
-            var titolo = wrap.querySelector('.pr-name');
-            if (titolo && titolo._prMarquee) {
-                var m = titolo._prMarquee;
-                if (m.anim) { m.anim.cancel(); m.anim = null; }
-                if (m.resumeTimer) { clearTimeout(m.resumeTimer); m.resumeTimer = null; }
-                m.offset = 0;
-                m.track.style.transform = 'translateX(0)';
-            }
-        } catch (err) {}
-        try { var sel = window.getSelection(); if (sel && sel.removeAllRanges) sel.removeAllRanges(); } catch (err) {}
-
-        /* I rami che non c'entrano si chiudono (con i figli aperti, per salire
-           di un posto bisognava attraversarne venti), compreso quello della
-           riga stessa, che così in mano è una riga sola. Si chiudono di colpo e
-           la pagina viene riallineata: la riga deve restare sotto il dito. */
-        var prima = wrap.getBoundingClientRect().top;
-        document.body.classList.add('pr-senza-transizioni');
-        var riaprire = [];
-        document.querySelectorAll('.pr-children').forEach(function (k) {
-            if (k === list || k.contains(wrap)) return;
-            if (k.classList.contains('collapsed')) return;
-            k.classList.add('collapsed');
-            riaprire.push(k);
-            var freccia = k.parentElement && k.parentElement.querySelector(':scope > .pr-row .pr-arrow');
-            if (freccia) freccia.classList.remove('open');
-        });
-        var dopo = wrap.getBoundingClientRect().top;
-        if (Math.abs(dopo - prima) > 0.5) window.scrollBy(0, dopo - prima);
-        void document.body.offsetHeight;
-        document.body.classList.remove('pr-senza-transizioni');
-
-        var r = wrap.getBoundingClientRect();
-        var ph = document.createElement('div');
-        ph.className = 'pr-drag-ph';
-        ph.style.height = r.height + 'px';
-        list.insertBefore(ph, wrap);
-
-        wrap.classList.add('dragging');
-        wrap.style.position = 'fixed';
-        wrap.style.left = r.left + 'px';
-        wrap.style.top = r.top + 'px';
-        wrap.style.width = r.width + 'px';
-        wrap.style.zIndex = '600';
-        wrap.style.transition = 'box-shadow .2s ease';
-        wrap.style.transform = 'translate3d(0,0,0) scale(1.02)';
-
-        var prima = Array.prototype.filter.call(list.children, function(el){ return el.classList.contains('pr-row-wrap'); })
-                         .map(function(el){ return el.getAttribute('data-id'); }).join(',');
-        drag = { wrap: wrap, list: list, ph: ph, pid: pid, y0: y0, top0: r.top, y: y0, x: x0 || (r.left + r.width / 2), moved: false, riaprire: riaprire, prima: prima,
-                 dentro: null, candidato: null, candidatoDa: 0, molla: null };
-        /* la riga in mano non deve "coprire" quello che c'e' sotto il dito:
-           e' li' che si cerca dove lasciarla (elementsFromPoint) */
-        wrap.style.pointerEvents = 'none';
-        var dove = document.createElement('span');
-        dove.className = 'pr-drag-dove';
-        wrap.querySelector('.pr-row').appendChild(dove);
-        drag.dove = dove;
-        buzz(15);
-    }
-
-    /* ---- DENTRO UN ALTRO PROGETTO ----
-       Come le cartelle del Finder o i progetti di Things: si porta la riga
-       SOPRA un altro progetto e la si lascia li'. Valgono:
-         - una riga qualunque dell'elenco, a qualunque profondita' (non la
-           riga stessa, non i suoi discendenti, non il padre che ha gia');
-           fra i fratelli conta la fascia centrale della riga, tenuta un
-           attimo: sopra e sotto quella fascia si continua a riordinare;
-         - l'etichetta «Sotto-progetti»: al primo livello di questo progetto
-           (per tirare fuori una riga da dentro un'altra);
-         - le briciole in alto (i progetti che contengono questo) e le
-           pastiglie dei progetti principali.
-       Tenendo la riga sopra un progetto chiuso per un po', si apre (come le
-       cartelle "a molla" del Finder) e si puo' scendere ancora. */
-    var ATTESA_NIDO = 280, ATTESA_MOLLA = 750;
-
-    function nomeDi(el) {
-        var n = el.querySelector('.pr-name, .pill-name');
-        return ((n || el).textContent || '').replace(/\s+/g, ' ').trim();
-    }
-    function bersaglioSotto(x, y) {
-        var els = document.elementsFromPoint ? document.elementsFromPoint(x, y) : [];
-        var padre = parseInt(drag.wrap.getAttribute('data-parent') || '0', 10);
-        for (var i = 0; i < els.length; i++) {
-            var el = els[i];
-            if (drag.wrap.contains(el)) continue;
-            var b = null;
-            var pill = el.closest('.hdr-root-pill[data-pill-id]');
-            var crumb = el.closest('.pr-crumb[data-drop-id]');
-            var lab = el.closest('.pr-lab');
-            var row = el.closest('#prList .pr-row');
-            if (pill) b = { tipo: 'pill', el: pill, id: +pill.getAttribute('data-pill-id'), nome: nomeDi(pill) };
-            else if (crumb) b = { tipo: 'crumb', el: crumb, id: +crumb.getAttribute('data-drop-id'), nome: nomeDi(crumb) };
-            else if (lab && CURRENT_PROJECT_ID) b = { tipo: 'lab', el: lab, id: CURRENT_PROJECT_ID, nome: '' };
-            else if (row) {
-                var w = row.closest('.pr-row-wrap');
-                if (!w || w === drag.wrap || drag.wrap.contains(w)) return null;
-                b = { tipo: 'riga', el: row, wrap: w, id: +w.getAttribute('data-id'), nome: nomeDi(row) };
-            }
-            if (!b) { if (el.closest('#prList') || el.closest('.pr-drag-ph')) return null; continue; }
-            if (!b.id || b.id === padre || b.id === +drag.wrap.getAttribute('data-id')) return null;
-            return b;
-        }
-        return null;
-    }
-    function togliDentro() {
-        if (drag.dentro) drag.dentro.el.classList.remove('pr-drop-dentro');
-        drag.dentro = null;
-        drag.wrap.classList.remove('pr-drag-nido');
-        if (drag.dove) drag.dove.textContent = '';
-        if (drag.molla) { clearTimeout(drag.molla); drag.molla = null; }
-    }
-    function segnaDentro(b) {
-        if (drag.dentro && drag.dentro.el === b.el) return;
-        togliDentro();
-        drag.dentro = b;
-        b.el.classList.add('pr-drop-dentro');
-        drag.wrap.classList.add('pr-drag-nido');
-        drag.dove.textContent = b.tipo === 'lab' ? T('progetti.drop_primo_livello') : T('progetti.drop_dentro', { nome: b.nome });
-        buzz(10);
-        /* il progetto ha figli chiusi: tenendolo, si apre */
-        if (b.tipo === 'riga') {
-            var figli = b.wrap.querySelector(':scope > .pr-children.collapsed');
-            if (figli) drag.molla = setTimeout(function () {
-                if (!drag || !drag.dentro || drag.dentro.el !== b.el) return;
-                figli.classList.remove('collapsed');
-                var fr = b.wrap.querySelector(':scope > .pr-row .pr-arrow');
-                if (fr) fr.classList.add('open');
-                buzz(8);
-            }, ATTESA_MOLLA);
-        }
-    }
-    /* Dove sta la fascia centrale di un fratello, in coordinate del documento. */
-    function fascia(wrap) {
-        var row = wrap.querySelector(':scope > .pr-row') || wrap;
-        var op = row.offsetParent || document.body;
-        var top = op.getBoundingClientRect().top + window.scrollY + row.offsetTop;
-        return { top: top, h: row.offsetHeight };
-    }
-
-    /* Le metà delle righe, in coordinate del documento, ricavate dal layout e
-       non da come appaiono (le animazioni in corso le sposterebbero). */
-    function meta(el) {
-        var op = el.offsetParent || document.body;
-        var opTop = op.getBoundingClientRect().top + window.scrollY;
-        return opTop + el.offsetTop + el.offsetHeight / 2;
-    }
-
-    /* Il segnaposto cambia posto e i fratelli scivolano a fargli spazio. */
-    function spostaSegnaposto(rif) {
-        var list = drag.list, ph = drag.ph;
-        /* già lì? (la riga in mano, fissa, sta ancora nell'elenco: si salta) */
-        var n = ph.nextElementSibling;
-        while (n && (n === drag.wrap || !n.classList.contains('pr-row-wrap'))) n = n.nextElementSibling;
-        if (n === rif) return;
-        var sib = fratelli(list);
-        var primaTop = sib.map(function (el) { return el.getBoundingClientRect().top; });
-        /* in fondo, ma prima della riga «Aggiungi»: quella resta l'ultima */
-        var fondo = list.querySelector(':scope > .pr-add-line');
-        if (rif) list.insertBefore(ph, rif); else if (fondo) list.insertBefore(ph, fondo); else list.appendChild(ph);
-        sib.forEach(function (el, i) {
-            var d = primaTop[i] - el.getBoundingClientRect().top;
-            if (Math.abs(d) < 0.5) return;
-            el.style.transition = 'none';
-            el.style.transform = 'translate3d(0,' + d + 'px,0)';
-            void el.offsetHeight;
-            el.style.transition = 'transform .24s ' + MOLLA;
-            el.style.transform = '';
-        });
-        buzz(6);
-    }
-
-    function aggiorna() {
-        if (!drag) return;
-        drag.raf = null;
-        var dy = drag.y - drag.y0;
-        drag.wrap.style.transform = 'translate3d(0,' + dy + 'px,0) scale(1.02)';
-        var yDoc = drag.y + window.scrollY;
-
-        /* sopra un progetto che non e' un fratello: dentro, subito */
-        var b = bersaglioSotto(drag.x, drag.y);
-        var fratello = b && b.tipo === 'riga' && b.wrap.parentElement === drag.list;
-        if (b && !fratello) { drag.candidato = null; segnaDentro(b); return; }
-
-        /* fra i fratelli: la fascia centrale (tenuta un attimo) vuol dire
-           dentro, sopra e sotto si riordina come sempre */
-        if (fratello) {
-            var f = fascia(b.wrap);
-            var rel = (yDoc - f.top) / Math.max(1, f.h);
-            if (rel > 0.27 && rel < 0.73) {
-                if (drag.dentro && drag.dentro.el === b.el) return;
-                if (!drag.candidato || drag.candidato.el !== b.el) {
-                    drag.candidato = b; drag.candidatoDa = Date.now();
-                    setTimeout(function () { if (drag && drag.candidato === b) aggiorna(); }, ATTESA_NIDO + 20);
-                    return;
-                }
-                if (Date.now() - drag.candidatoDa >= ATTESA_NIDO) { segnaDentro(b); return; }
-                return;
-            }
-        }
-        drag.candidato = null;
-        togliDentro();
-        var sib = fratelli(drag.list), rif = null;
-        for (var i = 0; i < sib.length; i++) {
-            if (yDoc < meta(sib[i])) { rif = sib[i]; break; }
-        }
-        spostaSegnaposto(rif);
-    }
-
-    /* Scorrimento automatico ai bordi: piano vicino alla soglia, veloce
-       sull'orlo. La riga in mano è fissa sullo schermo e resta sotto il dito;
-       il segnaposto si ricalcola a ogni passo. */
-    function scorriSeAlBordo() {
-        if (!drag) return;
-        if (!drag.scrollV) {
-            if (drag.scrollRaf) { cancelAnimationFrame(drag.scrollRaf); drag.scrollRaf = null; }
-            return;
-        }
-        if (drag.scrollRaf) return;
-        (function passo() {
-            if (!drag || !drag.scrollV) { if (drag) drag.scrollRaf = null; return; }
-            window.scrollBy(0, drag.scrollV);
-            aggiorna();
-            drag.scrollRaf = requestAnimationFrame(passo);
-        })();
-    }
-
-    document.addEventListener('pointermove', function(e){
-        if (!drag || e.pointerId !== drag.pid) return;
-        e.preventDefault();
-        /* un dito fermo trema: finche' non si sposta davvero la riga e' solo tenuta */
-        if (!drag.moved && Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y0) < 6) return;
-        drag.moved = true;
-        drag.y = e.clientY;
-        drag.x = e.clientX;
-        var soglia = 90, y = e.clientY;
-        var alto = y - soglia, basso = (window.innerHeight - soglia) - y;
-        drag.scrollV = (alto < 0) ? Math.max(-18, alto / 5)
-                     : ((basso < 0) ? Math.min(18, -basso / 5) : 0);
-        scorriSeAlBordo();
-        /* un solo aggiornamento per fotogramma */
-        if (!drag.raf) drag.raf = requestAnimationFrame(aggiorna);
-    }, { passive:false });
-
-    /* Lasciando la riga arriverebbe anche il clic sul nome, che apre il
-       sotto-progetto: dopo un trascinamento il primo clic si ferma qui. */
-    function fermaIlClic(){
-        var fermaClic = function(ev){ ev.stopPropagation(); ev.preventDefault(); };
-        document.addEventListener('click', fermaClic, true);
-        setTimeout(function(){ document.removeEventListener('click', fermaClic, true); }, 350);
-    }
-    /* Tenuta premuta e lasciata li': si scelgono piu' sotto-progetti insieme, e questo e' il primo. */
-    function scegliCosi(wrap){
-        if (!prSubSelecting) prToggleSubSelecting();
-        if (!wrap.classList.contains('pr-sub-selected')) prToggleSubSelect(wrap.getAttribute('data-id'));
-        buzz(12);
-    }
-
-    function endDrag(e){
-        if (!drag) return;
-        var d = drag; drag = null;
-        if (d.raf) cancelAnimationFrame(d.raf);
-        if (d.scrollRaf) cancelAnimationFrame(d.scrollRaf);
-        if (d.molla) clearTimeout(d.molla);
-        document.body.style.touchAction = '';
-        window.prDragging = false;
-        d.wrap.style.pointerEvents = '';
-        if (d.dove) d.dove.remove();
-        fermaIlClic();
-
-        /* LASCIATA SOPRA UN PROGETTO: ci entra. La riga vola dentro il
-           bersaglio e sparisce, si salva, e la pagina si ridisegna con
-           l'albero nuovo; un avviso con «Annulla» la riporta dov'era. */
-        if (d.dentro) {
-            var b = d.dentro;
-            var rt = b.el.getBoundingClientRect(), rw = d.wrap.getBoundingClientRect();
-            var vx = (rt.left + rt.width / 2) - (rw.left + rw.width / 2);
-            var vy = (rt.top + rt.height / 2) - (rw.top + rw.height / 2);
-            var dy0 = parseFloat((d.wrap.style.transform.match(/translate3d\(0(?:px)?,\s*(-?[\d.]+)px/) || [0, 0])[1]) || 0;
-            d.wrap.style.transition = 'transform .32s cubic-bezier(.4,0,.2,1), opacity .32s ease';
-            d.wrap.style.transform = 'translate3d(' + vx + 'px,' + (dy0 + vy) + 'px,0) scale(.25)';
-            d.wrap.style.opacity = '0';
-            b.el.classList.remove('pr-drop-dentro');
-            b.el.classList.add('pr-drop-preso');
-            buzz([10, 30, 16]);
-            var id = d.wrap.getAttribute('data-id');
-            var vecchioPadre = parseInt(d.wrap.getAttribute('data-parent') || '0', 10);
-            var nome = nomeDi(d.wrap.querySelector('.pr-row'));
-            prSpostaSalva([id], b.id, { annulla: { ids: [id], padre: vecchioPadre }, testo: b.tipo === 'lab'
-                ? T('progetti.spostato_primo_livello', { nome: nome })
-                : T('progetti.spostato_dentro', { nome: nome, dove: b.nome }) });
-            return;
-        }
-
-        /* la riga si posa dove sta il segnaposto, poi torna al suo posto vero */
-        var dest = d.ph.getBoundingClientRect().top;
-        d.wrap.style.transition = 'transform .22s ' + MOLLA + ', box-shadow .22s ease';
-        d.wrap.style.transform = 'translate3d(0,' + (dest - d.top0) + 'px,0) scale(1)';
-        d.wrap.classList.add('pr-posando');
-
-        setTimeout(function () {
-            d.list.insertBefore(d.wrap, d.ph);
-            d.ph.remove();
-            ['position', 'left', 'top', 'width', 'zIndex', 'transition', 'transform'].forEach(function (p) { d.wrap.style[p] = ''; });
-            d.wrap.classList.remove('dragging', 'pr-posando');
-            fratelli(d.list).forEach(function (el) { el.style.transition = ''; el.style.transform = ''; });
-            document.body.classList.remove('pr-dragging-now');
-            // i rami tornano com'erano prima che li chiudessimo noi
-            d.riaprire.forEach(function (k) {
-                k.classList.remove('collapsed');
-                var freccia = k.parentElement && k.parentElement.querySelector(':scope > .pr-row .pr-arrow');
-                if (freccia) freccia.classList.add('open');
-            });
-            if (!d.moved) { if (e.type === 'pointerup' && !document.body.classList.contains('pg-riordina')) scegliCosi(d.wrap); return; }
-            var ids = Array.prototype.filter.call(d.list.children, function(el){ return el.classList.contains('pr-row-wrap'); })
-                            .map(function(el){ return el.getAttribute('data-id'); });
-            if (ids.join(',') === d.prima) return;
-            document.getElementById('fReorderIds').value = ids.join(',');
-            /* il nuovo ordine si salva in background: la pagina resta dov'è */
-            var form = document.getElementById('formReorder');
-            fetch(window.location.href, { method:'POST', body:new FormData(form), credentials:'same-origin' })
-                .then(function(){ toast(T('progetti.ordine_aggiornato')); })
-                .catch(function(){
-                    toast(T('progetti.ordine_non_salvato'));
-                    window.location.reload();
-                });
-        }, 230);
-    }
-    document.addEventListener('pointerup', endDrag);
-    document.addEventListener('pointercancel', endDrag);
-})();
 
 /* ================================================================
    SCORRIMENTO AUTOMATICO DEI TITOLI (marquee) — per i nomi troncati
@@ -3486,6 +3012,7 @@ window.prSpostaSalva = function (ids, nuovoPadre, info) {
 <script src="prima.js?v=<?php echo @filemtime(__DIR__ . '/prima.js') ?: 1; ?>"></script>
 <?php endif; ?>
 <script src="elenco.js?v=<?php echo @filemtime(__DIR__ . '/elenco.js') ?: 1; ?>"></script>
+<?php if (!$viewAll): ?><script src="trascina.js?v=<?php echo @filemtime(__DIR__ . '/trascina.js') ?: 1; ?>"></script><?php endif; ?>
 <script src="nuovo.js?v=<?php echo @filemtime(__DIR__ . '/nuovo.js') ?: 1; ?>"></script>
 <?php if (!$viewAll && $selectedProject): ?><script src="progetto.js?v=<?php echo @filemtime(__DIR__ . '/progetto.js') ?: 1; ?>"></script><?php endif; ?>
 

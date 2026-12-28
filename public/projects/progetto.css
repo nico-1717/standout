@@ -107,7 +107,16 @@ body[data-pp=cal] .pg-linea, body[data-pp=trk] .pg-linea, body[data-pp=cal] .pg-
 .pg-nuova .pr-add-in .pr-add-ic{ box-sizing:border-box; border:2px solid var(--row-color, var(--blue)); border-radius:50%; } .pg-nuova .pr-add-in .pr-add-ic svg{ display:none; }
 /* scelte, in mano, il posto dove si posa */
 .pg-nuova .pr-row-wrap.pr-sub-selected > .pr-row > .pr-row-content{ background:color-mix(in srgb, var(--blue) 14%, var(--bg)); } .pg-nuova .pr-row-wrap.pr-sub-selected > .pr-row{ border-radius:16px; }
-.pg-nuova .pr-row-wrap.dragging{ background:var(--pg-pop); border-radius:18px; } .pg-nuova .pr-row-wrap.dragging .pr-row, .pg-nuova .pr-row-wrap.dragging .pr-row-content{ background:none; } .pg-nuova .pr-row-wrap.dragging::before, .pg-nuova .pr-row-wrap.dragging::after{ display:none; }
+.pg-nuova .pr-row-wrap.dragging .pr-row, .pg-nuova .pr-row-wrap.dragging .pr-row-content{ background:none; } .pg-nuova .pr-row-wrap.dragging::before, .pg-nuova .pr-row-wrap.dragging::after, .pg-nuova .pr-row-wrap.pr-via::before, .pg-nuova .pr-row-wrap.pr-via::after{ display:none; }
+/* trascinando: il posto vuoto e' tratteggiato, il filo ci arriva col colore pieno e il progetto che la prendera' si accende */
+.pg-nuova .pr-list > .pr-drag-ph{ margin:4px 0; } .pg-nuova .pr-drag-ph::before{ content:""; position:absolute; inset:4px 8px 4px 32px; border-radius:16px; border:2px dashed color-mix(in srgb, var(--row-color) 70%, transparent); background:color-mix(in srgb, var(--row-color) 14%, var(--bg)); transition:opacity .15s; }
+.pg-nuova .pr-children > .pr-drag-ph::after{ content:""; position:absolute; left:-13px; top:-1px; width:46px; height:calc(50% + 2px); box-sizing:border-box; border:solid var(--row-color); border-width:0 0 2px 2px; border-radius:0 0 0 11px; transition:opacity .15s; }
+.pr-va-dentro.pg-nuova .pr-drag-ph::before, .pr-va-dentro .pg-nuova .pr-drag-ph::before, .pr-va-dentro.pg-nuova .pr-drag-ph::after, .pr-va-dentro .pg-nuova .pr-drag-ph::after{ opacity:.3; }
+.pg-nuova .pr-children > .pr-drag-ph:has(~ .pr-row-wrap:not(.pr-via)){ background:linear-gradient(var(--filo), var(--filo)) -13px 0 / 2px 100% no-repeat; }
+.pr-in-mano .pr-children > .pr-row-wrap:not(:has(~ .pr-row-wrap:not(.pr-via), ~ .pr-drag-ph))::after{ display:none; }
+.pg-nuova .pr-prende > .pr-row .pr-name, .pg-nuova .pr-row.pr-drop-dentro .pr-name{ font-weight:700; opacity:1; color:color-mix(in srgb, var(--row-color) 82%, #000); } @media (prefers-color-scheme:dark){ .pg-nuova .pr-prende > .pr-row .pr-name, .pg-nuova .pr-row.pr-drop-dentro .pr-name{ color:color-mix(in srgb, var(--row-color) 70%, #fff); } }
+.pg-nuova .pr-prende:has(> .pr-provvisorio) > .pr-row > .pr-row-content::after{ content:""; position:absolute; left:17px; top:calc(50% + 12px); bottom:0; width:2px; background:var(--row-color); }
+.pg-nuova .pr-row.pr-drop-dentro{ background:none !important; box-shadow:none !important; } .pg-nuova .pr-row.pr-drop-dentro > .pr-row-content{ background:color-mix(in srgb, var(--row-color) 24%, var(--bg)); border-radius:16px; }
 .pg-tre{ display:flex; flex-direction:column; justify-content:center; gap:4px; width:38px; height:44px; margin-right:-4px; align-items:flex-end; cursor:grab; touch-action:none; flex-shrink:0; } .pg-tre i{ width:19px; height:2px; border-radius:1px; background:var(--pf-t3); }
 .pg-riordina .pr-pomo-col, .pg-riordina .pr-pomo-run, .pg-riordina #prList .pr-add-line, .pg-riordina #prSubBulkbar{ display:none; } .pg-riordina .pr-children > .pr-row-wrap:not(:has(~ .pr-row-wrap))::after{ display:none; }
 
