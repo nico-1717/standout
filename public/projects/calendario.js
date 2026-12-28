@@ -1392,25 +1392,68 @@ function foglioSettimana(mese, dopo) {
     document.addEventListener('keydown', tasti, true); misura_(); disegna_(); requestAnimationFrame(function () { requestAnimationFrame(function () { ov.classList.add('su'); }); });
 }
 
-/* ---------------- la panoramica ---------------- */
+/* «Cosa viene dopo»: le parti evidenziate, in ordine, da oggi. Ogni passo = i giorni vicini di una parte (una pausa di piu' di una settimana
+   ne comincia un altro): quanto resta, quanto al giorno, quanto e' gia' fatto. (nextSteps nell'app) */
+function passi() {
+    var di = {}, giorni = function (id) { return di[id] || (di[id] = new Set(Array.from(dip(id)).filter(function (d) { return !riposa(d); }))); }, miei = {}, su = S.radice ? [S.radice] : radici(), out = [];
+    su.forEach(function (id) { giorni(id).forEach(function (d) { foglieIl(id, d, giorni).forEach(function (x) { (miei[x] = miei[x] || []).push(d); }); }); });
+    Object.keys(miei).forEach(function (k) {
+        var id = +k, l = miei[k].sort(function (a, b) { return a - b; }), g = [];
+        var chiudi_ = function () {
+            var poi = g.filter(function (d) { return d >= S.d.oggi; }); if (!poi.length) return;
+            var x = { id: id, da: poi[0], a: poi[poi.length - 1], n: poi.length, fatto: 0, resta: 0, riposi: 0 };
+            for (var d = g[0]; d <= S.d.oggi; d++) x.fatto += fattoIl(id, d);
+            poi.forEach(function (d) { x.resta += Math.max(0, oreIl(id, d) - (d === S.d.oggi ? fattoIl(id, d) : 0)); });
+            for (d = x.da; d <= x.a; d++) if (riposa(d)) x.riposi++;
+            out.push(x);
+        };
+        l.forEach(function (d) { if (g.length && d - g[g.length - 1] > 7) { chiudi_(); g = []; } g.push(d); }); chiudi_();
+    });
+    return out;
+}
+/* le date con una bandierina, da oggi in poi: gli impegni importanti, le scadenze e gli obiettivi dei progetti */
+function dateInArrivo() {
+    var mie = S.radice ? new Set(ramo(S.radice)) : null, out = [];
+    S.d.eventi.forEach(function (e) { if ((!mie || mie.has(e.p)) && e.a >= S.d.oggi) out.push({ d: Math.max(e.da, S.d.oggi), nome: e.nome, f: e.alta ? 2 : 1, p: S.n[e.p] ? e.p : 0, sola: senzaP(e), apri: 'ev', v: e.id }); });
+    S.d.nodi.forEach(function (n) { if (!mie || mie.has(n.id)) ['due', 'target'].forEach(function (c) { if (n[c] !== null && n[c] >= S.d.oggi) out.push({ d: n[c], nome: n.nome, f: c === 'due' ? 2 : 1, p: n.id, apri: 'sc', v: n.id + '|' + c }); }); });
+    return out.sort(function (a, b) { return a.d - b.d; }).slice(0, 8);
+}
+/* «4 to 11 Jan», «11 and 12 Jan», «now, until 3 Jan» */
+function quandoPasso(x) {
+    var corta = function (d) { return scritta(d, { day: 'numeric', month: 'short' }).replace('.', ''); }, solo = meseDi(x.da) === meseDi(x.a) ? String(D(x.da).getUTCDate()) : corta(x.da);
+    if (x.da === S.d.oggi) return x.a === x.da ? t('pan_oggi') : t('pan_ora', { d: corta(x.a) });
+    return x.a === x.da ? corta(x.a) : x.a === x.da + 1 ? t('pan_e', { a: solo, b: corta(x.a) }) : t('pan_dal', { a: solo, b: corta(x.a) }) + (x.n < x.a - x.da + 1 - x.riposi ? ', ' + t('n_g', { n: x.n }) : '');
+}
 function foglioPanoramica() {
     foglio(function () {
-        var L = (S.radice ? figli(S.radice).concat([]) : radici()).filter(function (id) { return S.n[id].ore; }); if (S.radice && S.n[S.radice].ore) L = [S.radice].concat(L);
-        var lf = avanzo(), W = ((foglioAperto && foglioAperto.box.clientWidth) || Math.min(520, window.innerWidth)) - 40, max = Math.max.apply(null, [1].concat(L.map(function (id) { return Math.max(S.n[id].ore, S.n[id].fatto); })));
-        return capo(t('panoramica'), L.length ? esc(t('pan_sub')) : '', t('fatto'), 'x') + (L.length ? '<div class="cl-pan">' + L.map(function (id) {
-            var n = S.n[id], tot = Math.max(n.ore, n.fatto), w = Math.max(96, W * Math.sqrt(tot / max)), f = Math.min(1, n.fatto / tot), dv = n.dovrei === null ? null : Math.min(1, n.dovrei / tot), diff = n.dovrei === null ? 0 : n.fatto - n.dovrei, ck = 'clo' + (++uno), c = corpo(n.colore);
-            var st = Math.abs(diff) < 30 || n.dovrei === null ? '' : diff > 0 ? '<span class="si">' + esc(t('avanti', { h: ore(diff) })) + '</span>' : '<span class="no">' + esc(t('indietro_h', { h: ore(-diff) })) + '</span>';
-            var quando = n.fine ? t(n.esame ? 'esame_il' : 'entro', { d: dataLunga(n.fine) }) : t('senza_data');
-            return '<button type="button" data-f="ap" data-v="' + id + '"><span class="r"><b style="color:' + nomeCol(n.colore) + '">' + esc(n.nome) + '</b>' + (st || (n.dovrei === null ? '' : '<span>' + esc(t('in_orario')) + '</span>')) + '</span>'
-                + '<svg aria-hidden="true" width="' + w.toFixed(0) + '" height="46" viewBox="0 0 ' + w.toFixed(0) + ' 46"><defs><clipPath id="' + ck + '">' + striscia(w, 34, '#fff', id, 7, ' transform="translate(0,6)"') + '</clipPath></defs><g clip-path="url(#' + ck + ')"><rect width="' + w + '" height="46" fill="' + spento(n.colore, 0.34) + '"/><rect width="' + (w * f).toFixed(1) + '" height="46" fill="' + c + '"/>'
-                + (dv !== null && f > dv ? '<rect x="' + (w * dv).toFixed(1) + '" width="' + (w * (f - dv)).toFixed(1) + '" height="46" fill="' + mix(n.colore, '#ffffff', 0.7) + '"/>' : '')
-                + (dv !== null && dv > f ? '<g stroke="#FF7A6B" stroke-width="3">' + righeRosse(w * f, w * dv) + '</g>' : '') + '</g>' + (dv !== null ? '<rect x="' + Math.min(w - 4, Math.max(1, w * dv - 1.5)).toFixed(1) + '" y="0" width="3" height="46" rx="1.5" fill="var(--text)"/>' : '') + '</svg>'
-                + '<span class="s"><i>' + esc(t('h_mancano', { h: ore(resta(id)) })) + '</i> ' + esc(quando) + '<em>' + esc(t('x_di_y', { a: ore(n.fatto), b: ore(n.ore) })) + '</em></span>' + (n.corto >= 30 ? '<span class="s no">' + esc(t('ore_corto', { h: ore(n.corto) })) + '</span>' : '') + '</button>';
-        }).join('') + '</div>' : '<p class="cl-nulla">' + esc(t('pan_vuota')) + '</p>')
-            + '<div class="cl-pie"><div><b class="' + (lf < 0 ? 'no' : 'si') + '">' + esc(lf < 0 ? t('troppe', { h: ore(-lf) }) : t('avanzano', { h: ore(lf) })) + '</b><small>' + esc(t('studierai', { a: ore(tempoTutto()), b: ore(daFare()) })) + '</small></div>' + tasto('ink', null, esc(t('tuo_ink')), 'cl-lk') + '</div>';
-    }, { x: chiudi, ink: function () { foglioInchiostro(0); }, ap: function (v) { S.sel = +v; S.arnese = null; chiudi(); } });
+        var W = ((foglioAperto && foglioAperto.box.clientWidth) || Math.min(520, window.innerWidth)) - 40 - 26, P = passi(), righe = [];
+        P.forEach(function (x) { righe.push([x.da, 1, x]); }); dateInArrivo().forEach(function (x) { righe.push([x.d, 0, x]); });
+        righe.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+        var passo_ = function (x) {
+            var n = S.n[x.id], c = corpo(n.colore), tot = x.fatto + x.resta, f = tot ? x.fatto / tot : 0, id = 'clo' + (++uno), piano = x.fatto >= 5 && SCURO ? mix(c, '#17171A', 0.45) : c, pieno = SCURO ? c : mix(c, '#000000', 0.72), w = W;
+            var sotto = x.resta < 3 && x.fatto < 5 ? t('pan_zero') : n.corto >= 30 ? t('ore_corto', { h: ore(n.corto) }) : '';
+            return '<button type="button" class="p" data-f="ap" data-v="' + x.id + '|' + x.da + '"><i class="d" style="background:' + c + '"></i><span class="r"><b style="color:' + nomeCol(n.colore) + '">' + esc(n.nome) + '</b><b>' + ore(x.resta) + '</b></span>'
+                + '<span class="b"><svg aria-hidden="true" width="' + w + '" height="32">' + striscia(w, 32, piano, x.id + 5) + (x.fatto >= 5 ? '<clipPath id="' + id + '">' + striscia(w, 32, '#fff', x.id + 5) + '</clipPath><path clip-path="url(#' + id + ')" fill="' + pieno + '" d="M-4 -4H' + (w * f + 4).toFixed(1) + 'L' + (w * f - 4).toFixed(1) + ' 36H-4Z"/>' : '') + '</svg><em>' + esc(quandoPasso(x)) + '</em><em>' + (x.n > 1 && x.resta >= 3 ? esc(t('pan_al_giorno', { h: hm(Math.max(5, Math.round(x.resta / x.n / 5) * 5)) })) : '') + '</em></span>'
+                + (sotto ? '<small class="no">' + esc(sotto) + '</small>' : '') + '</button>';
+        };
+        var data_ = function (x) {
+            // quanto c'e' per quel progetto prima della data: se e' quasi niente si dice
+            var h = null; if (x.p && x.d > S.d.oggi) { h = 0; var su = new Set(ramo(x.p)); for (var a = padre(x.p), g = 0; a && g++ < 30; a = padre(a)) su.add(a); P.forEach(function (y) { if (su.has(y.id)) Array.from(dip(y.id)).forEach(function (d) { if (d >= S.d.oggi && d < x.d && !riposa(d) && d >= y.da && d <= y.a) h += oreIl(y.id, d); }); }); }
+            var poco = h !== null && h < 60;
+            return '<button type="button" class="f" data-f="' + x.apri + '" data-v="' + x.v + '"><i class="d"></i>' + bandiera({ f: x.f, nome: x.nome, sola: x.sola, n: 1 }, 0, 0, 90) + '<span><b>' + esc(dataLunga(x.d)) + '</b><small' + (poco ? ' class="no"' : '') + '>' + esc(poco ? h < 3 ? t('pan_niente') : t('pan_solo', { h: hm(Math.round(h / 5) * 5) }) : fraQuanto(x.d)) + '</small></span></button>';
+        };
+        var rip = siRipetono(S.radice).filter(function (n) { return n.fino === null || n.fino >= S.d.oggi; }), pari = rip.every(function (n) { return n.sett.every(function (m) { return m === n.sett[0]; }); });
+        // chi ha inchiostro e nessun giorno: senza, qui non si vedrebbe
+        var spersi = (S.radice ? ramo(S.radice) : S.d.nodi.map(function (n) { return n.id; })).filter(function (id) { return suo(id) && !ramo(id).some(function (x) { return futuriDi(x).length; }); }); spersi = spersi.filter(function (id) { for (var a = padre(id), g = 0; a && g++ < 30; a = padre(a)) if (spersi.indexOf(a) >= 0) return false; return true; });
+        var piede = function (tit, l) { return l.length ? '<div class="z"><small>' + esc(tit) + '</small>' + l.join('') + '</div>' : ''; };
+        return capo(t('pan_t'), righe.length ? esc(t('pan_s')) : '', t('fatto'), 'x') + (righe.length ? '<div class="cl-pan">' + righe.map(function (r) { return r[1] ? passo_(r[2]) : data_(r[2]); }).join('') + '</div>' : '<p class="cl-nulla">' + esc(t('pan_vuoto')) + '</p>')
+            + '<div class="cl-pan2">' + piede(pari ? maiu(t('ogni_di')) : t('pan_ripete'), rip.map(function (n) { return '<b style="color:' + nomeCol(n.suo) + '">' + esc(n.nome + ' ' + (pari ? hm(n.sett[0]) : ogniQuanto(n.sett))) + '</b>'; }))
+            + piede(t('pan_senza'), spersi.map(function (id) { return '<button type="button" data-f="ap" data-v="' + id + '" style="color:' + nomeCol(S.n[id].colore) + '">' + esc(S.n[id].nome + ' ' + ore(suo(id))) + '</button>'; })) + '</div>';
+    }, {
+        x: chiudi, ap: function (v) { v = v.split('|'); S.sel = +v[0]; S.arnese = null; chiudi(); if (v[1] && S.vista !== 12) porta(meseDi(+v[1])); },
+        ev: function (v) { var e = S.d.eventi.filter(function (x) { return x.id === +v; })[0]; if (e) foglioData({ ev: e, torna: foglioPanoramica }); }, sc: function (v) { v = v.split('|'); foglioScadenza(+v[0], v[1], foglioPanoramica); }
+    });
 }
-function righeRosse(a, b) { var h = ''; for (var x = a - 20; x < b; x += 8) h += '<path d="M' + x.toFixed(1) + ' 42L' + (x + 18).toFixed(1) + ' 4"/>'; return '<svg x="' + a.toFixed(1) + '" width="' + Math.max(1, b - a).toFixed(1) + '" height="46"><g transform="translate(' + (-a).toFixed(1) + ',0)">' + h + '</g></svg>'; }
 
 /* ---------------- la linea del tempo ---------------- */
 /* Tutte le date insieme, le piu' vicine prima: quando, e le due bandierine accese (spegnerne una lascia solo l'altra). */
