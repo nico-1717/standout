@@ -798,7 +798,7 @@ function scegliProgetto(scelto, o) {
 function simili(testo) {
     var parole = function (x) { return x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(function (w) { return w.length > 1 && !/^(exam|exams|esame|esami|del|della|di|the|of|per|for)$/.test(w); }); };
     var qui = parole(testo), punti = function (n) { var p = parole(n.nome), k = 0; p.forEach(function (w) { if (qui.indexOf(w) >= 0) k += w.length; }); return p.length ? k / Math.sqrt(p.length) : 0; };
-    return S.d.nodi.map(function (n) { return { id: n.id, k: punti(n) }; }).filter(function (x) { return x.k >= 2; }).sort(function (a, b) { return b.k - a.k; }).slice(0, 3).map(function (x) { return x.id; });
+    return S.d.nodi.map(function (n) { return { id: n.id, k: punti(n), l: n.nome.length }; }).filter(function (x) { return x.k >= 2; }).sort(function (a, b) { return b.k - a.k || a.l - b.l; }).slice(0, 3).map(function (x) { return x.id; });
 }
 
 /* ---------------- una data importante ---------------- */
