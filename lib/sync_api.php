@@ -163,6 +163,7 @@ function api_h_sync_pull(array $ctx): void {
     $cursore = isset($_GET['cursor']) ? trim((string)$_GET['cursor']) : 'snapshot';
     $tabelle = sync_tabelle();
     $cambi = [];
+    pl_calendario_planner($uid);   // il calendario delle cose del planner nasce qui per chi usa solo l'app (una lettura, se c'e' gia')
 
     // ---- copia completa: telefono nuovo (cursore 0) o rimasto indietro (resync_required) ----
     if ($cursore === '' || $cursore === 'snapshot' || strncmp($cursore, 's:', 2) === 0) {

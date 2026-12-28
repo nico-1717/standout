@@ -25,7 +25,7 @@ $ajax = isset($_GET['ajax']) ? sec_str($_GET['ajax'], 40) : '';
 if ($ajax !== '') {
     $isWrite = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
     if ($isWrite) sec_guard_write($current_user_id, 'planner', 0, 400, 60);
-    sec_solo_post_se_scrive($ajax, ['range', 'habits_day', 'place_search', 'place_details', 'week_summary', 'contacts', 'search', 'category_history']);
+    sec_solo_post_se_scrive($ajax, ['range', 'habits_day', 'place_search', 'place_details', 'week_summary', 'contacts', 'search', 'category_history', 'day_projects']);
     $settings = pl_settings($current_user_id);
 
     /* ---------------- lettura di un intervallo ---------------- */
@@ -306,12 +306,36 @@ if ($ajax !== '') {
         sec_json(['ok' => true, 'moved' => count($validi)]);
     }
 
+    /* ---------------- i progetti di un giorno ----------------
+       Le ore che il calendario dei progetti ha messo in quel giorno (plan_days, le scrive
+       piano_api.php). Quanto ne e' gia' in agenda lo conta la pagina, dagli eventi che ha. */
+    if ($ajax === 'day_projects') {
+        $data = sec_date(sec_in('date'), date('Y-m-d'));
+        $out = [];
+        try {
+            $r = sec_one("SELECT overrides FROM plan_settings WHERE user_id = ?", [$current_user_id], 'i');
+            $ov = $r && !empty($r['overrides']) ? json_decode((string)$r['overrides'], true) : null;
+            $riposo = is_array($ov) && isset($ov[$data]) && (int)$ov[$data] === 0;   // un giorno di riposo non ha ore
+            if (!$riposo) foreach (sec_all("SELECT d.project_id, p.name, p.color, SUM(d.minutes) AS m
+                                            FROM plan_days d JOIN projects p ON p.id = d.project_id AND p.user_id = d.user_id
+                                            WHERE d.user_id = ? AND d.day = ? AND d.minutes > 0 AND p.status <> 'completed'
+                                            GROUP BY d.project_id, p.name, p.color ORDER BY m DESC, p.name",
+                                           [$current_user_id, $data], 'is') as $x) {
+                $out[] = ['id' => (int)$x['project_id'], 'name' => $x['name'], 'color' => $x['color'], 'min' => (int)$x['m']];
+            }
+        } catch (Throwable $e) { $out = []; }   // chi non ha mai aperto il calendario dei progetti non ha queste tabelle
+        sec_json(['ok' => true, 'projects' => $out]);
+    }
+
     /* ---------------- copia un altro giorno ---------------- */
     if ($ajax === 'copy_day') {
         $from = sec_date(sec_in('from'), null);
         $to   = sec_date(sec_in('to'), null);
         if (!$from || !$to || $from === $to) sec_die_json(t('api.giorni_non_validi'), 422, 'invalid');
-        $rows = sec_all("SELECT * FROM planner_events WHERE user_id=? AND event_date=?", [$current_user_id, $from], 'is');
+        /* Si copia il planner, non gli appuntamenti: la visita di lunedi' non
+           diventa due visite perche' martedi' si vuole la stessa giornata. */
+        $rows = sec_all("SELECT * FROM planner_events WHERE user_id=? AND event_date=?
+                           AND NOT " . pl_sql_solo_calendario(), [$current_user_id, $from], 'is');
         $n = 0;
         foreach ($rows as $r) {
             /* la copia conserva la durata in giorni: un evento dal 3 al 5
@@ -347,10 +371,8 @@ if ($ajax !== '') {
         if (empty($items)) sec_die_json(t('api.routine_senza_eventi'), 422, 'empty');
         $group = bin2hex(random_bytes(16));
         $cursor = pl_minutes($start);
-        /* Nel calendario principale, come ogni evento a cui non si sceglie
-           niente: senza calendario la routine restava fuori dai filtri e da
-           Google Calendar. */
-        $calRoutine = pl_default_calendar($current_user_id);
+        /* una routine e' una cosa del planner: non va nel calendario ne' su Google */
+        $calRoutine = pl_calendario_planner($current_user_id);
         foreach ($items as $it) {
             $dur = max(1, (int)$it['duration_minutes']);
             $end = min(1439, $cursor + $dur);
@@ -748,7 +770,7 @@ if ($ajax !== '') {
             sec_q("UPDATE planner_calendars SET is_visible = 1 WHERE user_id = ?", [$current_user_id], 'i');
         } else {
             if (!sec_owns('planner_calendars', $id, $current_user_id)) sec_die_json(t('api.calendario_non_trovato'), 404, 'not_found');
-            sec_q("UPDATE planner_calendars SET is_visible = (id = ?) WHERE user_id = ?", [$id, $current_user_id], 'ii');
+            sec_q("UPDATE planner_calendars SET is_visible = (id = ? OR role <=> 'planner') WHERE user_id = ?", [$id, $current_user_id], 'ii');
         }
         sec_json(['ok' => true, 'calendars' => pl_calendars($current_user_id)]);
     }
@@ -759,9 +781,9 @@ if ($ajax !== '') {
         /* Il principale non si elimina: è il fondo del secchio, il posto in
            cui finisce quello che non ne ha scelto un altro. Senza, gli eventi
            che ci stanno dentro non avrebbero dove andare. */
-        $chi = sec_one("SELECT is_default FROM planner_calendars WHERE id = ? AND user_id = ?",
+        $chi = sec_one("SELECT is_default, role FROM planner_calendars WHERE id = ? AND user_id = ?",
                        [$id, $current_user_id], 'ii');
-        if ($chi && (int)$chi['is_default'] === 1) {
+        if ($chi && ((int)$chi['is_default'] === 1 || $chi['role'] === 'planner')) {
             sec_die_json(t('api.calendario_principale'), 422, 'is_default');
         }
         /* gli eventi non si perdono: passano al principale */
@@ -798,7 +820,7 @@ if ($ajax !== '') {
                 }
                 if (!empty($likes)) {
                     $whereLikes = implode(' OR ', $likes);
-                    sec_q("UPDATE planner_events SET calendar_id = ? WHERE user_id = ? AND ($whereLikes)", array_merge([$id, $current_user_id], $params));
+                    sec_q("UPDATE planner_events SET calendar_id = ? WHERE user_id = ? AND " . pl_sql_solo_calendario() . " AND ($whereLikes)", array_merge([$id, $current_user_id], $params));
                 }
             }
             if ($def_repeat !== 'none') sec_q("UPDATE planner_events SET repeat_type = ? WHERE calendar_id = ? AND user_id = ?", [$def_repeat, $id, $current_user_id], 'sii');
@@ -859,7 +881,8 @@ if ($ajax !== '') {
         $q = sec_str(sec_in('q'), 60);
         if (mb_strlen($q) < 2) sec_json(['ok' => true, 'results' => []]);
         $like = '%' . str_replace(['%', '_'], ['\%', '\_'], $q) . '%';
-        $rows = sec_all("SELECT id, title, event_date, start_time, end_time, is_all_day, color, category_id
+        $rows = sec_all("SELECT id, title, event_date, start_time, end_time, is_all_day, color, category_id,
+                                calendar_id, habit_id, routine_group, item_type
                          FROM planner_events WHERE user_id = ? AND title LIKE ?
                          ORDER BY ABS(DATEDIFF(event_date, CURDATE())) LIMIT 60", [$current_user_id, $like], 'is');
         $out = [];
@@ -869,6 +892,10 @@ if ($ajax !== '') {
                 'start' => substr($r['start_time'], 0, 5), 'end' => substr($r['end_time'], 0, 5),
                 'all_day' => (int)$r['is_all_day'] === 1, 'color' => $r['color'],
                 'category_id' => $r['category_id'] !== null ? (int)$r['category_id'] : null,
+                /* servono a sapere se e' del calendario o del planner (delPlanner) */
+                'calendar_id' => $r['calendar_id'] !== null ? (int)$r['calendar_id'] : null,
+                'habit_id' => $r['habit_id'] !== null ? (int)$r['habit_id'] : null,
+                'routine_group' => $r['routine_group'], 'type' => $r['item_type'],
             ];
         }
         sec_json(['ok' => true, 'results' => $out]);

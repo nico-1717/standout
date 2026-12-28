@@ -131,96 +131,95 @@ $('plHabitRing').addEventListener('click', function () {
     sizeMenu(menu);
 });
 
-/* progetti preferiti: il tastino compare solo se ce n'è almeno uno */
+/* ---- i progetti del giorno ----
+   Il calendario dei progetti dice quante ore ha ognuno oggi; qui si vedono con
+   quanto ne resta da mettere in agenda. Si tocca il progetto e poi l'ora: il
+   blocco nasce lungo quanto manca (l'attrezzo armato, come le abitudini). In
+   fondo restano i preferiti che oggi non hanno ore. */
+function caricaProgettiGiorno(date) {
+    if (S.progGiorno[date]) return Promise.resolve(S.progGiorno[date]);
+    return api('day_projects', null, { date: date }).then(function (r) {
+        if (!r.ok) return [];
+        return S.progGiorno[date] = r.projects;
+    });
+}
+/* Minuti di un progetto gia' in agenda quel giorno. */
+function minutiMessi(date, id) {
+    return (S.events[date] || []).reduce(function (m, ev) {
+        return ev.project_id !== id || ev.all_day ? m : m + Math.max(0, toMin(pezzoDelGiorno(ev, date).end) - toMin(pezzoDelGiorno(ev, date).start));
+    }, 0);
+}
+function oreScritte(min) {
+    var h = Math.floor(min / 60), m = min % 60;
+    if (!h) return T('planner.n_min', { n: m });
+    return h + ' h' + (m ? ' ' + pad(m) : '');
+}
+/* Il numerino sul tastino: quanti progetti hanno ancora ore da mettere. */
+function segnaProgettiGiorno() {
+    var b = $('plFabFav');
+    if (!b || S.sez !== 'planner' || (S.armato && S.armato.kind === 'project')) return;
+    var date = S.focusDate;
+    caricaProgettiGiorno(date).then(function (l) {
+        if (date !== S.focusDate || (S.armato && S.armato.kind === 'project')) return;
+        var n = l.filter(function (p) { return p.min - minutiMessi(date, p.id) >= 5; }).length;
+        var t = b.querySelector('.pl-fab-n');
+        if (!n) { if (t) t.remove(); return; }
+        if (!t) { t = el('span', 'pl-fab-n'); b.appendChild(t); }
+        t.textContent = String(n);
+    });
+}
+
 $('plFabFav').addEventListener('click', function () {
-    if (S.armato && S.armato.kind === 'project') { armaAttrezzo(null, null); return; }
+    if (S.armato && S.armato.kind === 'project') { armaAttrezzo(null, null); segnaProgettiGiorno(); return; }
     var menu = $('plMenuFav');
     var open = !menu.classList.contains('pl-open');
     closeMenus(open ? 'plMenuFav' : null);
     this.classList.toggle('pl-on', open);
     if (!open) { menu.classList.remove('pl-open'); menu.style.maxHeight = ''; return; }
     menu.innerHTML = '';
-    alpha(S.favorites, 'name').forEach(function (p) {
-        var chip = el('button', 'pl-chip');
+    var date = S.focusDate;
+    function voce(p, sotto, durata, fatto) {
+        var chip = el('button', 'pl-chip' + (fatto ? ' pl-chip-messa' : ''));
         chip.type = 'button';
         chip.style.setProperty('--ev', p.color || NEUTRAL);
-        chip.appendChild(el('span', 'pl-dot'));
+        if (fatto) {
+            var sp = el('span', 'pl-chip-ok');
+            sp.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5.2 5.2L20 6.6"/></svg>';
+            chip.appendChild(sp);
+        } else chip.appendChild(el('span', 'pl-dot'));
         chip.appendChild(el('span', null, p.name));
+        if (sotto) chip.appendChild(el('span', 'pl-chip-sub', sotto));
         chip.addEventListener('click', function () {
             closeMenus();
-            armaAttrezzo('project', p, 0);
+            armaAttrezzo('project', p, durata);
             toast(T('planner.tocca_il_calendario_dove_metterlo'));
         });
         menu.appendChild(chip);
+    }
+    caricaProgettiGiorno(date).then(function (l) {
+        var visti = {};
+        l.forEach(function (p) {
+            visti[p.id] = 1;
+            var messi = minutiMessi(date, p.id), resta = p.min - messi;
+            if (resta < 5) voce(p, T('planner.gia_messo'), 0, true);
+            else voce(p, messi ? T('planner.resta_di', { resta: oreScritte(resta), tot: oreScritte(p.min) }) : oreScritte(p.min), resta, false);
+        });
+        var pref = alpha(S.favorites, 'name').filter(function (p) { return !visti[p.id]; });
+        if (!l.length) {
+            var none = el('div', 'pl-chip');
+            none.appendChild(el('span', null, T('planner.nessun_progetto_oggi')));
+            menu.appendChild(none);
+        }
+        if (pref.length) {
+            menu.appendChild(el('div', 'pl-chip-sep'));
+            menu.appendChild(el('div', 'pl-chip-lab', T('planner.preferiti')));
+            pref.forEach(function (p) { voce(p, '', 0, false); });
+        }
+        sizeMenu(menu);
     });
     menu.classList.add('pl-open');
     sizeMenu(menu);
 });
-
-/* Conferma di orario e durata prima di mettere un progetto in agenda.
-   Il titolo è il nome del progetto e il colore è il suo. */
-/* NON PIÙ IN USO: le progetti preferiti ora si armano dal tastino e si posano toccando
-   il calendario, come le categorie. Resta qui perché è il popup di conferma
-   già scritto e collaudato, nel caso si voglia tornare a chiedere l'orario. */
-function confirmProjectTime(p, defaultStart, defaultDur) {
-    var ov = $('plAlertOv');
-    $('plAlertTitle').textContent = p.name;
-    $('plAlertMsg').innerHTML = '';
-    var wrap = el('div');
-
-    var r1 = el('div', 'pl-row-sb');
-    r1.appendChild(el('span', 'pl-row-lab', T('planner.inizio')));
-    var startIn = el('input', 'pl-pick');
-    startIn.type = 'time'; startIn.step = '300'; startIn.value = defaultStart;
-    r1.appendChild(startIn);
-    wrap.appendChild(r1);
-
-    /* Qui c'era una "Durata" scritta in un campo orario: l'orologio di
-       sistema mostra un'ora del giorno, e chi lo apriva scriveva l'orario di
-       fine. Con inizio 15:00 e "16:00" letto come durata l'evento finiva a
-       31:00, che il limite del giorno riportava a 23:59 — l'ora di fine
-       sembrava ignorata. Adesso il campo è quello che tutti ci leggevano. */
-    var r2 = el('div', 'pl-row-sb');
-    r2.appendChild(el('span', 'pl-row-lab', T('planner.fine')));
-    var endIn = el('input', 'pl-pick');
-    endIn.type = 'time'; endIn.step = '300';
-    endIn.value = toHM(Math.min(1439, toMin(defaultStart) + defaultDur));
-    r2.appendChild(endIn);
-    wrap.appendChild(r2);
-    $('plAlertMsg').appendChild(wrap);
-
-    /* Spostando l'inizio la fine lo segue, così la durata resta quella
-       proposta: solo finché la fine non viene toccata a mano, se no si
-       cancellerebbe una scelta appena fatta. */
-    var fineToccata = false;
-    endIn.addEventListener('input', function () { fineToccata = true; });
-    startIn.addEventListener('input', function () {
-        if (fineToccata) return;
-        endIn.value = toHM(Math.min(1439, toMin(startIn.value || defaultStart) + defaultDur));
-    });
-
-    var acts = $('plAlertActs');
-    acts.innerHTML = '';
-    var no = el('button', 'pl-btn', T('planner.annulla')); no.type = 'button';
-    no.addEventListener('click', function () { ov.classList.remove('pl-open'); });
-    var yes = el('button', 'pl-btn pl-btn-primary', T('planner.inserisci')); yes.type = 'button';
-    yes.addEventListener('click', function () {
-        var start = toMin(startIn.value || defaultStart);
-        var end = toMin(endIn.value || toHM(Math.min(1439, start + defaultDur)));
-        /* fine prima dell'inizio: non si indovina cosa intendesse, si dice
-           che non va e si lascia il popup aperto per correggere */
-        if (end <= start) { toast(T('planner.la_fine_deve_venire_dopo')); return; }
-        ov.classList.remove('pl-open');
-        haptic(12);
-        creaSubito({
-            title: p.name, date: S.focusDate, start: toHM(start),
-            end: toHM(Math.min(1439, end)),
-            project_id: p.id, type: 'event', notify: 'none', color: p.color || ''
-        });
-    });
-    acts.appendChild(no); acts.appendChild(yes);
-    ov.classList.add('pl-open');
-}
 
 /* Un'abitudine nel menù. Quelle settimanali portano il loro anellino con
    "1/4" dentro: si vede a colpo d'occhio quanto manca all'obiettivo. */
@@ -329,7 +328,7 @@ function setShift(on) {
 /* quando il diario cambia, i tag della vista mese si aggiornano */
 document.addEventListener('diaryupdated', function () {
     S.weekCache = {};
-    loadWeek(monday(S.focusDate), true).then(function () { if (S.view === 'month') renderMonth(); });
+    loadWeek(monday(S.focusDate), true).then(function () { ridisegnaVistaAperta(); });
 });
 
 $('plWeekPanelClose').addEventListener('click', closeWeekPanel);
@@ -381,6 +380,8 @@ $('plSearchBtn').addEventListener('click', function () {
                 if (inp.value.trim().length < 2) { res.innerHTML = ''; return; }
                 api('search', null, { q: inp.value.trim() }).then(function (r) {
                     res.innerHTML = '';
+                    /* nel calendario si cercano gli eventi, non le abitudini e le routine */
+                    if (r.ok && S.sez === 'calendar') r.results = r.results.filter(function (x) { return !delPlanner(x); });
                     if (!r.ok || !r.results.length) {
                         res.appendChild(el('div', 'pl-quote pl-serif', T('planner.nessun_evento_con_questa_parola')));
                         return;
@@ -403,6 +404,7 @@ $('plSearchBtn').addEventListener('click', function () {
                         row.appendChild(inner);
                         row.addEventListener('click', function () {
                             closeOv('plSheetOv');
+                            if (S.view !== 'day') setView('day');   // dal mese o dalla settimana si entra nel giorno
                             goToDate(x.date, false);
                             if (!x.all_day) setTimeout(function () { scrollToMinute(Math.max(0, toMin(x.start) - 60), true); }, 320);
                         });
@@ -433,7 +435,7 @@ function rigaImportanza(livello, nome, colore) {
         if (S.hiddenImp[livello]) delete S.hiddenImp[livello]; else S.hiddenImp[livello] = true;
         sw.classList.toggle('pl-on', !S.hiddenImp[livello]);
         renderDays();
-        if (S.view === 'month') renderMonth();
+        ridisegnaVistaAperta();
         $('plFilterBtn').classList.toggle('pl-on',
             Object.keys(S.hiddenCats).length > 0 || Object.keys(S.hiddenImp).length > 0);
     });
@@ -462,7 +464,7 @@ $('plFilterBtn').addEventListener('click', function () {
                 if (!r.ok) return;
                 S.calendars = r.calendars;
                 renderDays();
-                if (S.view === 'month') renderMonth();
+                ridisegnaVistaAperta();
                 closeOv('plSheetOv');
             });
         });
@@ -477,7 +479,7 @@ $('plFilterBtn').addEventListener('click', function () {
            elenco di quindici voci vorrebbe dire non trovarle mai — e solo
            dopo tutti gli altri in ordine alfabetico. */
         var principale = null, altri = [];
-        S.calendars.forEach(function (c) {
+        calendariVeri().forEach(function (c) {
             if (c.is_default && !principale) principale = c; else altri.push(c);
         });
         if (principale) rows.appendChild(calendarRow(principale));
@@ -512,7 +514,7 @@ $('plFilterBtn').addEventListener('click', function () {
                 t.classList.toggle('pl-off', hidden);
                 api('category_hide', { id: c.id, hidden: hidden });
                 renderDays();
-                if (S.view === 'month') renderMonth();
+                ridisegnaVistaAperta();
                 $('plFilterBtn').classList.toggle('pl-on', Object.keys(S.hiddenCats).length > 0);
             });
             if (S.hiddenCats[c.id]) t.classList.add('pl-off');
@@ -833,7 +835,7 @@ function calendarRow(c) {
         sw.classList.toggle('pl-on', next);
         api('calendar_visible', { id: c.id, visible: next });
         renderDays();
-        if (S.view === 'month') renderMonth();
+        ridisegnaVistaAperta();
     });
     inner.appendChild(sw);
 
@@ -869,7 +871,7 @@ function calendarRow(c) {
             if (!r.ok) return;
             S.calendars = r.calendars;
             renderDays();
-            if (S.view === 'month') renderMonth();
+            ridisegnaVistaAperta();
             closeOv('plSheetOv');
         });
     });

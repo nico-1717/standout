@@ -29,6 +29,7 @@ var S = {
     events:      {},          // 'YYYY-MM-DD' -> [evento]
     prio:        {},          // 'YYYY-MM-DD' -> [priorità]
     habits:      {},          // 'YYYY-MM-DD' -> [abitudine del giorno]
+    progGiorno:  {},          // 'YYYY-MM-DD' -> progetti con le ore di quel giorno (day_projects)
     rings:       {},          // 'YYYY-MM-DD' -> [anelli per famiglia di frequenza]
     weekly:      {},          // 'lunedì' -> [abitudine settimanale]
     focusDate:   B.today,
@@ -40,7 +41,9 @@ var S = {
        stesso modo di lavorare della categoria — si sceglie prima cosa, poi
        dove — invece del popup che chiedeva l'orario a scatola chiusa. */
     armato:      null,        // { kind:'habit'|'project', item, dur }
+    sez:         'planner',   // 'calendar' | 'planner' | 'projects' (12_sezioni.js)
     view:        'day',
+    piuGiorni:   undefined,   // planner: piu' giorni affiancati (undefined = non ancora scelto)
     monthCursor: null,
     defaultCat:  null,
     hiddenCats:  {},
@@ -338,6 +341,8 @@ function calById(id) {
     return null;
 }
 function evHidden(ev) {
+    /* nel calendario le cose del planner (abitudini, routine, ore dei progetti) non si vedono */
+    if (S.sez === 'calendar' && delPlanner(ev)) return true;
     /* L'importanza si filtra come un calendario: «fammi vedere solo quello che
        conta» è la stessa domanda di «fammi vedere solo il calendario del
        lavoro», e prima si poteva fare la seconda e non la prima. */
@@ -347,7 +352,7 @@ function evHidden(ev) {
        sempre visibile finché non lo si nasconde di proposito */
     if (ev.calendar_id) {
         var c = calById(ev.calendar_id);
-        if (c && !c.visible) return true;
+        if (c && !c.visible && c.role !== 'planner') return true;
     }
     return false;
 }
@@ -671,6 +676,8 @@ function ridisegnaVistaAperta() {
 
 /* Un evento nuovo: compare adesso, il server lo riceve quando può. */
 function creaSubito(payload, poi) {
+    /* quello che nasce nel planner resta nel planner */
+    if (payload.calendar_id === undefined && S.sez === 'planner') payload.calendar_id = calPlanner();
     var tmp = idProvvisorio();
     mostraLocale(tmp, eventoLocale(payload, null, tmp));
     renderDays();
@@ -942,6 +949,7 @@ function loadWeek(weekStart, force) {
         S.weekCache[weekStart] = { week: r.week, lists: r.lists || [] };
         if (monday(S.focusDate) === weekStart) applyWeek(weekStart);
         renderDays();
+        if (S.view === 'month') renderMonth();   // sfogliando i mesi, gli eventi arrivano adesso
         /* Le priorità si ridisegnano solo se sono davvero cambiate.
            È lo stesso difetto già visto sul righello: cambiando giorno la
            sezione veniva disegnata subito con quello che c'era in memoria e

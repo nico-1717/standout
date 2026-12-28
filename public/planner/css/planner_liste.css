@@ -351,7 +351,7 @@
    sembrava un invito invece di un avviso: qui deve dire "questa sarebbe la
    seconda volta di oggi", quindi il grigio è il messaggio. */
 .pl-chip-messa{
-    background:#EDEAE4;
+    background:color-mix(in srgb, var(--ink) 9%, var(--card));
     color:var(--ink-3);
     box-shadow:var(--sh-soft), inset 0 0 0 .5px var(--hair);
 }

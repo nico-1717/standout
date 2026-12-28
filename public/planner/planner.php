@@ -5,7 +5,7 @@
      la logica  -> lib/planner/ (planner_lib.php e i suoi moduli)
      l'API      -> planner_api.php
      lo stile   -> planner.css (+ _assets/ui/stile_standard.css)
-     il JS      -> js/ (13 parti, unite da planner_js.php)
+     il JS      -> js/ (14 parti, unite da planner_js.php)
    ===================================================================== */
 require_once __DIR__ . '/../../lib/bootstrap.php';
 require_once __DIR__ . '/../../lib/security_core.php';
@@ -87,14 +87,23 @@ $boot = [
 <title><?php te('planner.titolo'); ?></title>
 <meta name="csrf-token" content="<?php echo sec_h(sec_csrf_token()); ?>">
 <script src="../_assets/js/standout_fetch.js?v=<?php echo @filemtime(__DIR__ . '/../_assets/js/standout_fetch.js') ?: time(); ?>"></script>
-<?php /* il foglio del planner, in sei parti: l'ordine conta (vedi css/planner_base.css) */
-foreach (['base', 'griglia', 'liste', 'fogli', 'extra', 'responsive'] as $plCss) {
+<?php /* il foglio del planner, in otto parti: l'ordine conta (vedi css/planner_base.css) */
+foreach (['base', 'griglia', 'liste', 'fogli', 'extra', 'responsive', 'sezioni', 'evento'] as $plCss) {
     $plFile = __DIR__ . '/css/planner_' . $plCss . '.css';
     echo '<link rel="stylesheet" href="css/planner_' . $plCss . '.css?v=' . (@filemtime($plFile) ?: 1) . '">' . "\n";
 } ?>
 <?php echo standout_stile_css(); ?>
 </head>
 <body class="pl-body">
+
+<!-- ============ CALENDARIO | PLANNER | PROGETTI ============
+     Le tre sezioni della pagina, sempre in cima e ferme: la barra sotto
+     scorre via con il giorno, queste no. Le accende js/12_sezioni.js. -->
+<nav class="pl-sez" id="plSez" aria-label="<?php te('planner.sezioni'); ?>">
+    <button type="button" data-sez="calendar"><?php te('planner.sez_calendario'); ?></button>
+    <button type="button" data-sez="planner"><?php te('planner.sez_planner'); ?></button>
+    <button type="button" data-sez="projects"><?php te('planner.sez_progetti'); ?></button>
+</nav>
 
 <!-- ============ BARRA IN ALTO ============
      riga 1: settimana, oggi, vista; a destra impostazioni e profilo
@@ -119,18 +128,13 @@ foreach (['base', 'griglia', 'liste', 'fogli', 'extra', 'responsive'] as $plCss)
         <?php /* Il selettore delle viste, accanto a "oggi": tutti e due dicono
                  quale pezzo di calendario si sta guardando. Piu' grande di un
                  tastino, con scritto la vista in cui si e'. */ ?>
-        <button type="button" class="pl-tool pl-viewbtn" id="plViewBtn" aria-label="<?php te('planner.passa_alla_vista_mese'); ?>">
+        <button type="button" class="pl-tool pl-viewbtn" id="plViewBtn" aria-label="<?php te('planner.scegli_la_vista'); ?>">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="5" width="16" height="15" rx="2.4"/><path d="M4 10h16M9 5V3M15 5V3"/></svg>
             <span class="pl-viewbtn-lab" id="plViewLab"><?php te('planner.giorno'); ?></span>
             <svg class="pl-viewbtn-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"/></svg>
         </button>
-        <!-- Su telefono in verticale il pulsante non fa più da interruttore fra
-             due viste: le viste sono tre, e un interruttore non le dice. -->
-        <div class="pl-viewmenu" id="plViewMenu" role="menu" aria-hidden="true">
-            <button type="button" role="menuitem" data-v="month"><?php te('planner.mese'); ?></button>
-            <button type="button" role="menuitem" data-v="week"><?php te('planner.settimana_2'); ?></button>
-            <button type="button" role="menuitem" data-v="day"><?php te('planner.giorno'); ?></button>
-        </div>
+        <!-- le voci le scrive menuViste() (js/12_viste.js): cambiano con la sezione -->
+        <div class="pl-viewmenu" id="plViewMenu" role="menu" aria-hidden="true"></div>
         <span class="pl-tools-sp"></span>
         <?php /* Il meteo non ha piu' un tasto suo: sta in cima alle impostazioni,
                  bene in vista. L'ingranaggio e' l'icona che tutti leggono come
@@ -206,28 +210,11 @@ foreach (['base', 'griglia', 'liste', 'fogli', 'extra', 'responsive'] as $plCss)
      aperta e nascondeva il pulsante del menu. Con questo attributo la sidebar
      sa che è una pagina e non si toglie di mezzo. Il pulsante sta comunque
      sopra (z-index 10000 contro 50), quindi non serve altro. -->
-<!-- Vista settimanale a tabella: sette giorni in colonna, le ore in riga.
-     Vive solo su telefono in verticale, dove la griglia a orari di tre giorni
-     è troppo stretta per leggersi e quella del mese troppo grossa per dire
-     a che ora sono le cose. Intestazione e colonna delle ore restano ferme
-     con `position:sticky` dentro un riquadro solo che scorre nei due sensi:
-     due scorrimenti annidati sarebbero stati una lotta continua. -->
+<!-- La settimana del calendario: sette colonne con gli eventi uno sotto
+     l'altro, senza ore. La disegna renderWeek() (js/12_viste.js). -->
 <section class="pl-wkview" id="plWeekView" data-sb-not-overlay>
-    <!-- Intestazione e colonna delle ore stanno FUORI dal riquadro che
-         scorre. Dentro non potevano restare ferme: un elemento appiccicato
-         dentro una griglia può muoversi solo entro la sua cella, quindi la
-         colonna delle ore se ne andava appena si scorreva oltre la sua
-         larghezza. Qui le si trascina a mano seguendo lo scorrimento. -->
-    <div class="pl-wk-top">
-        <div class="pl-wk-corner"></div>
-        <div class="pl-wk-topclip"><div class="pl-wk-heads" id="plWeekHeads"></div></div>
-    </div>
-    <div class="pl-wk-main">
-        <div class="pl-wk-gutclip"><div class="pl-wk-gut" id="plWeekGut"></div></div>
-        <div class="pl-wk-scroll" id="plWeekScroll">
-            <div class="pl-wk-grid" id="plWeekGrid"></div>
-        </div>
-    </div>
+    <div class="pl-wk-heads" id="plWeekHeads"></div>
+    <div class="pl-wk-corpo" id="plWeekCorpo"></div>
 </section>
 
 <section class="pl-month" id="plMonthView" data-sb-not-overlay>
@@ -250,6 +237,11 @@ foreach (['base', 'griglia', 'liste', 'fogli', 'extra', 'responsive'] as $plCss)
     </button>
     <div class="pl-magenda-body" id="plMagendaBody"></div>
 </section>
+
+<!-- ============ PROGETTI ============
+     Il calendario dei progetti, lo stesso della pagina Progetti
+     (projects/calendario.js), montato qui la prima volta che lo si apre. -->
+<section class="pl-progetti" id="plProgetti" data-sb-not-overlay hidden><div id="plProgettiCal"></div></section>
 
 <!-- ============ PULSANTI FLOTTANTI ============ -->
 <div class="pl-fabs" id="plFabs">
@@ -278,8 +270,11 @@ foreach (['base', 'griglia', 'liste', 'fogli', 'extra', 'responsive'] as $plCss)
     </button>
     <div class="pl-fab-menu" id="plMenuCat"></div>
 
-    <button type="button" class="pl-fab pl-hidden" id="plFabFav" aria-label="<?php te('planner.progetti_preferiti'); ?>">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.2l2.3 4.9 5.2.7-3.8 3.7 1 5.3-4.7-2.6-4.7 2.6 1-5.3-3.8-3.7 5.2-.7z"/></svg>
+    <?php /* I progetti di oggi con le ore che il calendario dei progetti ha dato a
+             questo giorno (planner_api.php?ajax=day_projects). Era la stella dei preferiti:
+             quelli restano, in fondo allo stesso elenco. */ ?>
+    <button type="button" class="pl-fab" id="plFabFav" aria-label="<?php te('planner.progetti_del_giorno'); ?>">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 13.5L16 5.2a2 2 0 012.9-.3 2 2 0 01.2 2.9L12 15.6"/><path d="M9.5 13.5l2.5 2.1-1 2.4H7.2z"/><path d="M4.5 20.5h15"/></svg>
     </button>
     <div class="pl-fab-menu" id="plMenuFav"></div>
 
@@ -479,6 +474,8 @@ include __DIR__ . '/diario_giorno.php';
 /* Le stringhe che servono a planner.js. Va prima di PL_BOOT e prima dello
    motore del planner (planner_js.php): T() deve esistere quando parte. */
 echo standout_i18n_json(['comune', 'planner']);
+/* la sezione Progetti: il calendario dei progetti, montato da js/12_sezioni.js */
+include __DIR__ . '/../projects/calendario_incorpora.php';
 ?>
 <?php
 /* I dati della pagina. Se un testo salvato ha byte che non sono UTF-8 valido (un

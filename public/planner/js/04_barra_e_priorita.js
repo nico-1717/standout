@@ -328,7 +328,11 @@ function smartCreate(input) {
     var tmp = creaSubito(payload);
     input.value = '';
     input.blur();
-    if (p.date !== S.focusDate) goToDate(p.date, true); else renderDays();
+    if (S.view === 'month') {
+        S.focusDate = p.date;
+        S.monthCursor = p.date.slice(0, 7) + '-01';
+        renderMonth();
+    } else if (p.date !== S.focusDate) goToDate(p.date, S.view === 'day'); else renderDays();
     haptic(12);
     smartReport(p, start, end, S.locali[tmp] || eventoLocale(payload, null, tmp));
 }

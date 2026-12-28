@@ -401,11 +401,8 @@ function wxRedraw() {
     renderDays();
     renderWeekBits();
     renderGutterMeteo(null, S.focusDate);
-    /* la colonna delle ore della settimana è un'altra: accendendo il meteo
-       da lì, senza questo i tag comparivano solo al ridisegno dopo */
-    if (S.view === 'week') renderGutterMeteo($('plWeekGut'), S.focusDate);
     applyAmbient(true);
-    if (S.view === 'month') renderMonth();
+    ridisegnaVistaAperta();
 }
 
 function loadAmbient() {

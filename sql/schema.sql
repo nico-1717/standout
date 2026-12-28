@@ -1004,7 +1004,7 @@ CREATE TABLE `planner_calendars` (
   `keywords` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
   `def_repeat` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'none',
   `def_notify` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'none',
-  `role` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'ruolo speciale: study = ci vivono i blocchi del to study. NULL = calendario normale'
+  `role` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'ruolo speciale: planner = le cose del planner (abitudini, routine, ore dei progetti), study = i blocchi del to study. NULL = calendario normale'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------

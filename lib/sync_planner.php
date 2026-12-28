@@ -25,8 +25,9 @@ function sync_pcal_applica(int $uid, string $uuid, string $op, array $patch): ar
     $id = sync_id_da_uuid('planner_calendars', $uid, $uuid);
     if ($op === 'delete') {
         if ($id === null) return ['status' => 'applied'];
-        $chi = sec_one("SELECT is_default FROM planner_calendars WHERE id = ? AND user_id = ?", [$id, $uid], 'ii');
+        $chi = sec_one("SELECT is_default, role FROM planner_calendars WHERE id = ? AND user_id = ?", [$id, $uid], 'ii');
         if ($chi && (int)$chi['is_default'] === 1) return sync_rifiuto('validation', 'is_default', 'The main calendar cannot be deleted');
+        if ($chi && $chi['role'] === 'planner') return sync_rifiuto('validation', 'role', 'The planner cannot be deleted');
         // gli eventi non si perdono: passano al principale
         $princ = pl_default_calendar($uid);
         sec_q("UPDATE planner_events SET calendar_id = ? WHERE calendar_id = ? AND user_id = ?", [$princ, $id, $uid], 'iii');

@@ -2190,7 +2190,18 @@
     "wx_auto_sub_app": "Follows your live location. This phone can send its own position only after the next app build; until then the place updates when you open the planner on the website.",
     "wx_oggi_a": "Today in {posto}",
     "wx_vedi_previsioni": "See today's forecast",
-    "wx_pioggia_pct": "{n}% chance of rain"
+    "wx_pioggia_pct": "{n}% chance of rain",
+    "sezioni": "Sections",
+    "sez_calendario": "Calendar",
+    "sez_planner": "Planner",
+    "sez_progetti": "Projects",
+    "scegli_la_vista": "Choose the view",
+    "n_giorni_vista": "{n} days",
+    "progetti_del_giorno": "Projects of the day",
+    "gia_messo": "placed",
+    "resta_di": "{resta} left of {tot}",
+    "nessun_progetto_oggi": "No project hours on this day",
+    "preferiti": "Favourites"
   },
   "abitudini": {
     "abitudini": "Habits",

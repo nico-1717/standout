@@ -53,12 +53,16 @@ function pl_evento_salva(int $uid, array $in): array {
     $catId   = sec_int(($in['category_id'] ?? null), 0, PHP_INT_MAX, 0);
     $calId   = sec_int(($in['calendar_id'] ?? null), 0, PHP_INT_MAX, 0);
     if ($calId > 0 && !sec_owns('planner_calendars', $calId, $uid)) $calId = 0;
-    /* Chi non sceglie finisce nel principale, e ci finisce *scritto*: un
-       calendario nullo vorrebbe dire un evento che il filtro non può né
-       accendere né spegnere, cioè fuori da ogni calendario. */
-    if ($calId === 0) $calId = (int)(pl_default_calendar($uid) ?: 0);
+    /* chi modifica senza nominare il calendario (la durata di un passaggio di
+       routine, per esempio) non lo sta cambiando: resta quello che c'era */
+    if ($id > 0 && !array_key_exists('calendar_id', $in)) {
+        $gia = sec_one("SELECT calendar_id FROM planner_events WHERE id = ? AND user_id = ?", [$id, $uid], 'ii');
+        $calId = (int)($gia['calendar_id'] ?? 0);
+    }
     $projId  = sec_int(($in['project_id'] ?? null), 0, PHP_INT_MAX, 0);
     $habitId = sec_int(($in['habit_id'] ?? null), 0, PHP_INT_MAX, 0);
+    /* un'abitudine e' una cosa del planner, da qualunque parte arrivi */
+    if ($habitId > 0 && !pl_calendario_del_planner($uid, $calId)) $calId = pl_calendario_planner($uid);
     $imp     = sec_enum(($in['importance'] ?? null), ['normal', 'high', 'highest'], 'normal');
     $color   = ($in['color'] ?? null) ? sec_color(($in['color'] ?? null)) : null;
     $type    = sec_enum(($in['type'] ?? null), ['event', 'task'], 'event');
@@ -116,6 +120,11 @@ function pl_evento_salva(int $uid, array $in): array {
         }
     }
     
+    /* Chi non sceglie finisce nel principale, e ci finisce *scritto*: un
+       calendario nullo vorrebbe dire un evento che il filtro non può né
+       accendere né spegnere, cioè fuori da ogni calendario. */
+    if ($calId === 0) $calId = (int)(pl_default_calendar($uid) ?: 0);
+
     if ($title === '') $title = $habitId > 0 ? t('planner.tit_abitudine') : t('planner.tit_senza_titolo');
 
     /* --- CALCOLO DELLA REGOLA RRULE --- */

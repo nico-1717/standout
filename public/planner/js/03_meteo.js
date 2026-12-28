@@ -247,7 +247,7 @@ function wxTag(date) {
    e resta spazio per un numero solo, che è la massima. */
 function wxTagTesto(date, g) {
     var pezzi = [];
-    var uno = visibleDays() === 1 && S.view !== 'month';
+    var uno = visibleDays() === 1 && S.view === 'day';
     if (uno && date === S.today && WX.adesso
         && WX.adesso.temp !== null && WX.adesso.temp !== undefined) {
         pezzi.push(WX.adesso.temp + '°');

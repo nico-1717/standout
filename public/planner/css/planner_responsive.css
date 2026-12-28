@@ -62,42 +62,6 @@
 .pl-tipo-riga .pl-prio-seg{ margin-left:auto; min-width:0; }
 .pl-tipo-riga .pl-prio-seg button{ padding:3px 7px; font-size:10px; white-space:nowrap; }
 
-/* --- vista settimanale: gli eventi di tutto il giorno -----------------
-   Stavano nella fascia in alto, la stessa della vista giorno, e coprivano la
-   riga che dice quali sono i giorni — proprio la cosa che qui serve di più.
-
-   Non sono una riga della griglia: dentro la griglia `grid-auto-rows` li
-   stirava a un'ora intera, e da lì le righe degli orari smettevano di
-   corrispondere a quelle scritte a sinistra. Sono una striscia a sé, con le
-   stesse colonne, appiccicata in alto mentre si scorre. */
-.pl-wk-ad{
-    display:grid; will-change:transform;
-    background:var(--card);
-    border-bottom:.5px solid var(--hair-2);
-}
-.pl-wk-adcell{
-    border-left:.5px solid var(--hair);
-    overflow:hidden; padding:1px; display:flex; flex-direction:column; gap:1px;
-    background:var(--paper-2);
-}
-.pl-wk-adcell.pl-oggi{ background:var(--accent-wash); }
-.pl-wk-adcell.pl-scelto{ background:var(--paper); }
-.pl-wk-chip.pl-wk-chip-ad{ font-style:italic; }
-/* l'etichetta nella colonna delle ore: «gg», non un orario, perché questa
-   striscia non appartiene a nessuna ora. Si appiccica come la striscia,
-   se no scorrerebbe via e la fascia resterebbe senza nome. */
-.pl-wk-adlab{
-    display:flex; align-items:center; justify-content:flex-end;
-    padding-right:5px;
-    background:var(--card);
-    border-bottom:.5px solid var(--hair-2);
-    font-size:8px; letter-spacing:.1em; color:var(--ink-3);
-}
-/* l'angolo in alto a sinistra ospita il nome della fascia: da colonna a
-   colonna, se no l'etichetta e la striscia si scollano */
-.pl-wk-corner{ display:flex; flex-direction:column; justify-content:flex-end; }
-.pl-wk-topclip{ display:flex; flex-direction:column; justify-content:flex-end; }
-
 /* --- vista giorno: gli eventi di tutto il giorno, sezione a sé -------
    Occupa tutta la larghezza, come deve: le colonne dei giorni sono spostate
    di lato da una translateX scritta in JS, e togliere il posto della colonna
@@ -288,7 +252,7 @@
     box-shadow:0 2px 4px rgba(var(--ink-rgb, 76,70,63),.05);
 }
 /* in vista mese e settimana non c'è un giorno a cui si riferiscono */
-.pl-view-month .pl-avvisi, .pl-view-week .pl-avvisi{ display:none; }
+.pl-view-month .pl-avvisi, .pl-view-week .pl-avvisi, .pl-sez-projects .pl-avvisi{ display:none; }
 
 /* --- fascia di tutto il giorno: pallini a sinistra, aperta o chiusa --- */
 .pl-hcol-ad.pl-ad-aperta{ flex-direction:column; align-items:stretch; }

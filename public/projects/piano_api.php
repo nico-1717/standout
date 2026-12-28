@@ -184,10 +184,12 @@ function pn_impostazioni(int $uid): array {
     ];
 }
 
-/* Minuti già presi dal planner (lezioni, visite…) per ogni giorno: tolti
+/* Minuti già presi dal calendario (lezioni, visite…) per ogni giorno: tolti
    dal tempo libero. Si contano solo gli eventi veri, con orario, e quelli
    di tutto il giorno marcati importanti. Gli eventi che sono già blocchi di
-   studio (hanno un progetto) non si contano due volte. */
+   studio (hanno un progetto) non si contano due volte, e le cose del planner
+   (routine, pranzo, abitudini: calendario con ruolo 'planner') non tolgono
+   ore ai progetti: sono il modo in cui si riempie la giornata. */
 function pn_occupato(int $uid, string $da, string $a): array {
     $out = [];
     $righe = sec_all("SELECT event_date, is_all_day, importance,
@@ -195,7 +197,10 @@ function pn_occupato(int $uid, string $da, string $a): array {
                       FROM planner_events
                       WHERE user_id = ? AND event_date BETWEEN ? AND ?
                         AND rrule IS NULL AND COALESCE(is_cancelled,0) = 0
-                        AND item_type = 'event' AND project_id IS NULL AND COALESCE(is_completed,0) = 0",
+                        AND item_type = 'event' AND project_id IS NULL AND COALESCE(is_completed,0) = 0
+                        AND habit_id IS NULL AND routine_group IS NULL
+                        AND NOT EXISTS (SELECT 1 FROM planner_calendars pcr
+                                        WHERE pcr.id = planner_events.calendar_id AND pcr.role IN ('planner','study'))",
                      [$uid, $da, $a], 'iss');
     foreach ($righe as $r) {
         $g = (string)$r['event_date'];

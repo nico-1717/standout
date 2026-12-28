@@ -909,6 +909,14 @@ function gc_target_for(array $ev, array $modes, string $dedicatedId, array $push
         return $suo !== null && $suo !== '' ? (string)$suo : null;
     }
 
+    /* Le cose del planner (abitudini, routine, ore dei progetti) non sono
+       appuntamenti: su Google ci va solo la meta' calendario. Chi c'era gia'
+       andato prima della divisione viene tolto al primo giro. */
+    if (!empty($ev['habit_id']) || !empty($ev['routine_group']) || ($ev['item_type'] ?? '') === 'task'
+        || (!empty($push['planner']) && (int)($ev['calendar_id'] ?? 0) === $push['planner'])) {
+        return null;
+    }
+
     /* «Importanti» e «importantissimi» si scelgono come fossero calendari a
        sé, e battono il calendario di appartenenza: dire «gli importantissimi
        vanno nel principale di Google» è una regola più mirata di «il
@@ -1183,19 +1191,10 @@ function gc_push(int $uid, string $token, array $acc): array {
     foreach (gc_push_livelli($uid) as $liv => $ref) {
         if ($ref !== '') $push['livello_' . $liv] = $ref;
     }
+    $calPlanner = sec_one("SELECT id FROM planner_calendars WHERE user_id = ? AND role = 'planner' ORDER BY id LIMIT 1", [$uid], 'i');
+    if ($calPlanner) $push['planner'] = (int)$calPlanner['id'];
     $from = date('Y-m-d', strtotime('-' . GC_WINDOW_BACK . ' days'));
     $to   = date('Y-m-d', strtotime('+' . GC_WINDOW_FWD . ' days'));
-
-    /* Le routine inserite prima che avessero un calendario non sono mai
-       arrivate su Google, e risultano gia' "viste". Si danno al principale e
-       si segnano da mandare: succede una volta sola, poi il calendario c'e'. */
-    $principale = gc_calendario_principale($uid);
-    if ($principale !== null) {
-        sec_q("UPDATE planner_events SET calendar_id = ?, google_synced_at = NULL
-                WHERE user_id = ? AND routine_group IS NOT NULL AND calendar_id IS NULL
-                  AND google_origin = 0 AND event_date BETWEEN ? AND ?",
-              [$principale, $uid, $from, $to], 'iiss');
-    }
 
     /* "Da mandare" vuol dire toccato qui dopo l'ultimo allineamento.
        Il confronto è stretto perché le scritture di servizio (quelle che
@@ -1693,7 +1692,8 @@ if ($ajax === 'calendars') {
        di quattro righe vorrebbe dire tirarsi dietro tutta la pagina */
     $miei = [];
     foreach (sec_all("SELECT id, name, color, is_default, google_push_ref
-                      FROM planner_calendars WHERE user_id = ? ORDER BY is_default DESC, name",
+                      FROM planner_calendars WHERE user_id = ? AND (role IS NULL OR role <> 'planner')
+                      ORDER BY is_default DESC, name",
                      [$uid], 'i') as $c) {
         $miei[] = [
             'id'         => (int)$c['id'],

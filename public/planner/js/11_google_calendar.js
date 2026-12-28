@@ -318,7 +318,7 @@ function runSync(quiet) {
             if (r.failed) toast(T('planner.eventi_non_accettati', {n: r.failed}));
         }
         S.weekCache = {};
-        loadWeek(monday(S.focusDate), true).then(function () { if (S.view === 'month') renderMonth(); });
+        loadWeek(monday(S.focusDate), true).then(function () { ridisegnaVistaAperta(); });
         return r;
     });
 }

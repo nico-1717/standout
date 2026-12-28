@@ -7,21 +7,26 @@
 /* ------------------------------------------------------------------ */
 
 function setView(v) {
+    if (S.sez === 'planner') S.piuGiorni = v === 'days';
+    if (v === 'days') v = 'day';
     S.view = v;
+    applicaGiorni();
     disarmaSeFuoriPosto();
     document.body.classList.toggle('pl-view-month', v === 'month');
     document.body.classList.toggle('pl-view-week', v === 'week');
     var vb = $('plViewBtn');
     vb.classList.toggle('pl-on', v === 'month');
-    vb.setAttribute('aria-label', v === 'month' ? T('planner.torna_alla_settimana') : T('planner.passa_alla_vista_mese'));
+    vb.setAttribute('aria-label', T('planner.scegli_la_vista'));
     scriviVista();
     if (v === 'week') {
         closeMonthAgenda();
         $('plMonthsBar').classList.remove('pl-open');
         renderWeek();
+        renderAllDay();
     } else if (v === 'month') {
         S.monthCursor = S.focusDate.slice(0, 7) + '-01';
         renderMonth();
+        renderAllDay();
     } else {
         closeMonthAgenda();
         $('plMonthsBar').classList.remove('pl-open');
@@ -36,593 +41,156 @@ function setView(v) {
     renderWeekBits();
 }
 
-/* Sul tasto delle viste c'e' scritto dove si e': Giorno, Settimana o Mese. */
+/* Sul tasto delle viste c'e' scritto dove si e': Mese, Settimana, Giorno, «3 giorni». */
+function nomeVista(v) {
+    return v === 'month' ? T('planner.mese') : v === 'week' ? T('planner.settimana_2')
+        : v === 'days' ? T('planner.n_giorni_vista', { n: schermoLargo() ? Math.max(2, Math.min(7, S.settings.days_visible || 3)) : 3 })
+        : T('planner.giorno');
+}
 function scriviVista() {
     var lab = $('plViewLab');
-    if (!lab) return;
-    lab.textContent = S.view === 'month' ? T('planner.mese')
-        : (S.view === 'week' ? T('planner.settimana_breve') : T('planner.giorno'));
+    if (lab) lab.textContent = nomeVista(vistaAdesso());
 }
 
 /* ------------------------------------------------------------------ */
-/* Vista settimanale a tabella (solo telefono in verticale)            */
+/* La settimana del calendario                                         */
 /* ------------------------------------------------------------------ */
-/* Sette giorni in colonna e le ore in riga. Serve dove la griglia a orari è
-   troppo stretta per leggersi e il mese troppo grosso per dire a che ora
-   sono le cose.
-
-   Si disegna una finestra di WK_GIORNI giorni con il giorno scelto in mezzo,
-   e si scorre di giorno in giorno con l'aggancio dello scorrimento: il giorno
-   scelto è quello che si ferma a sinistra. Quando ci si avvicina a un bordo
-   la finestra viene ridisegnata intorno al nuovo giorno, così lo scorrimento
-   non finisce mai. */
-var WK_GIORNI = 21, WK_PRIMA = 7;   // quanti giorni in tutto, e quanti prima
-/* `zoomando` dice che due dita stanno cambiando l'altezza della riga: in quel
-   momento la posizione verticale la scrive l'ancoraggio dello zoom, e il
-   trascinamento a un dito deve stare fermo. Il verso del gesto non sta qui
-   ma dentro il gesto stesso, che dura quanto il dito. */
-var WK = { riga: 44, inizio: null, zoomando: false, adH: 0 };
-var wkScrollTimer = null;
-
-/* Porta l'orario `min` all'altezza `clientY` dello schermo. È il gemello di
-   scrollToMinuteAt() della vista giorno, ma contato in altezze di riga
-   invece che in pixel al minuto: qui una riga è un'ora, ed è quella la
-   misura che lo zoom cambia.
-   `scTop` e `scH` arrivano da fuori perché si misurano una volta sola,
-   all'inizio del gesto: leggerli a ogni fotogramma vorrebbe dire far rifare
-   i conti al browser proprio mentre sta disegnando. Anche il fondo si
-   calcola invece di misurarlo — il contenuto è alto ventiquattro righe e non
-   c'è niente da chiedere a nessuno. */
-function wkScrollToMinuteAt(min, clientY, scTop, scH) {
-    var sc = $('plWeekScroll');
-    if (!sc) return;
-    var y = (min / 60) * WK.riga - (clientY - scTop);
-    var giu = Math.max(0, 24 * WK.riga - scH);
-    sc.scrollTop = Math.max(0, Math.min(giu, y));
-}
-
-function isSchermoStretto() {
-    return window.matchMedia('(max-width: 700px) and (orientation: portrait)').matches;
-}
-
+/* Sette colonne, da lunedi' a domenica, e sotto ogni giorno i suoi eventi uno
+   sotto l'altro, senza griglia delle ore: qui si guarda «che cosa ho questa
+   settimana», gli orari li ha scritti ogni evento. Quello che dura piu' giorni
+   e' una striscia sola che attraversa le colonne (la stessa geometria del
+   mese: corsieDellaSettimana). */
 function renderWeek() {
-    var grid = $('plWeekGrid'), heads = $('plWeekHeads'), gut = $('plWeekGut');
-    if (!grid || !heads || !gut) return;
-    var inizio = addDays(S.focusDate, -WK_PRIMA);
-    WK.inizio = inizio;
+    var heads = $('plWeekHeads'), corpo = $('plWeekCorpo');
+    if (!heads || !corpo) return;
+    var inizio = monday(S.focusDate);
+    if (!S.weekCache[inizio]) loadWeek(inizio).then(function () {
+        if (S.view === 'week' && monday(S.focusDate) === inizio) renderWeek();
+    });
 
-    /* La finestra copre più settimane di quella caricata. Si guarda quali
-       mancano davvero e si chiedono solo quelle: al ritorno si ridisegna una
-       volta sola, e siccome al secondo giro non ne manca più nessuna il giro
-       si ferma da sé invece di rincorrersi. */
-    var viste = {}, mancanti = [];
-    for (var d = 0; d < WK_GIORNI; d += 1) {
-        var m = monday(addDays(inizio, d));
-        if (viste[m]) continue;
-        viste[m] = 1;
-        if (!S.weekCache[m]) mancanti.push(m);
-    }
-    if (mancanti.length) {
-        Promise.all(mancanti.map(function (x) { return loadWeek(x); })).then(function () {
-            if (S.view === 'week') renderWeek();
-        });
-    }
-
-    var colonne = 'repeat(' + WK_GIORNI + ', var(--wk-col))';
-    grid.style.gridTemplateColumns = colonne;
-    heads.style.gridTemplateColumns = colonne;
-    grid.style.setProperty('--wk-row', WK.riga + 'px');
-
-    /* --- intestazioni --- */
     heads.innerHTML = '';
-    for (var i = 0; i < WK_GIORNI; i++) {
+    for (var i = 0; i < 7; i++) {
         var date = addDays(inizio, i);
-        var dd = parseIso(date);
-        var head = el('button', 'pl-wk-head' + (date === S.today ? ' pl-oggi' : ''));
+        var head = el('button', 'pl-wk-head' + (date === S.today ? ' pl-oggi' : '') + (date === S.focusDate ? ' pl-scelto' : ''));
         head.type = 'button';
         head.dataset.date = date;
         head.appendChild(el('span', 'pl-wk-dow', GIORNI[dowIndex(date)].slice(0, 3)));
-        head.appendChild(el('span', 'pl-wk-num', String(dd.getDate())));
-        var tutti = (S.events[date] || []).filter(inFascia);
-        if (tutti.length) {
-            var pt = el('span', 'pl-wk-allday');
-            pt.style.setProperty('--ev', evColor(tutti[0]));
-            head.appendChild(pt);
+        var riga = el('span', 'pl-wk-riga');
+        riga.appendChild(el('span', 'pl-wk-num', String(parseIso(date).getDate())));
+        var g = WX.on ? WX.giorni[date] : null;
+        if (g) {
+            var nome = wxIconaNome(g.icon, date, null, g.tmax);
+            var ic = el('span', 'pl-wx pl-wk-wx' + wxClasse(nome));
+            ic.innerHTML = WX_ICONE[nome] || WX_ICONE.nubi;
+            ic.setAttribute('aria-label', g.label);
+            riga.appendChild(ic);
         }
-        head.addEventListener('click', function () {
-            S.focusDate = this.dataset.date;
-            setView('day');
-        });
+        head.appendChild(riga);
+        head.addEventListener('click', function () { entraNelGiorno(this.dataset.date, null); });
         heads.appendChild(head);
     }
 
-    /* --- la riga di tutto il giorno, sopra le 00 --- */
-    var adPerGiorno = [], adQualcuno = false;
-    for (var a = 0; a < WK_GIORNI; a++) {
-        var dAd = addDays(inizio, a);
-        var listAd = (S.events[dAd] || []).filter(inFascia);
-        adPerGiorno.push({ date: dAd, list: listAd });
-        if (listAd.length) adQualcuno = true;
-    }
-    /* La riga esiste solo se c'è qualcosa da metterci: una fascia vuota sopra
-       le 00 ruberebbe altezza agli orari tutti i giorni per niente. */
-    WK.adH = adQualcuno ? Math.min(3, adPerGiorno.reduce(function (m, g) {
-        return Math.max(m, g.list.length);
-    }, 0)) * 15 + 6 : 0;
-
-    /* --- colonna delle ore --- */
-    gut.innerHTML = '';
-    gut.style.setProperty('--wk-row', WK.riga + 'px');
-    for (var o = 0; o < 24; o++) {
-        var riga = el('div', 'pl-wk-ora');
-        riga.appendChild(el('span', 'pl-wk-ora-n', (o < 10 ? '0' : '') + o));
-        gut.appendChild(riga);
-    }
-    /* il tempo di quell'ora accanto all'ora, come nella vista giorno */
-    renderGutterMeteo(gut, S.focusDate);
-
-    /* Rifare la griglia azzera lo scorrimento verticale: dopo uno zoom si
-       tornava a mezzanotte proprio mentre si stava guardando il pomeriggio.
-       Lo si tiene da parte e lo si rimette, con le righe già alte quanto
-       devono essere. */
-    var scPrima = $('plWeekScroll');
-    var altezzaPrima = scPrima ? scPrima.scrollTop : 0;
-
-    /* --- celle --- */
-    grid.innerHTML = '';
-    for (var h = 0; h < 24; h++) {
-        for (var k = 0; k < WK_GIORNI; k++) {
-            grid.appendChild(wkCella(addDays(inizio, k), h));
-        }
-    }
-
-    /* La fascia di tutto il giorno NON è una riga della griglia.
-       Dentro la griglia veniva stirata a un'ora intera da `grid-auto-rows`, e
-       da lì le righe degli orari smettevano di corrispondere a quelle scritte
-       nella colonna a sinistra. Adesso è una striscia sua, appiccicata in alto
-       mentre si scorre — in sovraimpressione, come chiesto — con le stesse
-       colonne della griglia così resta allineata. */
-    var vecchiaAd = $('plWeekAllDay');
-    if (vecchiaAd) vecchiaAd.parentNode.removeChild(vecchiaAd);
-    var vecchiaEt = $('plWeekAllDayLab');
-    if (vecchiaEt) vecchiaEt.parentNode.removeChild(vecchiaEt);
-    if (WK.adH) {
-        var fascia = el('div', 'pl-wk-ad');
-        fascia.id = 'plWeekAllDay';
-        fascia.style.gridTemplateColumns = colonne;
-        fascia.style.height = WK.adH + 'px';
-        adPerGiorno.forEach(function (g) {
-            var cAd = el('div', 'pl-wk-adcell'
-                + (g.date === S.today ? ' pl-oggi' : '')
-                + (g.date === S.focusDate ? ' pl-scelto' : ''));
-            cAd.dataset.date = g.date;
-            g.list.slice(0, 3).forEach(function (ev) {
-                var b2 = el('div', 'pl-wk-chip pl-wk-chip-ad' + (ev.done ? ' pl-done' : ''), ev.title || T('planner.senza_titolo_l'));
-                b2.style.setProperty('--ev', evColor(ev));
-                b2.dataset.id = ev.id;
-                b2.dataset.date = ev.date || g.date;
-                cAd.appendChild(b2);
+    var sett = corsieDellaSettimana(inizio);
+    var su = corpo.scrollTop;
+    corpo.innerHTML = '';
+    var tavola = el('div', 'pl-wk-tavola');
+    for (var k = 0; k < 7; k++) tavola.appendChild(wkColonna(addDays(inizio, k), k, sett));
+    if (sett.corsie.length) {
+        var strato = stricheDellaSettimana(inizio, sett.corsie);
+        strato.classList.add('pl-wk-strisce');
+        Array.prototype.forEach.call(strato.querySelectorAll('.pl-mspan'), function (b) {
+            b.addEventListener('click', function (e) {
+                e.stopPropagation();
+                var ev = trovaEvento(+b.dataset.id || b.dataset.id, b.dataset.date);
+                if (ev) openEventSheet(ev, null);
             });
-            if (g.list.length > 3) cAd.appendChild(el('div', 'pl-wk-piu', '+' + (g.list.length - 3)));
-            fascia.appendChild(cAd);
         });
-        /* Va nell'intestazione, non dentro lo scorrevole.
-           `position: sticky` non poteva funzionare: la colonna delle ore non
-           scorre davvero, la sposta una translateY scritta a mano, e sticky
-           non sa niente di quella. Risultato: la fascia scorreva via con gli
-           orari e gli eventi di tutto il giorno sembravano avere un orario.
-           Qui invece sta sopra la griglia e non si muove mai in verticale. */
-        var clip = document.querySelector('.pl-wk-topclip');
-        if (clip) clip.appendChild(fascia);
-
-        var corner = document.querySelector('.pl-wk-corner');
-        if (corner) {
-            var et = el('div', 'pl-wk-adlab', 'gg');
-            et.id = 'plWeekAllDayLab';
-            et.style.height = WK.adH + 'px';
-            corner.appendChild(et);
-        }
+        tavola.appendChild(strato);
     }
-
-    var sc = $('plWeekScroll');
-    if (sc) {
-        sc.scrollLeft = WK_PRIMA * wkLarghezzaCol();
-        sc.scrollTop = Math.max(0, Math.min(24 * WK.riga - sc.clientHeight, altezzaPrima));
-        wkSegue();
-    }
-    wkSegnaScelto();
-    wkLineaAdesso();
-    /* la scena della barra in alto racconta il giorno scelto anche qui */
-    applyAmbient();
+    corpo.appendChild(tavola);
+    corpo.scrollTop = su;
 }
 
-/* La riga di adesso, che nella vista giorno c'è da sempre e qui mancava.
-
-   Sono due righe e non una. Quella pallida attraversa tutta la striscia
-   perché l'ora è la stessa in tutte le colonne, e serve a leggere «a che
-   altezza siamo» anche mentre si guarda giovedì; quella marcata, con il
-   pallino, sta solo sulla colonna di oggi, perché è lì e solo lì che quella
-   riga vuol dire «adesso» e non «la stessa ora di un altro giorno».
-
-   La posizione orizzontale si scrive con `calc(var(--wk-col) * n)` invece di
-   misurare la colonna: la larghezza la sa già il CSS, e chiederla al browser
-   in un ridisegno sarebbe un calcolo di layout in più per niente. */
-function wkLineaAdesso() {
-    var grid = $('plWeekGrid');
-    if (!grid) return;
-    var vecchie = grid.querySelectorAll('.pl-wk-now');
-    for (var v = 0; v < vecchie.length; v++) vecchie[v].parentNode.removeChild(vecchie[v]);
-    if (!WK.inizio) return;
-
-    var ora = new Date();
-    var min = ora.getHours() * 60 + ora.getMinutes();
-    /* Nessun correttivo per la fascia di tutto il giorno: sta fuori dalla
-       griglia e la riga si misura dentro la griglia, che comincia sotto. */
-    var top = (min / 60) * WK.riga;
-
-    var riga = el('div', 'pl-wk-now');
-    riga.style.top = top + 'px';
-    grid.appendChild(riga);
-
-    /* oggi può essere fuori dalla finestra disegnata: in quel caso la riga
-       marcata non c'è, e resta solo quella pallida */
-    var i = diffDays(WK.inizio, S.today);
-    if (i < 0 || i >= WK_GIORNI) return;
-    var oggi = el('div', 'pl-wk-now pl-wk-now-oggi');
-    oggi.style.top = top + 'px';
-    oggi.style.left = 'calc(var(--wk-col) * ' + i + ')';
-    oggi.style.width = 'var(--wk-col)';
-    grid.appendChild(oggi);
+function wkColonna(date, k, sett) {
+    var col = el('div', 'pl-wk-col' + (date === S.today ? ' pl-oggi' : '') + (date < S.today ? ' pl-passato' : ''));
+    col.dataset.date = date;
+    /* il posto delle strisce che passano di qui: solo in questa colonna, cosi'
+       un viaggio di sabato non spinge giu' gli eventi del lunedi' */
+    var quante = 0;
+    sett.corsie.forEach(function (corsia, n) {
+        corsia.forEach(function (p) { if (k >= p.col && k < p.col + p.lung) quante = Math.max(quante, n + 1); });
+    });
+    if (quante) {
+        var vuoto = el('div', 'pl-wk-vuoto');
+        vuoto.style.height = 'calc(' + quante + ' * var(--wk-corsia))';
+        col.appendChild(vuoto);
+    }
+    eventsOf(date).forEach(function (ev) {
+        if (ev.giorno_tot > 1 && sett.conBarra[ev.id]) return;
+        var b = el('button', 'pl-wk-ev' + (ev.done ? ' pl-done' : '')
+            + (ev.importance === 'high' ? ' pl-ev-high' : '') + (ev.importance === 'highest' ? ' pl-ev-highest' : ''));
+        b.type = 'button';
+        b.style.setProperty('--ev', evColor(ev));
+        if (S.inAttesa && (S.inAttesa[ev.id] || (ev.uid && S.inAttesa[ev.uid]))) b.classList.add('pl-attesa');
+        if (!ev.all_day) b.appendChild(el('span', 'pl-wk-ev-h', ev.start));
+        b.appendChild(el('span', 'pl-wk-ev-t', ev.title || T('planner.senza_titolo')));
+        b.title = (ev.all_day ? '' : ev.start + ' – ' + ev.end + ' · ') + (ev.title || '');
+        b.addEventListener('click', function (e) { e.stopPropagation(); openEventSheet(ev, null); });
+        col.appendChild(b);
+    });
+    col.addEventListener('click', function () {
+        if (Date.now() - wkMossoA < 400) return;
+        openEventSheet(null, { date: date, start: '09:00', end: '10:00' });
+    });
+    return col;
 }
 
-/* Una casella: gli eventi che cominciano in quell'ora. Quando sono troppi
-   per lo spazio, i meno importanti si stringono in un solo mucchietto —
-   toccandolo si aprono tutti. È la stessa idea del compattamento nella
-   griglia a orari: in una casella alta quaranta pixel tre nomi non ci
-   stanno, e stamparli lo stesso vorrebbe dire non leggerne nessuno. */
-function wkCella(giorno, h) {
-    var cella = el('div', 'pl-wk-cell'
-        + (giorno === S.today ? ' pl-oggi' : '')
-        + (giorno === S.focusDate ? ' pl-scelto' : ''));
-    cella.dataset.date = giorno;
-    cella.dataset.ora = h;
-
-    /* un evento a cavallo della mezzanotte compare all'ora in cui comincia
-       il suo pezzo di oggi: il 28 a mezzanotte, non di nuovo alle 11 */
-    var dentro = (S.events[giorno] || []).filter(function (ev) {
-        return !inFascia(ev) && Math.floor(toMin(pezzoDelGiorno(ev, giorno).start) / 60) === h;
-    });
-    /* prima i più importanti, e a parità i più lunghi: se qualcosa deve
-       finire nel mucchietto, che sia il meno significativo */
-    var peso = { highest: 0, high: 1, normal: 2, low: 3 };
-    dentro.sort(function (a, b) {
-        var pa = peso[a.importance] !== undefined ? peso[a.importance] : 2;
-        var pb = peso[b.importance] !== undefined ? peso[b.importance] : 2;
-        if (pa !== pb) return pa - pb;
-        return durataMinuti(b) - durataMinuti(a);
-    });
-
-    var posti = Math.max(1, Math.floor((WK.riga - 2) / 13));
-    var mostrati = dentro.length > posti ? dentro.slice(0, posti - 1) : dentro;
-
-    mostrati.forEach(function (ev) {
-        var chip = el('div', 'pl-wk-chip');
-        chip.style.setProperty('--ev', evColor(ev));
-        if (ev.done) chip.classList.add('pl-done');
-        chip.textContent = ev.title || T('planner.senza_titolo');
-        chip.addEventListener('click', function (e) {
-            e.stopPropagation();
-            openEventSheet(ev, null);
-        });
-        cella.appendChild(chip);
-    });
-
-    var restano = dentro.slice(mostrati.length);
-    if (restano.length) {
-        var piu = el('div', 'pl-wk-piu', '+' + restano.length);
-        piu.addEventListener('click', function (e) {
-            e.stopPropagation();
-            miniPopup(restano);
-        });
-        cella.appendChild(piu);
-    }
-
-    cella.addEventListener('click', function () {
-        var oo = parseInt(this.dataset.ora, 10);
-        openEventSheet(null, {
-            date: this.dataset.date,
-            start: toHM(oo * 60), end: toHM(Math.min(1439, oo * 60 + 60))
-        });
-    });
-    return cella;
+/* Avanti e indietro di una settimana, con lo stesso scivolo del mese. */
+var wkMossoA = 0;
+function settimanaPasso(verso) {
+    var v = $('plWeekView'), cls = verso > 0 ? 'pl-slide-left' : 'pl-slide-right';
+    v.classList.add(cls);
+    setTimeout(function () {
+        v.classList.remove(cls);
+        goToDate(addDays(S.focusDate, 7 * verso), false);
+    }, 160);
 }
-
-function wkLarghezzaCol() {
-    var h = $('plWeekHeads');
-    var c = h ? h.querySelector('.pl-wk-head') : null;
-    return c ? c.getBoundingClientRect().width : 1;
-}
-
-/* Intestazioni e colonna delle ore seguono lo scorrimento a mano: è il
-   prezzo per averle fuori dalla griglia, ed è una scrittura sola per gesto. */
-function wkSegue() {
-    var sc = $('plWeekScroll'), heads = $('plWeekHeads'), gut = $('plWeekGut');
-    if (!sc || !heads || !gut) return;
-    heads.style.transform = 'translateX(' + (-sc.scrollLeft) + 'px)';
-    var fascia = $('plWeekAllDay');
-    if (fascia) fascia.style.transform = 'translateX(' + (-sc.scrollLeft) + 'px)';
-    gut.style.transform = 'translateY(' + (-sc.scrollTop) + 'px)';
-}
-
-(function wkScorrimento() {
-    var sc = $('plWeekScroll');
-    if (!sc) return;
-
-    /* ==================================================================
-       Lo scorrimento della settimana è fatto a mano, con i puntatori, e
-       non è più quello del browser. Tre cose lo chiedevano insieme, e
-       nessuna delle tre si poteva ottenere con lo scorrimento nativo:
-
-       - UN VERSO PER VOLTA. Con lo scorrimento del browser il verso
-         perdente si può solo rimettere a posto *dopo* che si è mosso, e su
-         iOS toccare la posizione in mezzo a un lancio lo interrompe: si
-         finiva a scorrere in diagonale, e certi lanci morivano a metà (era
-         questo, e non un limite di giorni, a far sembrare che oltre il
-         terzo giorno la striscia fosse bloccata).
-       - IL GIORNO SI SCEGLIE QUANDO SI ALZA IL DITO. A metà strada fra due
-         colonne non c'è nessun giorno da scegliere; sceglierlo lo stesso a
-         ogni fotogramma faceva ballare intestazioni, colonna delle ore e
-         scena in alto mentre il dito era ancora giù.
-       - L'AGGANCIO ALLA COLONNA DEVE ESSERE NOSTRO, se no lo scatto del
-         browser (`scroll-snap`) e il nostro si contendono la stessa
-         posizione e vince a caso uno dei due.
-
-       In cambio si perde lo slancio nativo, e quindi ce lo facciamo noi:
-       sono venti righe, e almeno si ferma dove diciamo. Il riquadro ha
-       `overflow:hidden` e `touch-action:none` nel CSS — resta scorrevole da
-       codice, che è tutto quello che serve.
-       ================================================================== */
-    var g = null;      // il gesto in corso, con tutte le misure prese all'inizio
-    var anim = null;   // slancio o aggancio in corso
-
-    function fermaAnim() { if (anim) { cancelAnimationFrame(anim); anim = null; } }
-
-    /* Un'animazione sola per tutt'e due i versi: si parte da dove si è e si
-       arriva dove si deve, con la frenata dolce. `poi` scatta a fine corsa —
-       ed è lì, e solo lì, che il giorno cambia. */
-    function animaA(x, y, ms, poi) {
-        fermaAnim();
-        var x0 = sc.scrollLeft, y0 = sc.scrollTop, t0 = 0;
-        function passo(t) {
-            if (!t0) t0 = t;
-            var k = Math.min(1, (t - t0) / ms);
-            var e = 1 - Math.pow(1 - k, 3);
-            if (x !== null) sc.scrollLeft = x0 + (x - x0) * e;
-            if (y !== null) sc.scrollTop = y0 + (y - y0) * e;
-            wkSegue();
-            if (k < 1) { anim = requestAnimationFrame(passo); return; }
-            anim = null;
-            if (poi) poi();
-        }
-        anim = requestAnimationFrame(passo);
-    }
-
-    /* Il giorno scelto. Si arriva qui a gesto finito e a striscia ferma:
-       l'indice della colonna è esatto, non c'è niente da indovinare. */
-    function scegliGiorno(i) {
-        var nuovo = addDays(WK.inizio, i);
-        if (nuovo === S.focusDate) return;
-        S.focusDate = nuovo;
-        renderWeekBits();
-        /* Vicino a un bordo la finestra si rifà intorno al giorno nuovo.
-
-           Il bordo destro non è l'ultima colonna disegnata ma l'ultima a cui
-           si può *arrivare*: con ventun colonne e sette in vista, la striscia
-           si ferma alla quattordicesima, e la soglia scritta sul totale
-           (`i > 17`) non veniva mai raggiunta. Risultato: la finestra non si
-           rifaceva mai in avanti e dopo qualche giorno si sbatteva contro il
-           muro, mentre all'indietro tutto funzionava. Qui l'ultima colonna
-           raggiungibile si calcola da quante ne stanno sullo schermo. */
-        var largh = wkLarghezzaCol();
-        var inVista = Math.max(1, Math.round(sc.clientWidth / Math.max(1, largh)));
-        var ultima = Math.max(1, WK_GIORNI - inVista);
-        if (i < 3 || i > ultima - 3) renderWeek();
-        else {
-            wkSegnaScelto();
-            /* colonna delle ore e scena in alto parlano del giorno scelto:
-               senza questo restavano su quello di prima */
-            renderGutterMeteo($('plWeekGut'), S.focusDate);
-            applyAmbient();
-        }
-    }
-
-    sc.addEventListener('pointerdown', function (e) {
-        if (WK.zoomando) return;
-        if (e.pointerType === 'mouse' && e.button !== 0) return;
-        fermaAnim();
-        /* tutte le misure del gesto si prendono qui, una volta: dentro il
-           movimento si fanno solo conti e scritture */
-        var w = wkLarghezzaCol();
-        g = {
-            id: e.pointerId,
-            x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: e.timeStamp,
-            left: sc.scrollLeft, top: sc.scrollTop, w: w,
-            mx: Math.max(0, WK_GIORNI * w - sc.clientWidth),
-            my: Math.max(0, 24 * WK.riga - sc.clientHeight),
-            asse: null, vx: 0, vy: 0, mosso: false
-        };
-        try { sc.setPointerCapture(e.pointerId); } catch (err) {}
-    });
-
-    sc.addEventListener('pointermove', function (e) {
-        if (!g || e.pointerId !== g.id || WK.zoomando) return;
-        var dx = e.clientX - g.x, dy = e.clientY - g.y;
-        if (g.asse === null) {
-            /* sei pixel di soglia: sotto, il verso non lo sa nemmeno chi sta
-               toccando, e deciderlo lì vorrebbe dire tirare a sorte */
-            if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
-            g.asse = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
-            g.mosso = true;
-        }
-        var dt = Math.max(1, e.timeStamp - g.t);
-        g.vx = (e.clientX - g.lx) / dt;
-        g.vy = (e.clientY - g.ly) / dt;
-        g.t = e.timeStamp; g.lx = e.clientX; g.ly = e.clientY;
-        if (g.asse === 'x') sc.scrollLeft = Math.max(0, Math.min(g.mx, g.left - dx));
-        else                sc.scrollTop  = Math.max(0, Math.min(g.my, g.top - dy));
-        wkSegue();
-    });
-
-    function fine(e) {
-        if (!g || e.pointerId !== g.id) return;
-        var gg = g; g = null;
-        if (!gg.asse) return;              // un tocco fermo: era un tocco, non un gesto
-        if (gg.asse === 'x') {
-            var w = Math.max(1, gg.w);
-            var i = Math.round(sc.scrollLeft / w);
-            /* un colpo secco vale un giorno anche se il dito non è arrivato a
-               metà colonna: è il gesto con cui si sfoglia, e pretendere metà
-               strada lo farebbe sembrare rotto */
-            if (Math.abs(gg.vx) > 0.4) {
-                i = gg.vx < 0 ? Math.ceil(sc.scrollLeft / w) : Math.floor(sc.scrollLeft / w);
-            }
-            i = Math.max(0, Math.min(WK_GIORNI - 1, i));
-            animaA(i * w, null, 220, function () { scegliGiorno(i); });
-        } else {
-            /* slancio verticale con attrito: si ferma da sé o contro il
-               fondo, e non c'è nessun giorno da scegliere */
-            var v = gg.vy * 16;
-            (function passo() {
-                v *= 0.94;
-                if (Math.abs(v) < 0.4) { anim = null; return; }
-                var y = sc.scrollTop - v;
-                var lim = Math.max(0, Math.min(gg.my, y));
-                sc.scrollTop = lim;
-                wkSegue();
-                if (Math.abs(lim - y) > 0.5) { anim = null; return; }   // muro
-                anim = requestAnimationFrame(passo);
-            })();
-        }
-    }
-    sc.addEventListener('pointerup', fine);
-    sc.addEventListener('pointercancel', fine);
-
-    /* Con il riquadro non più scorrevole da sé, la rotellina e il tappetino
-       del computer resterebbero senza risposta. */
-    sc.addEventListener('wheel', function (e) {
-        if (WK.zoomando) return;
-        fermaAnim();
-        var my = Math.max(0, 24 * WK.riga - sc.clientHeight);
-        var mx = Math.max(0, WK_GIORNI * wkLarghezzaCol() - sc.clientWidth);
-        if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-            sc.scrollLeft = Math.max(0, Math.min(mx, sc.scrollLeft + e.deltaX));
-        } else {
-            sc.scrollTop = Math.max(0, Math.min(my, sc.scrollTop + e.deltaY));
-        }
-        wkSegue();
+(function wkSfoglia() {
+    var v = $('plWeekView');
+    if (!v) return;
+    var x0 = null, y0 = 0;
+    v.addEventListener('touchstart', function (e) {
+        if (e.touches.length !== 1) { x0 = null; return; }
+        x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+    }, { passive: true });
+    v.addEventListener('touchend', function (e) {
+        if (x0 === null) return;
+        var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+        x0 = null;
+        if (Math.abs(dx) < 46 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+        wkMossoA = Date.now();
+        haptic(8);
+        settimanaPasso(dx < 0 ? 1 : -1);
+    }, { passive: true });
+    var fermo = 0;
+    v.addEventListener('wheel', function (e) {
+        if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || Math.abs(e.deltaX) < 6) return;
         e.preventDefault();
-        if (wkScrollTimer) clearTimeout(wkScrollTimer);
-        wkScrollTimer = setTimeout(function () {
-            scegliGiorno(Math.max(0, Math.min(WK_GIORNI - 1,
-                Math.round(sc.scrollLeft / Math.max(1, wkLarghezzaCol())))));
-        }, 200);
+        if (Date.now() - fermo < 420) return;
+        fermo = Date.now();
+        settimanaPasso(e.deltaX > 0 ? 1 : -1);
     }, { passive: false });
-
-    /* Zoom a due dita: cambia l'altezza della riga, che qui è l'unica cosa
-       che voglia dire "più vicino". Niente ridisegno durante il gesto —
-       basta la variabile — quindi il gesto non può morirci sotto.
-
-       L'orario che sta in mezzo alle due dita al primo tocco resta inchiodato
-       all'altezza dello schermo in cui era, esattamente come nella vista
-       giorno: l'altezza si prende una volta all'inizio e non la si guarda
-       più. Tenerlo agganciato al centro delle dita di adesso vorrebbe dire
-       farlo scivolare via proprio mentre lo si sta guardando. */
-    var punti = {}, base = 0, rigaBase = 0;
-    var ancoraMin = 0, ancoraY = 0, scTop = 0, scH = 0;
-    function dist2() {
-        var k = Object.keys(punti);
-        if (k.length !== 2) return 0;
-        var a = punti[k[0]], b = punti[k[1]];
-        return Math.hypot(a.x - b.x, a.y - b.y);
-    }
-    function meta2() {
-        var k = Object.keys(punti);
-        if (k.length !== 2) return 0;
-        return (punti[k[0]].y + punti[k[1]].y) / 2;
-    }
-    sc.addEventListener('pointerdown', function (e) {
-        if (e.pointerType !== 'touch') return;
-        punti[e.pointerId] = { x: e.clientX, y: e.clientY };
-        if (Object.keys(punti).length === 2) {
-            /* arrivato il secondo dito, il trascinamento a uno solo non c'è
-               più: se no si sposterebbe e si zoomerebbe insieme */
-            g = null;
-            fermaAnim();
-            Object.keys(punti).forEach(function (id) {
-                try { sc.setPointerCapture(Number(id)); } catch (err) {}
-            });
-            base = dist2(); rigaBase = WK.riga;
-            WK.zoomando = true;
-            var box = sc.getBoundingClientRect();
-            scTop = box.top; scH = sc.clientHeight;
-            ancoraY = meta2();
-            ancoraMin = ((sc.scrollTop + (ancoraY - scTop)) / Math.max(1, rigaBase)) * 60;
-            document.documentElement.classList.add('pl-zoomando');
-        }
-    });
-    sc.addEventListener('pointermove', function (e) {
-        if (!(e.pointerId in punti)) return;
-        punti[e.pointerId] = { x: e.clientX, y: e.clientY };
-        if (Object.keys(punti).length !== 2 || !base) return;
-        WK.riga = Math.max(28, Math.min(130, Math.round(rigaBase * dist2() / base)));
-        $('plWeekGrid').style.setProperty('--wk-row', WK.riga + 'px');
-        $('plWeekGut').style.setProperty('--wk-row', WK.riga + 'px');
-        /* con le righe che cambiano altezza cambia anche dove cade adesso:
-           lasciarla ferma la farebbe scivolare su un'ora che non è la sua */
-        wkLineaAdesso();
-        wkScrollToMinuteAt(ancoraMin, ancoraY, scTop, scH);
-        wkSegue();
-    });
-    function su(e) {
-        if (!(e.pointerId in punti)) return;
-        delete punti[e.pointerId];
-        if (Object.keys(punti).length < 2 && base) {
-            base = 0;
-            WK.zoomando = false;
-            document.documentElement.classList.remove('pl-zoomando');
-            /* con la riga cambiata cambia anche quanto ci sta dentro: le
-               caselle vanno rifatte, ma a gesto finito */
-            if (S.view === 'week') renderWeek();
-        }
-    }
-    sc.addEventListener('pointerup', su);
-    sc.addEventListener('pointercancel', su);
 })();
-
-/* Il giorno su cui lo scorrimento si è fermato, segnato in modo diverso da
-   oggi: sono due cose diverse e confonderle toglierebbe senso a tutt'e due. */
-function wkSegnaScelto() {
-    ['plWeekGrid', 'plWeekHeads'].forEach(function (id) {
-        var box = $(id);
-        if (!box) return;
-        var vecchi = box.querySelectorAll('.pl-scelto');
-        for (var i = 0; i < vecchi.length; i++) vecchi[i].classList.remove('pl-scelto');
-        var nuovi = box.querySelectorAll('[data-date="' + S.focusDate + '"]');
-        for (var k = 0; k < nuovi.length; k++) nuovi[k].classList.add('pl-scelto');
-    });
-}
 
 /* ------------------------------------------------------------------ */
 /* Il menu delle viste                                                 */
 /* ------------------------------------------------------------------ */
-/* Su schermo largo il pulsante resta l'interruttore di sempre fra mese e
-   griglia a orari. Su telefono in verticale le viste sono tre, e un
-   interruttore non sa dire tre cose: si apre un menu, con la voce di adesso
-   tinta del colore della pagina. */
+/* Il pulsante apre un menu con le viste della sezione in cui si e' (VISTE, in
+   12_sezioni.js): mese, settimana e giorno nel calendario; un giorno o piu'
+   giorni nel planner. La voce di adesso e' tinta del colore della pagina. */
 (function menuViste() {
     var btn = $('plViewBtn'), menu = $('plViewMenu');
     if (!btn || !menu) return;
-    scriviVista();
     /* Il menu vive nel body e non nell'intestazione: la barra in alto ha il
        vetro (backdrop-filter), che per un figlio `fixed` diventa il riquadro
        di riferimento e lo ritaglia. Con il pulsante nella seconda riga il
@@ -639,10 +207,14 @@ function wkSegnaScelto() {
     }
 
     function apri() {
-        var voci = menu.querySelectorAll('button');
-        for (var i = 0; i < voci.length; i++) {
-            voci[i].classList.toggle('pl-on', voci[i].dataset.v === S.view);
-        }
+        menu.innerHTML = '';
+        (VISTE[S.sez] || []).forEach(function (v) {
+            var b = el('button', v === vistaAdesso() ? 'pl-on' : '', nomeVista(v));
+            b.type = 'button';
+            b.setAttribute('role', 'menuitem');
+            b.dataset.v = v;
+            menu.appendChild(b);
+        });
         menu.classList.add('pl-open');
         menu.setAttribute('aria-hidden', 'false');
         /* il tastino resta premuto: è da lì che il menu è sceso, e senza
@@ -662,7 +234,6 @@ function wkSegnaScelto() {
 
     btn.addEventListener('click', function (e) {
         e.stopPropagation();
-        if (!isSchermoStretto()) { setView(S.view === 'day' ? 'month' : 'day'); return; }
         if (menu.classList.contains('pl-open')) chiudi();
         else apri();
     });
@@ -822,6 +393,8 @@ function stricheDellaSettimana(inizioRiga, corsie) {
             b.style.gridColumn = (p.col + 1) + ' / span ' + p.lung;
             b.style.gridRow = (k + 1);
             b.style.setProperty('--ev', evColor(p.ev));
+            b.dataset.id = p.ev.id;
+            b.dataset.date = p.ev.date;
             /* Il titolo si scrive all'inizio del pezzo, quindi anche a capo
                settimana: una barra che entra da lunedì senza nome non si
                saprebbe di cosa è la continuazione. */

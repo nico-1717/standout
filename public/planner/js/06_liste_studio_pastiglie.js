@@ -1140,6 +1140,7 @@ function renderRing() {
        altro, la risposta che arriva tardi non ridisegna più l'anello del
        giorno sbagliato. */
     ring.dataset.want = date;
+    segnaProgettiGiorno();   // il numerino dei progetti segue lo stesso giorno
 
     /* L'animazione degli anelli racconta «è cambiato il giorno». Zoomando il
        giorno è lo stesso, e vederli ripartire da zero a ogni pizzico faceva

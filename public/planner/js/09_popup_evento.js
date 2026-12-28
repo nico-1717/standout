@@ -29,9 +29,11 @@ function openEventSheet(existing, seed) {
         notify: existing.notify, notify_min: existing.notify_min,
         repeat: existing.repeat, repeat_interval: existing.repeat_interval,
         repeat_unit: existing.repeat_unit, repeat_until: existing.repeat_until,
-        habit_id: existing.habit_id
+        habit_id: existing.habit_id, routine_group: existing.routine_group || null
     } : {
-        id: 0, title: '', notes: '', location: '', guests: [], calendar_id: null,
+        /* nel planner nasce una cosa del planner, nel calendario un evento: si
+           cambia con l'interruttore in cima */
+        id: 0, title: '', notes: '', location: '', guests: [], calendar_id: S.sez === 'planner' ? calPlanner() || null : null,
         place_name: null, place_lat: null, place_lon: null, place_ref: null,
         duration_locked: false,  // si parte da 'auto': la durata segue l'inizio, non la fine
         /* end_date e all_day li puo' dare chi apre (il mese, tenendo premuto
@@ -53,6 +55,7 @@ function openEventSheet(existing, seed) {
     $('plEvKicker').textContent = existing ? T('planner.modifica') : T('planner.nuovo_evento');
     $('plEvTrash').classList.toggle('pl-hidden', !existing);
     renderEventSheet();
+    $('plEvBody').scrollTop = 0;   // si riapre dall'inizio, non da dove si era arrivati l'altra volta
     openOv('plEventOv');
     /* nuovo evento: il titolo è già pronto con la tastiera aperta, così si
        scrive subito senza un tocco in più */
@@ -71,6 +74,8 @@ function tintSheet() {
     var d = S.draft.data;
     var color = d.color || (d.category_id ? (catById(d.category_id) || {}).color : null) || d.project_color || NEUTRAL;
     $('plEventSheet').style.setProperty('--ev', color);
+    /* senza categoria il foglio resta grigio, non del beige neutro degli eventi */
+    $('plEventSheet').classList.toggle('pl-ev-neutro', color === NEUTRAL);
 }
 
 function renderEventSheet() {
@@ -79,9 +84,29 @@ function renderEventSheet() {
     body.innerHTML = '';
     tintSheet();
 
+    /* di chi e': del planner o del calendario. Un'abitudine, una routine e un
+       blocco di studio sono del planner e basta: li' non c'e' niente da scegliere. */
+    var suo = d.calendar_id ? calById(d.calendar_id) : null;
+    var nelPlanner = delPlanner(d);
+    if (!d.habit_id && !d.routine_group && !(suo && suo.role === 'study')) {
+        var dove = seg([['planner', T('planner.sez_planner')], ['calendar', T('planner.sez_calendario')]], nelPlanner ? 'planner' : 'calendar', function (v) {
+            if ((v === 'planner') === nelPlanner) return;
+            haptic(8);
+            if (v === 'planner') { d.calendar_prima = d.calendar_id; d.calendar_id = calPlanner() || null; }
+            else { d.calendar_id = d.calendar_prima || null; d.type = 'event'; }   // un task e' solo del planner
+            S.draft.dirty = true;
+            renderEventSheet();
+        });
+        dove.classList.add('pl-ev-dove');
+        var icDove = ['<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h13"/></svg>',
+                      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="5" width="16" height="15" rx="2.4"/><path d="M4 10h16M9 5V3M15 5V3"/></svg>'];
+        Array.prototype.forEach.call(dove.children, function (b, i) { b.insertAdjacentHTML('afterbegin', icDove[i]); });
+        body.appendChild(dove);
+    }
+
     /* titolo + progetto */
     var f1 = el('div', 'pl-field');
-    var trow = el('div', 'pl-title-row');
+    var trow = el('div', 'pl-title-row pl-ev-titolo');
     var title = el('input', 'pl-in');
     title.type = 'text'; title.id = 'plEvTitle'; title.placeholder = T('planner.titolo'); title.maxLength = 180;
     title.value = d.title;
@@ -115,7 +140,7 @@ function renderEventSheet() {
        si trovava dopo aver scorso tutto il popup. Qui è la seconda cosa che si
        decide di un evento, ed è giusto che stia dove la si decide. */
     var trow2 = el('div', 'pl-tipo-riga');
-    trow2.appendChild(seg([['event', T('planner.evento')], ['task', T('planner.task')]], d.type, function (v) {
+    if (nelPlanner) trow2.appendChild(seg([['event', T('planner.evento')], ['task', T('planner.task')]], d.type, function (v) {
         d.type = v; S.draft.dirty = true; renderEventSheet();
     }));
     /* La priorità sta sulla stessa riga, a destra: e' lo stesso tipo di scelta
@@ -130,34 +155,17 @@ function renderEventSheet() {
     f1.appendChild(trow2);
     body.appendChild(f1);
 
-    /* QUANDO: una linea dall'inizio alla fine.
-       Un punto vuoto per l'inizio, uno pieno per la fine, e sul filo che li
-       unisce una pillola con la durata, il lucchetto e «tutto il giorno».
-       Inizio e fine hanno la stessa forma (data + ora, senza righe in mezzo);
-       la durata si cambia toccandola nella pillola (un campo ora). */
-    var fd = el('div', 'pl-field');
-    fd.appendChild(el('label', 'pl-label', T('planner.quando')));
-    var when = el('div', 'pl-when');
-    var rail = el('div', 'pl-when-rail');
-    rail.appendChild(el('span', 'pl-when-filo'));
-    rail.appendChild(el('span', 'pl-when-dot'));
-    rail.appendChild(el('span', 'pl-when-dot pl-when-dot-fine'));
-    when.appendChild(rail);
-    var wrows = el('div', 'pl-when-rows');
-    when.appendChild(wrows);
-    /* data e ora in un solo riquadro (un filo in mezzo, niente spazio fra i due):
-       si leggono come un valore solo e occupano meno larghezza */
-    function unisci(a, b) {
-        var u = el('span', 'pl-dt');
-        u.appendChild(a);
-        u.appendChild(b);
-        return u;
-    }
-    function whenLine(label) {
-        var r = el('div', 'pl-when-line');
-        r.appendChild(el('span', 'pl-when-lab', label));
-        for (var i = 1; i < arguments.length; i++) r.appendChild(arguments[i]);
-        return r;
+    /* QUANDO: l'inizio e la fine in grande, una freccia in mezzo, la data sotto
+       ognuno. Sotto, la pillola con la durata, il lucchetto e «tutto il giorno»:
+       la durata si cambia toccandola (un campo ora). */
+    var fd = el('div', 'pl-field pl-ev-quando');
+    var when = el('div', 'pl-ev-ore' + (d.all_day ? ' pl-ev-ore-date' : ''));
+    function colonnaOra(label, data, ora) {
+        var c = el('div', 'pl-ev-ora');
+        c.appendChild(el('span', 'pl-ev-ora-lab', label));
+        if (ora) c.appendChild(ora);
+        c.appendChild(data);
+        return c;
     }
 
     var dataIn = dateInput(d.date, function (v) {
@@ -210,12 +218,13 @@ function renderEventSheet() {
     }
 
     var pill = el('div', 'pl-pill');
+    var sIn = null, eIn = null;
 
     if (!d.all_day) {
         /* Gli orari si aggiornano fra loro senza ridisegnare il popup:
            ricostruirlo a ogni cambio faceva perdere il fuoco al campo e
            rimetteva il valore di partenza appena si staccava il dito. */
-        var sIn, eIn, durIn, durTxt;
+        var durIn, durTxt;
         /* TRE STATI, non due.
            - 'auto' (leggerissimo, chiuso): spostando l'inizio la durata resta
              e la fine segue; spostando la fine l'inizio non si muove e la
@@ -241,7 +250,7 @@ function renderEventSheet() {
             if (durTxt) durTxt.textContent = durLabel(m);
             tintSheet();
         }
-        sIn = timeInput(d.start, function (v) {
+        sIn = oraInput(d.start, function (v) {
             var dur = Math.max(5, toMin(d.end) - toMin(d.start));
             d.start = v;
             /* con il lucchetto aperto la fine resta dov'è; negli altri due
@@ -256,7 +265,7 @@ function renderEventSheet() {
             S.draft.dirty = true;
             refreshTimes('start');
         });
-        eIn = timeInput(d.end, function (v) {
+        eIn = oraInput(d.end, function (v) {
             /* solo il lucchetto chiuso trascina l'inizio: negli altri due
                stati la fine si sposta da sola e la durata cambia */
             if (stato === 'chiuso') {
@@ -358,21 +367,18 @@ function renderEventSheet() {
     allBtn.addEventListener('click', function () { impostaTuttoIlGiorno(!d.all_day); });
     pill.appendChild(allBtn);
 
-    if (d.all_day) {
-        /* Tutto il giorno: l'orario non c'è, la data di fine sì — anzi, è
-           proprio qui che serve di più, perché un evento di più giorni senza
-           orari (una vacanza, un blocco di studio) è tutto-il-giorno per
-           definizione. */
-        wrows.appendChild(whenLine(T('planner.inizio_t'), dataIn));
-    } else {
-        wrows.appendChild(whenLine(T('planner.inizio_t'), unisci(dataIn, sIn)));
-    }
-    var mid = el('div', 'pl-when-mid');
-    mid.appendChild(pill);
-    wrows.appendChild(mid);
-    if (d.all_day) wrows.appendChild(whenLine(T('planner.fine_t'), fineData));
-    else wrows.appendChild(whenLine(T('planner.fine_t'), unisci(fineData, eIn)));
+    /* Tutto il giorno: l'orario non c'è, la data di fine sì — anzi, è proprio qui
+       che serve di più, perché un evento di più giorni senza orari (una vacanza,
+       un blocco di studio) è tutto-il-giorno per definizione. */
+    if (sIn) sIn.lastChild.setAttribute('aria-label', T('planner.inizio_t'));
+    if (eIn) eIn.lastChild.setAttribute('aria-label', T('planner.fine_t'));
+    when.appendChild(colonnaOra(T('planner.inizio_t'), dataIn, d.all_day ? null : sIn));
+    var freccia = el('span', 'pl-ev-freccia');
+    freccia.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13"/><path d="M12.5 6l6 6-6 6"/></svg>';
+    when.appendChild(freccia);
+    when.appendChild(colonnaOra(T('planner.fine_t'), fineData, d.all_day ? null : eIn));
     fd.appendChild(when);
+    fd.appendChild(pill);
     body.appendChild(fd);
 
     /* ripetizione e avviso: una riga sola con due scelte affiancate, senza
@@ -482,11 +488,12 @@ function renderEventSheet() {
        Se l'evento che si sta modificando ci sta già dentro (lo si è aperto dal
        planner) la sua voce resta, o cambiando qualunque altro campo lo si
        sposterebbe via senza volerlo. */
-    var calScegliibili = S.calendars.filter(function (c) {
+    var calScegliibili = calendariVeri().filter(function (c) {
         return c.role !== 'study' || d.calendar_id === c.id;
     });
-    if (calScegliibili.length > 1) {
-        var fcal = el('div', 'pl-field');
+    var fcal = null;
+    if (!nelPlanner && calScegliibili.length > 1) {
+        fcal = el('div', 'pl-ev-meta');
         fcal.appendChild(el('label', 'pl-label', T('planner.calendario')));
 
         var calOptions = [];
@@ -504,10 +511,13 @@ function renderEventSheet() {
             S.draft.dirty = true;
             renderEventSheet();
         });
-        calSel.style.width = '100%';
-
-        fcal.appendChild(calSel);
-        body.appendChild(fcal);
+        calSel.setAttribute('aria-label', T('planner.calendario'));
+        var riqCal = el('div', 'pl-ev-scelta');
+        var pun = el('span', 'pl-dot');
+        pun.style.background = (calById(parseInt(activeCalStr, 10)) || {}).color || 'var(--accent)';
+        riqCal.appendChild(pun);
+        riqCal.appendChild(calSel);
+        fcal.appendChild(riqCal);
     }
 
     /* categoria: vedi sotto, dopo la notifica */
@@ -515,10 +525,12 @@ function renderEventSheet() {
     /* categoria: un menu e, accanto, l'ultima usata (orologio) e fino a 3
        suggerite dal titolo (scintilla). Si impara dagli eventi già salvati
        (titolo → categoria): niente da impostare. */
-    var fc = el('div', 'pl-field');
-    fc.appendChild(el('label', 'pl-label', T('planner.categoria')));
-    var crow = el('div', 'pl-cat-row');
-    var cselWrap = el('div', 'pl-cat-sel');
+    var fc = el('div', 'pl-field pl-ev-cat');
+    var due = el('div', 'pl-ev-due');
+    if (fcal) due.appendChild(fcal);
+    var mcat = el('div', 'pl-ev-meta');
+    mcat.appendChild(el('label', 'pl-label', T('planner.categoria')));
+    var cselWrap = el('div', 'pl-ev-scelta');
     var catOpts = [['__none', T('planner.nessuna')]];
     if (d.project_id && d.project_name) catOpts.push(['__project', d.project_name]);
     alpha(S.categories, 'name').forEach(function (c) { catOpts.push([String(c.id), c.name]); });
@@ -575,11 +587,12 @@ function renderEventSheet() {
         fc.appendChild(colMenu);
         document.addEventListener('click', fuoriMenuColori, true);
     });
-    crow.appendChild(colBtn);
-    crow.appendChild(cselWrap);
+    cselWrap.appendChild(colBtn);
     cselWrap.appendChild(catSel);
-    var sugs = el('div', 'pl-sugs');
-    crow.appendChild(sugs);
+    mcat.appendChild(cselWrap);
+    due.appendChild(mcat);
+    /* sotto, su una riga che scorre: l'ultima usata e quelle riconosciute dal titolo */
+    var sugs = el('div', 'pl-sugs pl-ev-sugs');
     /* le proposte si ridisegnano a ogni lettera del titolo, senza ridisegnare il popup */
     function disegnaProposte() {
         sugs.innerHTML = '';
@@ -611,7 +624,8 @@ function renderEventSheet() {
     if (!S.catHist) caricaStoricoCategorie().then(function () {
         if (S.draft && S.draft.ridisegnaProposte === disegnaProposte) disegnaProposte();
     });
-    fc.appendChild(crow);
+    fc.appendChild(due);
+    fc.appendChild(sugs);
     body.appendChild(fc);
 
     /* l'importanza e' ora sulla riga del tipo, in alto (vedi .pl-prio-seg) */
@@ -1286,6 +1300,24 @@ function piuGiorni(data, n) {
     if (isNaN(t)) return data;
     return new Date(t + n * 86400000).toISOString().slice(0, 10);
 }
+/* L'ora scritta in grande nel popup. Come per la data il campo vero e' trasparente
+   e sta sopra: apre il selettore di sistema, ma quello che si legge e' sempre
+   «20:30», anche dove il telefono scriverebbe «8:30 PM» e non ci starebbe. */
+function oraInput(value, onChange) {
+    var box = el('span', 'pl-pick pl-datepick pl-orapick');
+    var txt = el('span', 'pl-datepick-t', value || '');
+    var i = el('input');
+    i.type = 'time'; i.step = '300'; i.value = value || '';
+    i.addEventListener('change', function () { if (!i.value) { i.value = txt.textContent; return; } txt.textContent = i.value; onChange(i.value); });
+    box.addEventListener('click', function () { try { i.showPicker(); } catch (e) {} });
+    Object.defineProperty(box, 'value', {
+        get: function () { return i.value; },
+        set: function (v) { i.value = v || ''; txt.textContent = v || ''; }
+    });
+    box.appendChild(txt);
+    box.appendChild(i);
+    return box;
+}
 function timeInput(value, onChange) {
     var i = el('input', 'pl-pick');
     i.type = 'time'; i.step = '300'; i.value = value || '';
@@ -1342,8 +1374,7 @@ function applyContrast() {
 
 /* quanti giorni affiancati sugli schermi larghi */
 function applyDaysVisible() {
-    var n = Math.max(1, Math.min(7, S.settings.days_visible || 3));
-    document.documentElement.style.setProperty('--days-visible', n);
+    applicaGiorni();
     buildTrack();
     syncScrollerTop();
 }

@@ -16,7 +16,8 @@ function colIndexOf(date) {
    in mezzo. Una sola funzione, usata sia per posizionare la striscia sia per
    scrivere l'intervallo nella barra: così i due non possono discordare. */
 function daysBefore() {
-    return Math.floor((visibleDays() - 1) / 2);
+    /* sul telefono i tre giorni partono da quello scelto: «oggi, domani, dopodomani» */
+    return schermoLargo() ? Math.floor((visibleDays() - 1) / 2) : 0;
 }
 function trackOffset(date) {
     /* il giorno a fuoco viene mostrato dopo "daysBefore" giorni interi: nessuna
@@ -29,7 +30,7 @@ function scrollToDate(date, smooth) {
 /* sposta griglia ed etichette insieme: sono due strisce diverse ma devono
    restare incolonnate */
 function setTrackX(x, smooth) {
-    var isMobile = window.innerWidth < 760;
+    var isMobile = window.innerWidth < 760 && visibleDays() === 1;
     var cw = colWidth();
     var headX = x;
     
@@ -171,6 +172,7 @@ function goToDate(date, smooth) {
        non passa, quindi il taglio va rifatto a mano o resterebbe quello del
        giorno precedente. */
     adattaAltezzaLista();
+    if (S.view === 'week') renderWeek();
     loadWeek(monday(date));
 }
 
@@ -265,6 +267,7 @@ document.addEventListener('pointerdown', function (e) {
    un'animazione fino al nuovo giorno (goToDate ricostruisce da sé la
    griglia se serve uscire dalle tre settimane già pronte). */
 function pageDays(delta) {
+    if (S.view === 'week') { settimanaPasso(delta); return; }   // nel calendario si sfoglia di settimana in settimana
     goToDate(addDays(S.focusDate, delta), true);
 }
 
@@ -274,9 +277,7 @@ $('plNextDay').addEventListener('click', function () { pageDays(1); });
 
 $('plTodayBtn').addEventListener('click', function () {
     if (S.view === 'month') { S.monthCursor = S.today.slice(0, 7) + '-01'; renderMonth(); return; }
-    /* in settimana "oggi" vuol dire portarlo a sinistra e segnarlo scelto,
-       non scorrere le ore: qui le ore ci sono già tutte sotto gli occhi */
-    if (S.view === 'week') { S.focusDate = S.today; renderWeek(); renderWeekBits(); return; }
+    if (S.view === 'week') { goToDate(S.today, false); return; }
     goToDate(S.today, true);
     setTimeout(function () {
         var now = new Date();
@@ -317,7 +318,7 @@ var PS = { on: false, anim: false, W: 0, T0: 0, dx: 0, dir: 0, spacers: [], pane
 /* Vale solo con un giorno davanti: con più colonne lo scorrimento attuale va
    già bene ed è quello che la consegna dice di non toccare. */
 function psAble() {
-    return visibleDays() === 1 && S.view !== 'month' && !S.movingEvent && !S.pinching;
+    return visibleDays() === 1 && S.view === 'day' && !S.movingEvent && !S.pinching;
 }
 
 /* Un clone non deve portarsi dietro gli identificativi: sarebbero doppi, e
@@ -924,6 +925,7 @@ function armaAttrezzo(kind, item, dur) {
    quella dello scatto come fa una categoria. */
 function durataArmato() {
     if (!S.armato) return 0;
+    if (S.armato.dur) return S.armato.dur;   // il progetto del giorno porta le ore che mancano
     if (S.armato.kind === 'habit') {
         return S.armato.item.minutes > 0 ? S.armato.item.minutes : (zoomCfg(S.zoom).slot || 30);
     }
@@ -948,6 +950,7 @@ function inserisciArmato(date, startMin, endMin) {
     haptic(12);
     creaSubito(payload, function () {
         if (a.kind === 'habit') { delete S.rings[date]; renderRing(); }
+        else segnaProgettiGiorno();
     });
 }
 
@@ -1034,6 +1037,7 @@ function placeZoomDial() {
     if (!ref) return;
     var r = ref.getBoundingClientRect();
     if (r.height) box.style.top = r.top + 'px';   // stessa partenza del tasto routine
+    else box.style.top = 'calc(var(--topbar-h) + var(--daybar-h) + 12px)';   // nel calendario i tastini non ci sono
 }
 function showZoomDial(mode) {
     var box = $('plZoom');

@@ -29,7 +29,8 @@
 
 /* il mese: il suo nome resta in cima mentre i mesi scorrono, quello che sta sopra se ne va */
 .pr-vista-cal .app-header, body[data-pp="cal"] .app-header{ position:relative; }
-.cl-su{ position:sticky; z-index:50; top:var(--safe-top); margin:0 -8px; padding:0 8px; background:var(--bg); }
+/* --cl-cima: chi monta il calendario sotto una barra sua dice quanto e' alta (planner_sezioni.css) */
+.cl-su{ position:sticky; z-index:50; top:var(--cl-cima, var(--safe-top)); margin:0 -8px; padding:0 8px; background:var(--bg); }
 html.pomo-bar-attiva .cl-su{ top:var(--pomo-bar-h, 20px); }
 .cl-su.fermo::before{ content:""; position:absolute; left:0; right:0; bottom:100%; height:var(--safe-top); background:var(--bg); }
 .cl-capom{ position:absolute; left:0; font-size:29px; font-weight:800; letter-spacing:-.05em; line-height:1.15; white-space:nowrap; pointer-events:none; } .cl-capom small{ font-size:16px; font-weight:500; letter-spacing:-.02em; color:var(--cl-t3); }

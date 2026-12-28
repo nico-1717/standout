@@ -2190,7 +2190,18 @@
     "wx_auto_sub_app": "Segue la tua posizione viva. Questo telefono potrà mandare la sua posizione solo dopo la prossima versione dell'app; fino ad allora il posto si aggiorna quando apri il planner sul sito.",
     "wx_oggi_a": "Oggi a {posto}",
     "wx_vedi_previsioni": "Vedi le previsioni di oggi",
-    "wx_pioggia_pct": "{n}% di probabilità di pioggia"
+    "wx_pioggia_pct": "{n}% di probabilità di pioggia",
+    "sezioni": "Sezioni",
+    "sez_calendario": "Calendario",
+    "sez_planner": "Planner",
+    "sez_progetti": "Progetti",
+    "scegli_la_vista": "Scegli la vista",
+    "n_giorni_vista": "{n} giorni",
+    "progetti_del_giorno": "Progetti del giorno",
+    "gia_messo": "già messo",
+    "resta_di": "restano {resta} su {tot}",
+    "nessun_progetto_oggi": "Nessun progetto con ore in questo giorno",
+    "preferiti": "Preferiti"
   },
   "abitudini": {
     "abitudini": "Abitudini",

@@ -262,7 +262,6 @@
 /* ------------------------------------------------------------------ */
 /* 17. Vista mese: niente priorità, mesi a richiesta                  */
 /* ------------------------------------------------------------------ */
-.pl-view-month .pl-daybar,
 .pl-view-month .pl-quotebar,
 .pl-view-month .pl-mini,
 .pl-view-month .pl-mini-static{ display:none !important; }

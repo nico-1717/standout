@@ -349,6 +349,8 @@
            cosa mettere scegliendolo dal tastino, e adesso si è detto dove.
            Chiedere ancora sarebbe far ripetere una cosa già decisa. */
         if (eraArmato && S.armato) {
+            /* il blocco compare subito sotto il dito: il click che segue lo aprirebbe */
+            assorbiDopoChiusura();
             inserisciArmato(data.date, toMin(data.start), toMin(data.end));
             return;
         }

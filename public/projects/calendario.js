@@ -15,7 +15,10 @@
    ===================================================================== */
 (function () {
 'use strict';
-var API = 'piano_api.php', PLANNER = '../planner/planner_api.php';
+/* Gli indirizzi partono da questo file, non dalla pagina: cosi' il calendario si puo' montare da qualunque cartella
+   (calendario_incorpora.php). */
+var BASE = ((document.currentScript && document.currentScript.src) || '').replace(/[^\/]*$/, '');
+var API = BASE + 'piano_api.php', PLANNER = BASE + '../planner/planner_api.php';
 function t(k, v) { return window.T('cal.' + k, v); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms || 8); } catch (e) {} }
@@ -624,7 +627,7 @@ function strati(quad, sel, di, fantasma) {
 var el = {};
 function impianto() {
     var h = S.host; h.textContent = ''; h.className = 'cl' + (S.radice ? ' dentro' : '');
-    h.innerHTML = (S.radice ? '' : '<div class="cl-capo"><a href="progetti.php?view=all">' + esc(t('elenco')) + '</a><b aria-current="page">' + esc(t('calendario')) + '</b></div><button type="button" class="cl-rec" data-a="oggi"></button>')
+    h.innerHTML = (S.radice || S.nudo ? '' : '<div class="cl-capo"><a href="' + BASE + 'progetti.php?view=all">' + esc(t('elenco')) + '</a><b aria-current="page">' + esc(t('calendario')) + '</b></div><button type="button" class="cl-rec" data-a="oggi"></button>')
         + '<div class="cl-su"><div class="cl-testa"><div class="cl-tito"><h2></h2><button type="button" class="cl-lib" data-a="ore"></button></div><div class="cl-n" role="group" aria-label="' + esc(t('mesi')) + '"></div>'
         // accanto ai mesi, che restano in cima mentre si scorre: Panoramica e Linea del tempo si raggiungono sempre
         + [['pan', 'panoramica', 'M5 19v-6M10 19V5M15 19v-9M20 19v-4'], ['lin', 'linea', 'M4 6h9M8 12h11M5 18h7']].map(function (x) { return '<button type="button" class="cl-lnk" data-a="' + x[0] + '" aria-label="' + esc(t(x[1])) + '" title="' + esc(t(x[1])) + '"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="' + x[2] + '"/></svg></button>'; }).join('') + '</div>'
@@ -753,7 +756,7 @@ function recap() {
         + (poi ? '<em style="color:' + nomeCol(poi.colore) + '">' + esc(poi.nome) + ', ' + hm(poi.manca) + '</em><a class="cl-via" style="background:' + corpo(poi.colore) + '" href="' + avviaUrl(poi.id, poi.manca) + '" aria-label="' + esc(t('avvia', { n: poi.nome })) + '">' + VIA + '</a>' : '') + '</span>'
         + (f.length ? '<span class="s">' + f.slice().sort(function (x, y) { return y.fatti / y.min - x.fatti / x.min; }).map(function (r) { var c = r.colore || '#8E8E93', q = r.manca ? r.fatti / r.min * 100 : 100; return '<i style="flex:' + (r.min / tot).toFixed(3) + ';background:linear-gradient(90deg,' + mix(c, SCURO ? '#ffffff' : '#000000', 0.92) + ' ' + q.toFixed(0) + '%,' + spento(c, 0.36) + ' ' + q.toFixed(0) + '%)"></i>'; }).join('') + '</span>' : '');
 }
-function avviaUrl(id, min) { return 'pomodoro.php?project_id=' + id + (min ? '&min=' + Math.min(600, Math.max(1, min)) + '&auto=1' : ''); }
+function avviaUrl(id, min) { return BASE + 'pomodoro.php?project_id=' + id + (min ? '&min=' + Math.min(600, Math.max(1, min)) + '&auto=1' : ''); }
 function info() {
     var lf = avanzo(), sel = S.sel && S.n[S.sel], h;
     /* le ore ci stanno, ma uno ha troppo pochi giorni: si dice chi */
@@ -1848,8 +1851,8 @@ function foglioPriorita(torna) {
 /* =====================================================================
    ENTRATE
    ===================================================================== */
-function apri(host, radice) {
-    S = nuovo(host, radice); var ora = new Date(); S.mese = ora.getFullYear() * 12 + ora.getMonth(); if (S.vista === 12) S.mese = ora.getFullYear() * 12;
+function apri(host, radice, nudo) {
+    S = nuovo(host, radice); S.nudo = !!nudo; var ora = new Date(); S.mese = ora.getFullYear() * 12 + ora.getMonth(); if (S.vista === 12) S.mese = ora.getFullYear() * 12;
     var st = S; impianto();
     return chiama(API + '?ajax=cal', finestra()).then(function (d) { if (S !== st) return; prendi(d); disegna(); }).catch(guasto);
 }
@@ -1866,6 +1869,8 @@ try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change
 window.StandoutCalendario = {
     tutti: function (host) { return apri(host, 0); },
     progetto: function (host, id) { return apri(host, id); },
+    /* dentro un'altra pagina (il planner): solo il calendario, senza Elenco · Calendario e senza la riga di oggi */
+    incorpora: function (host) { return apri(host, 0, true); },
     /* dentro un progetto si cambia scheda: le penne stanno in fondo allo schermo e vanno via con lei */
     mostra: function (si) { if (el.tav) el.tav.hidden = !si; if (si && S && S.d) { disegna(); if (S.arnese) inVista(); } }
 };

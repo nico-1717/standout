@@ -107,10 +107,12 @@ function buildDayBar() {
 
 function syncScrollerTop() {
     var root = document.documentElement.style;
-    var top = $('plTopbar').offsetHeight;
+    var sez = $('plSez') ? $('plSez').offsetHeight : 0;   // Calendario | Planner | Progetti, sempre in cima
+    root.setProperty('--sez-h', sez + 'px');
+    var top = sez + $('plTopbar').offsetHeight;
     var bar = $('plDayBar');
     var inMonth = S.view === 'month';
-    var h = (bar && !inMonth) ? bar.offsetHeight : 0;
+    var h = bar ? bar.offsetHeight : 0;   // nel mese e nella settimana c'e' la sola barra intelligente
     var qb = $('plQuoteBar');
     var qh = (qb && !qb.classList.contains('pl-hidden') && !inMonth) ? qb.offsetHeight : 0;
 
@@ -164,8 +166,10 @@ function renderAvvisi() {
 
     /* La copia del giorno vale solo per un giorno futuro e vuoto: è l'unico
        momento in cui la domanda ha senso. */
-    var copia = !(S.events[S.focusDate] || []).length && S.focusDate > S.today
-                && S.view === 'day' && !S.copiaChiusa;
+    /* conta solo il planner: un giorno con una visita e nient'altro e' ancora da costruire */
+    var copia = S.sez === 'planner' && !(S.events[S.focusDate] || []).filter(delPlanner).length
+                && S.focusDate > S.today && !S.piuGiorni && !S.copiaChiusa;
+    if (S.sez !== 'planner') pastiglie = [];   // le pastiglie sono del planner
 
     if (!pastiglie.length && !copia) { host.classList.add('pl-hidden'); return; }
     host.classList.remove('pl-hidden');
@@ -594,14 +598,12 @@ function boot() {
     applyContrast();
     applyAmbientOpacity();
     initFabs();
-    document.documentElement.style.setProperty('--days-visible', Math.max(1, Math.min(7, S.settings.days_visible || 3)));
     S.pointerFine = window.matchMedia('(pointer:fine)').matches;
     renderZoomDial();
     refreshZoomDial();   // su PC e in vista lista resta a portata
     applySky();
     setInterval(applySky, 5 * 60 * 1000);
 
-    $('plFabFav').classList.toggle('pl-hidden', !(S.favorites && S.favorites.length));
     S.categories.forEach(function (c) { if (c.hidden) S.hiddenCats[c.id] = true; });
     $('plFilterBtn').classList.toggle('pl-on', Object.keys(S.hiddenCats).length > 0);
 
@@ -645,7 +647,7 @@ function boot() {
         }, 2500);
     }
 
-    if (S.settings.default_view === 'month') setView('month');
+    apriSezione(sezioneIniziale());
 
     /* Link dalla Home: planner.php?date=AAAA-MM-GG&event=ID porta in quel
        giorno e apre l'evento. I dati della settimana possono non esserci
@@ -655,7 +657,8 @@ function boot() {
         try { q = new URLSearchParams(window.location.search); } catch (e) { return; }
         var d = q.get('date'), id = q.get('event');
         if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return;
-        if (S.view !== 'day') setView('day');
+        /* nel planner si vede tutto, anche gli eventi del calendario */
+        if (S.sez === 'planner' || id) apriSezione('planner', 'day'); else apriSezione('calendar', 'day');
         goToDate(d, false);
         if (!id) return;
         loadWeek(monday(d)).then(function () {
@@ -667,16 +670,17 @@ function boot() {
     // la linea dell'ora si aggiorna da sola
     setInterval(function () {
         if (S.view === 'day') renderDays();
-        /* nella settimana basta spostare la riga: rifare la griglia ogni
-           minuto vorrebbe dire rifare anche tutte le caselle, e lo scorrimento
-           in corso ne uscirebbe scosso */
-        else if (S.view === 'week') wkLineaAdesso();
     }, 60000);
 
     // niente zoom del browser con due dita fuori dalla griglia
     document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
     document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
-    window.addEventListener('resize', function () { syncScrollerTop(); scrollToDate(S.focusDate, false); });
+    window.addEventListener('resize', function () {
+        /* da largo a stretto (o girando il telefono) cambia quanti giorni ci stanno */
+        var prima = document.documentElement.style.getPropertyValue('--days-visible');
+        applicaGiorni();
+        if (S.view === 'day' && prima !== String(visibleDays())) { buildTrack(); scriviVista(); }
+        syncScrollerTop(); scrollToDate(S.focusDate, false); });
     window.addEventListener('orientationchange', function () { setTimeout(function () { buildTrack(); syncScrollerTop(); }, 260); });
 }
 
@@ -684,6 +688,7 @@ function boot() {
 document.addEventListener('visibilitychange', function () {
     if (document.visibilityState !== 'visible') return;
     S.habits = {};
+    S.progGiorno = {};         // ...e le ore dei progetti pure
     S.rings = {};              // tornando da habits le spunte possono essere cambiate
     S.weekCache = {};
     loadWeek(monday(S.focusDate), true).then(renderRing);

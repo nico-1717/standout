@@ -1,0 +1,236 @@
+/* planner/css/planner_sezioni.css — le tre sezioni: Calendario | Planner | Progetti.
+   Caricato per ultimo da planner.php. La logica e' in js/12_sezioni.js. */
+
+/* ------------------------------------------------------------------ */
+/* Le tre parole in cima                                               */
+/* ------------------------------------------------------------------ */
+/* Ferme: la barra sotto se ne va di lato cambiando giorno, queste restano. */
+.pl-sez{
+    position:fixed; top:0; left:0; right:0; z-index:62;
+    display:flex; align-items:flex-end; gap:17px;
+    padding:calc(var(--safe-top) + 6px) 18px 0;
+    background:var(--paper);
+}
+.pl-sez button{
+    border:none; background:none; padding:0; margin:0; cursor:pointer;
+    height:40px; display:flex; align-items:center;
+    font:inherit; font-size:24px; font-weight:800; letter-spacing:-.045em; line-height:1;
+    color:var(--ink-3); white-space:nowrap;
+    transition:color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+.pl-sez button.pl-on{ color:var(--ink); }
+.pl-sez button:active{ transform:scale(.97); }
+.pl-sez button:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; border-radius:8px; }
+@media (max-width:359px){ .pl-sez{ gap:13px; } .pl-sez button{ font-size:21px; } }
+html[data-stile="standard"] .pl-sez{
+    background:var(--so-header);
+    -webkit-backdrop-filter:saturate(1.8) blur(20px); backdrop-filter:saturate(1.8) blur(20px);
+}
+/* in vetro sul vetro si vedrebbe due volte: la barra comincia sotto le parole */
+.pl-topbar{ top:var(--sez-h, 46px); padding-top:6px; }
+.pl-swipe-page .pl-topbar{ top:var(--sez-h, 46px); }
+
+/* ------------------------------------------------------------------ */
+/* Calendario: solo gli eventi                                         */
+/* ------------------------------------------------------------------ */
+.pl-sez-calendar .pl-fabs,
+.pl-sez-calendar .pl-prio-wrap,
+.pl-sez-calendar .pl-copyask,
+.pl-sez-calendar .pl-edge,
+.pl-sez-calendar .pl-quotebar,
+.pl-sez-calendar .pl-affirm{ display:none !important; }
+/* nel mese e nella settimana la fascia dei giorni non c'e': hanno la loro */
+.pl-view-month .pl-headrow,
+.pl-view-week .pl-headrow{ display:none !important; }
+.pl-month, .pl-wkview{ padding-top:calc(var(--topbar-h) + var(--daybar-h) + 4px); }
+/* i tastini non ci sono: le barre di tutto il giorno arrivano in fondo */
+@media (max-width:759px){
+    .pl-sez-calendar .pl-hcol{ padding-right:24px !important; }
+    .pl-sez-calendar .pl-hcol-ad .pl-ev.pl-ev-continua{ margin-right:-24px; padding-right:31px; }
+}
+.pl-sez-calendar .pl-arrow{ top:calc(var(--topbar-h) + 7px); }
+/* le frecce del computer stanno ai lati della riga di scrittura, non sopra */
+@media (pointer:fine){ .pl-sez-calendar:not(.pl-view-month) .pl-daybar{ padding-left:44px; padding-right:44px; } }
+.pl-view-week .pl-zoom{ display:none; }
+
+/* con l'elenco aperto la barra e la riga di scrittura escono, le parole restano */
+.pl-view-month.pl-magenda-open .pl-topbar{ transform:translateY(-140%); }
+.pl-daybar{ transition:transform .42s var(--ease); }
+.pl-view-month.pl-magenda-open .pl-daybar{ transform:translateY(-300%); }
+.pl-view-month.pl-magenda-open .pl-month{ padding-top:calc(var(--sez-h) + 6px); }
+
+/* --- la settimana: sette colonne di eventi ------------------------- */
+.pl-wkview{
+    --wk-corsia:26px;
+    position:fixed; inset:0; z-index:50; background:var(--paper);
+    display:none; flex-direction:column;
+    transition:transform .2s var(--ease), opacity .2s var(--ease);
+}
+.pl-view-week .pl-wkview{ display:flex; }
+.pl-view-week .pl-body-scroll,
+.pl-view-week .pl-fabs{ display:none; }
+.pl-wkview.pl-slide-left{ transform:translateX(-26px); opacity:.3; }
+.pl-wkview.pl-slide-right{ transform:translateX(26px); opacity:.3; }
+.pl-wk-heads{
+    display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); flex-shrink:0;
+    border-bottom:.5px solid var(--hair-2);
+}
+.pl-wk-head{
+    display:flex; flex-direction:column; align-items:center; gap:3px;
+    border:none; background:none; color:inherit; font:inherit; cursor:pointer;
+    padding:6px 0 7px; min-width:0;
+}
+.pl-wk-head + .pl-wk-head{ border-left:.5px solid var(--hair); }
+.pl-wk-dow{ font-size:10px; font-weight:500; letter-spacing:.05em; text-transform:uppercase; color:var(--ink-2); }
+.pl-wk-riga{ display:flex; align-items:center; gap:4px; height:20px; }
+.pl-wk-num{ font-size:16.5px; font-weight:500; font-variant-numeric:tabular-nums; color:var(--ink); }
+.pl-wk-wx{ padding:0 !important; background:none !important; box-shadow:none !important; min-width:0; position:static !important; }
+.pl-wk-wx svg{ width:12px; height:12px; }
+/* oggi ha la colonna tinta, il giorno scelto la riga sotto: sono due cose diverse */
+.pl-wk-head.pl-oggi{ background:var(--accent-soft); }
+.pl-wk-head.pl-oggi .pl-wk-num{ color:var(--accent-ink); font-weight:700; }
+.pl-wk-head.pl-scelto{ box-shadow:inset 0 -2.5px 0 var(--ink); }
+.pl-wk-corpo{
+    flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch; touch-action:pan-y; scrollbar-width:none;
+}
+.pl-wk-corpo::-webkit-scrollbar{ display:none; }
+.pl-wk-tavola{
+    position:relative; min-height:100%;
+    display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); align-items:stretch;
+}
+.pl-wk-col{
+    min-width:0; display:flex; flex-direction:column; gap:4px;
+    padding:8px 2.5px calc(96px + var(--safe-bottom)); cursor:pointer;
+}
+.pl-wk-col + .pl-wk-col{ border-left:.5px solid var(--hair); }
+.pl-wk-col.pl-oggi{ background:var(--accent-wash); }
+.pl-wk-col.pl-passato > .pl-wk-ev{ opacity:.55; }
+.pl-wk-vuoto{ flex-shrink:0; margin-bottom:-4px; }
+.pl-wk-ev{
+    display:flex; flex-direction:column; gap:2px; width:100%; min-width:0;
+    border:none; border-radius:7px; padding:5px 2px 6px 4px; text-align:left; cursor:pointer;
+    font:inherit; color:var(--ink);
+    background:color-mix(in srgb, var(--ev) 50%, var(--card));
+}
+.pl-wk-ev-h{ font-size:10.5px; font-weight:600; opacity:.86; font-variant-numeric:tabular-nums; }
+.pl-wk-ev-t{
+    font-size:11.5px; font-weight:700; line-height:1.18; letter-spacing:-.035em;
+    overflow-wrap:break-word; hyphens:auto;
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:5; overflow:hidden;
+}
+.pl-wk-ev.pl-done{ opacity:.55; }
+.pl-wk-ev.pl-done .pl-wk-ev-t{ text-decoration:line-through; text-decoration-thickness:.6px; }
+/* le strisce di piu' giorni: la geometria e' quella del mese, piu' alte e toccabili */
+.pl-wk-strisce{
+    position:absolute; left:0; right:0; top:8px; pointer-events:none;
+    display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); grid-auto-rows:var(--wk-corsia); gap:0;
+    padding:0; margin:0; z-index:2;
+}
+.pl-wk-strisce .pl-mspan{
+    pointer-events:auto; cursor:pointer; height:22px; line-height:22px; margin:0; border-radius:0;
+    font-size:11px !important; font-weight:700; letter-spacing:-.02em; color:var(--ink);
+    padding:0 5px; background:color-mix(in srgb, var(--ev) 50%, var(--card));
+}
+.pl-wk-strisce .pl-msp-apre{ margin-left:2.5px; border-radius:7px 0 0 7px; }
+.pl-wk-strisce .pl-msp-chiude{ margin-right:2.5px; border-radius:0 7px 7px 0; }
+.pl-wk-strisce .pl-msp-apre.pl-msp-chiude{ border-radius:7px; }
+@media (min-width:760px){
+    .pl-wk-col{ padding-left:5px; padding-right:5px; }
+    .pl-wk-ev{ padding:7px 9px 8px; border-radius:9px; }
+    .pl-wk-ev-h{ font-size:12px; }
+    .pl-wk-ev-t{ font-size:13.5px; }
+    .pl-wk-strisce .pl-mspan{ font-size:13px !important; padding:0 9px; }
+    .pl-wk-num{ font-size:19px; }
+    .pl-wk-dow{ font-size:11px; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Planner: gli eventi del calendario, bianchi con l'iconcina          */
+/* ------------------------------------------------------------------ */
+/* Il bordo a sinistra resta del loro colore: dice da quale calendario vengono. */
+.pl-body .pl-ev.pl-ev-dacal,
+html[data-stile="standard"] .pl-ev.pl-ev-dacal{
+    background:#FFFFFF; color:#111113;
+    --ink:#111113; --ink-2:#4A4A50; --ink-3:#6B6B72;
+    box-shadow:inset 0 0 0 .7px rgba(17,17,19,.14), 0 1px 5px -2px rgba(17,17,19,.25);
+}
+@media (prefers-color-scheme:dark){
+    .pl-body .pl-ev.pl-ev-dacal,
+    html[data-stile="standard"] .pl-ev.pl-ev-dacal{ background:#F5F5F7; box-shadow:none; }
+}
+.pl-ev.pl-ev-dacal::before{ width:4px; background:var(--ev); }
+.pl-ev.pl-ev-dacal .pl-ev-t{ font-weight:700; }
+.pl-ev.pl-ev-dacal .pl-ev-pomo, .pl-ev.pl-ev-dacal .pl-ev-map{ background:rgba(17,17,19,.09); color:#2C2C2E; box-shadow:none; }
+.pl-ev-cal-ic{
+    flex-shrink:0; display:inline-flex; width:14px; height:14px;
+    color:color-mix(in srgb, var(--ev) 62%, #000);
+}
+.pl-ev-cal-ic svg{ width:100%; height:100%; }
+
+/* il tastino dei progetti del giorno: quanti hanno ancora ore da mettere */
+#plFabFav{ position:relative; }
+.pl-fab-n{
+    position:absolute; right:-4px; top:-4px; min-width:16px; height:16px; padding:0 4px; box-sizing:border-box;
+    border-radius:8px; display:grid; place-items:center;
+    background:var(--accent); color:var(--on-accent, #fff);
+    font-size:10px; font-weight:800; line-height:1; font-variant-numeric:tabular-nums;
+}
+#plFabFav.pl-picked .pl-fab-n{ display:none; }
+.pl-chip-ok{ display:grid; place-items:center; width:13px; height:13px; color:var(--so-green, #34A853); }
+.pl-chip-ok svg{ width:100%; height:100%; }
+
+/* ------------------------------------------------------------------ */
+/* Planner: tre giorni affiancati sul telefono                         */
+/* ------------------------------------------------------------------ */
+/* la riga dei giorni non ha aria fra righello e colonne (la mette .pl-row dei
+   popup): con piu' giorni l'ultima colonna finiva fuori dallo schermo */
+.pl-piu .pl-body-scroll > .pl-row{ gap:0; }
+.pl-piu .pl-headgutter{ width:calc(var(--gutter-w) - 12px); }   /* 12 = il margine della fascia */
+.pl-piu .pl-headclip{ margin:0 -12px 0 0; }
+@media (max-width:759px){
+    .pl-piu .pl-headgutter{ display:block !important; }
+    .pl-piu .pl-col{ width:calc((100vw - var(--gutter-w)) / var(--days-visible)); }
+    .pl-piu .pl-hcol{
+        width:calc((100vw - var(--gutter-w)) / var(--days-visible)) !important;
+        padding:3px 3px 4px 4px !important; border-left:.5px solid var(--hair) !important;
+    }
+    .pl-piu .pl-hcol-lab{ justify-content:center; }
+    .pl-piu .pl-hcol-ad .pl-ev{ padding:3px 5px; }
+    .pl-piu .pl-hcol-ad .pl-ev.pl-ev-da-prima{ margin-left:-4px; padding-left:8px; }
+    .pl-piu .pl-hcol-ad .pl-ev.pl-ev-continua{ margin-right:-3px; padding-right:6px; }
+    /* tre colonne strette: tastini e priorita' ruberebbero la terza */
+    .pl-piu .pl-day-num{ font-size:30px !important; white-space:nowrap; }
+    .pl-piu .pl-fabs,
+    .pl-piu .pl-prio-wrap{ display:none !important; }
+    .pl-piu .pl-ev{ padding:4px 4px 4px 7px; border-radius:9px; }
+    .pl-piu .pl-ev-row{ gap:3px; }
+    .pl-piu .pl-ev-t{ font-size:12px; }
+    .pl-piu .pl-ev-with, .pl-piu .pl-ev-map, .pl-piu .pl-ev-pomo{ display:none; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Progetti: il loro calendario, senza la barra di questa pagina       */
+/* ------------------------------------------------------------------ */
+/* Scorre con la pagina, non in un riquadro: e' cosi' che calendario.js misura
+   i mesi. Qui la pagina torna alta quanto serve; nelle altre sezioni no. */
+body.pl-sez-projects{
+    --bg:var(--paper); --text:var(--ink); --cl-cima:var(--sez-h, 46px);
+    height:auto; min-height:100dvh; overflow:visible; touch-action:auto;
+}
+html:has(body.pl-sez-projects){ height:auto; overflow:visible; overflow-x:clip; }
+.pl-progetti{ box-sizing:border-box; max-width:760px; margin:0 auto; padding:calc(var(--sez-h, 46px) + 8px) 20px 0; }
+.pl-progetti[hidden]{ display:none; }
+.pl-sez-projects .pl-sez{ background:var(--paper); -webkit-backdrop-filter:none; backdrop-filter:none; }
+.pl-sez-projects .pl-topbar,
+.pl-sez-projects .pl-daybar,
+.pl-sez-projects .pl-body-scroll,
+.pl-sez-projects .pl-month,
+.pl-sez-projects .pl-wkview,
+.pl-sez-projects .pl-magenda,
+.pl-sez-projects .pl-fabs,
+.pl-sez-projects .pl-plus,
+.pl-sez-projects .pl-zoom,
+.pl-sez-projects .pl-arrow,
+.pl-sez-projects .pl-edge,
+.pl-sez-projects .pl-quotebar{ display:none !important; }

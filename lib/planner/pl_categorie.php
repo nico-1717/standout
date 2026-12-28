@@ -45,16 +45,98 @@ function pl_nome_tradotto(string $nome): string {
     return (strpos($tradotto, '<<') === 0) ? $nome : $tradotto;
 }
 
+/* =====================================================================
+   CALENDARIO E PLANNER: LE DUE META' DELLO STESSO ARCHIVIO
+
+   Il CALENDARIO tiene gli appuntamenti veri (visite, cene, compleanni,
+   vacanze). Il PLANNER tiene come si riempie la giornata (abitudini,
+   routine, ore dei progetti, pranzo). Sono righe della stessa tabella: a
+   dire di chi e' un evento e' il calendario in cui sta. Quello con ruolo
+   'planner' e' la casa delle cose del planner, come 'study' lo e' dei
+   blocchi di studio: non compare fra i calendari da scegliere, non si
+   elimina e non va su Google. Cosi' non serve una colonna nuova, e l'app
+   lo riceve gia' con la sincronia dei calendari.
+   Un'abitudine, un pezzo di routine o un task e' del planner comunque,
+   qualunque calendario abbia: li' un'app non ancora aggiornata scrive il
+   principale.
+   ===================================================================== */
+const PL_RUOLI_PLANNER = ['planner', 'study'];
+
+/**
+ * L'id del calendario delle cose del planner, creato la prima volta che serve.
+ * Nascendo si prende quello che nel planner c'e' gia' ed e' suo senza dubbio:
+ * abitudini, routine, task e i blocchi dei progetti. Il resto (gli eventi
+ * scritti a mano) resta nel calendario: e' l'utente a sapere se «pranzo» e'
+ * un appuntamento, e lo sposta con l'interruttore del popup.
+ */
+function pl_calendario_planner(int $uid): int {
+    static $cache = [];
+    if (isset($cache[$uid])) return $cache[$uid];
+    $cerca = fn() => sec_one("SELECT id FROM planner_calendars WHERE user_id = ? AND role = 'planner' ORDER BY id LIMIT 1", [$uid], 'i');
+    $r = $cerca();
+    if (!$r) {
+        /* due schede aperte insieme non devono crearne due */
+        $chiave = 'pl_cal_planner_' . $uid;
+        sec_one("SELECT GET_LOCK(?, 5) AS l", [$chiave], 's');
+        $r = $cerca();
+        if (!$r) {
+            /* l'app e' arrivata prima del sito: il suo calendario del planner ha un uuid che
+               dipende solo dall'utente (src/features/planner/scope.ts). Se c'e' e' questo, e
+               prende il ruolo. */
+            $app = null;
+            if (sec_one("SHOW COLUMNS FROM planner_calendars LIKE 'uuid'")) {
+                require_once __DIR__ . '/../sync_manifest.php';
+                $app = sec_one("SELECT id FROM planner_calendars WHERE user_id = ? AND uuid = ?",
+                               [$uid, sync_uuid5('planner_calendars|' . $uid . '|planner')], 'is');
+            }
+            /* il «Principale» viene sempre prima: se questo fosse il primo calendario
+               dell'utente, gli eventi senza calendario finirebbero qui dentro */
+            if (!sec_one("SELECT id FROM planner_calendars WHERE user_id = ? LIMIT 1", [$uid], 'i')) {
+                sec_q("INSERT INTO planner_calendars (user_id, name, color, is_default, sort_order)
+                       VALUES (?, 'Principale', NULL, 1, 0)", [$uid], 'i');
+            }
+            if ($app) {
+                $id = (int)$app['id'];
+                sec_q("UPDATE planner_calendars SET role = 'planner' WHERE id = ? AND user_id = ?", [$id, $uid], 'ii');
+            } else {
+                sec_q("INSERT INTO planner_calendars (user_id, name, color, role, sort_order)
+                       VALUES (?, 'Planner', NULL, 'planner', 60)", [$uid], 'i');
+                $id = (int)sec_insert_id();
+            }
+            sec_q("UPDATE planner_events e
+                     LEFT JOIN planner_calendars c ON c.id = e.calendar_id
+                      SET e.calendar_id = ?
+                    WHERE e.user_id = ? AND (c.role IS NULL OR c.role NOT IN ('planner','study'))
+                      AND COALESCE(e.google_origin, 0) = 0
+                      AND (e.habit_id IS NOT NULL OR e.routine_group IS NOT NULL OR e.item_type = 'task'
+                           OR (e.project_id IS NOT NULL AND e.is_all_day = 0 AND e.importance = 'normal'
+                               AND e.study_exam_id IS NULL AND e.repeat_type = 'none'))",
+                  [$id, $uid], 'ii');
+            $r = ['id' => $id];
+        }
+        sec_one("SELECT RELEASE_LOCK(?) AS l", [$chiave], 's');
+    }
+    return $cache[$uid] = (int)$r['id'];
+}
+
+/** Questo calendario e' della meta' del planner? (null = il principale: no) */
+function pl_calendario_del_planner(int $uid, ?int $calId): bool {
+    if (!$calId) return false;
+    $r = sec_one("SELECT role FROM planner_calendars WHERE id = ? AND user_id = ?", [$calId, $uid], 'ii');
+    return $r !== null && in_array((string)($r['role'] ?? ''), PL_RUOLI_PLANNER, true);
+}
+
+/** Pezzo di WHERE: solo gli eventi del calendario, senza quelli del planner. `$a` e' l'alias della tabella. */
+function pl_sql_solo_calendario(string $a = 'planner_events'): string {
+    return "($a.habit_id IS NULL AND $a.routine_group IS NULL AND $a.item_type <> 'task' AND NOT EXISTS (
+                SELECT 1 FROM planner_calendars pcr WHERE pcr.id = $a.calendar_id AND pcr.role IN ('planner','study')))";
+}
+
 /** I calendari dell'utente, in ordine alfabetico. */
 function pl_calendars(int $userId): array {
+    pl_calendario_planner($userId);   // la prima volta crea il «Principale» e il calendario del planner
     $rows = sec_all("SELECT id, name, color, is_visible, is_default, google_ref, keywords, def_repeat, def_notify, role
                      FROM planner_calendars WHERE user_id = ? ORDER BY name", [$userId], 'i');
-    if (empty($rows)) {
-        sec_q("INSERT INTO planner_calendars (user_id, name, color, is_default, sort_order)
-               VALUES (?, 'Principale', NULL, 1, 0)", [$userId], 'i');
-        $rows = sec_all("SELECT id, name, color, is_visible, is_default, google_ref, keywords, def_repeat, def_notify, role
-                         FROM planner_calendars WHERE user_id = ?", [$userId], 'i');
-    }
     $out = [];
     foreach ($rows as $r) {
         $out[] = [
@@ -66,7 +148,8 @@ function pl_calendars(int $userId): array {
             'keywords' => (string)($r['keywords'] ?? ''),
             'def_repeat' => (string)($r['def_repeat'] ?? 'none'),
             'def_notify' => (string)($r['def_notify'] ?? 'none'),
-            /* 'study' = e' il calendario dei blocchi di studio. Serve al filtro
+            /* 'planner' = le cose del planner (vedi pl_calendario_planner).
+               'study' = e' il calendario dei blocchi di studio. Serve al filtro
                per marcarlo, e alla pagina to study per sapere dove scrivere.
                Un ruolo e non il nome: il nome l'utente lo puo' cambiare, e in
                inglese e' un'altra parola. */
@@ -131,7 +214,7 @@ function pl_auto_category(int $userId, string $title): ?int {
 function pl_auto_calendar(int $userId, string $title): ?array {
     $t = mb_strtolower($title, 'UTF-8');
     if ($t === '') return null;
-    $cals = sec_all("SELECT id, keywords, def_repeat, def_notify FROM planner_calendars WHERE user_id = ? AND keywords != ''", [$userId], 'i');
+    $cals = sec_all("SELECT id, keywords, def_repeat, def_notify FROM planner_calendars WHERE user_id = ? AND keywords != '' AND (role IS NULL OR role <> 'planner')", [$userId], 'i');
     foreach ($cals as $c) {
         $kws = explode(',', $c['keywords']);
         foreach ($kws as $kw) {

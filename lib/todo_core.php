@@ -145,10 +145,11 @@ function td_sync_planner(int $uid, int $todoId): void {
     }
     sec_q("INSERT INTO planner_events
            (user_id, title, event_date, start_time, end_time, is_all_day, project_id,
-            item_type, is_completed, notify_type, notify_minutes)
-           VALUES (?,?,?,?,?,?,?, 'task', ?, 'none', 0)",
+            item_type, is_completed, notify_type, notify_minutes, calendar_id)
+           VALUES (?,?,?,?,?,?,?, 'task', ?, 'none', 0,
+                   (SELECT id FROM planner_calendars WHERE user_id = ? AND role = 'planner' ORDER BY id LIMIT 1))",
           [$uid, $title, $t['due_date'], $start, $end, $allDay,
-           $t['project_id'] !== null ? (int)$t['project_id'] : null, (int)$t['is_done']]);
+           $t['project_id'] !== null ? (int)$t['project_id'] : null, (int)$t['is_done'], $uid]);
     sec_q("UPDATE todos SET planner_event_id = ? WHERE id = ? AND user_id = ?", [sec_insert_id(), $todoId, $uid], 'iii');
 }
 

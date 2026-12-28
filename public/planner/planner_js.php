@@ -4,7 +4,7 @@
    Il motore del planner e' una funzione unica (tutte le parti condividono
    lo stesso stato, S, e le stesse funzioni interne), ma 12.000 righe in un
    file non si leggono. Cosi' il sorgente sta in planner/js/, diviso per
-   argomento in 13 parti numerate, e questo file le unisce nell'ordine dei
+   argomento in 14 parti numerate, e questo file le unisce nell'ordine dei
    numeri e le manda al browser come un file solo:
 
      01_stato_e_server        apre la funzione: stato, utility, server
@@ -18,7 +18,8 @@
      09_popup_evento          il popup dell'evento
      10_tastini_ricerca_impostazioni
      11_google_calendar
-     12_viste                 mese, settimana a tabella, elenco
+     12_sezioni               Calendario | Planner | Progetti
+     12_viste                 mese, settimana del calendario, elenco
      13_avvio                 avvio e notifiche: chiude la funzione
 
    Nessun passaggio di compilazione: si modifica la parte giusta e basta.

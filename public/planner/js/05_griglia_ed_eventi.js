@@ -24,8 +24,8 @@ function visibleDays() {
     /* Deriva dalle impostazioni, non da una misura: buildTrack svuota le
        colonne prima di chiamarla, quindi misurarle dava sempre 1 e
        l'etichetta del giorno non compariva mai su schermo largo. */
-    if (!window.matchMedia('(min-width:760px)').matches) return 1;
-    return Math.max(1, Math.min(7, S.settings.days_visible || 3));
+    if (S.sez !== 'planner' || !S.piuGiorni) return 1;
+    return schermoLargo() ? Math.max(2, Math.min(7, S.settings.days_visible || 3)) : 3;
 }
 
 function buildTrack() {
@@ -128,13 +128,6 @@ function renderGutter() {
 function renderGutterMeteo(host, date) {
     host = host || $('plGutter');
     if (!host) return;
-    /* La vista settimanale ha una colonna delle ore tutta sua: righe alte
-       un'ora, non pixel al minuto, e niente canvas sotto. Il conto dove
-       mettere il tag è talmente diverso da non poter stare nello stesso
-       ciclo, ma il resto — quali ore, quale icona, quando i gradi ci stanno —
-       è lo stesso, e passa da qui perché chi chiama non debba sapere in che
-       vista si trova. */
-    if (host.id === 'plWeekGut') { renderWeekGutMeteo(date || S.focusDate); return; }
     /* la copia usata dal cambio giorno è il contenitore esterno */
     if (!host.classList.contains('pl-gutter-canvas')) {
         host = host.querySelector('.pl-gutter-canvas');
@@ -188,52 +181,6 @@ function renderGutterMeteo(host, date) {
             wxPopup(this.dataset.wxDate);
         });
         host.appendChild(b);
-    }
-}
-
-/* Il tempo di quell'ora dentro la colonna delle ore della vista
-   settimanale, accanto al numero. Vale sul giorno scelto — la colonna è una
-   sola e sette giorni diversi non ci stanno — che è lo stesso patto della
-   vista giorno.
-
-   Sotto una certa altezza di riga il tag non entra e si toglie del tutto:
-   meglio niente che un'icona schiacciata sul numero dell'ora. I gradi
-   arrivano più tardi ancora, quando c'è posto per due righe. */
-function renderWeekGutMeteo(date) {
-    var gut = $('plWeekGut');
-    if (!gut) return;
-    var vecchi = gut.querySelectorAll('.pl-wk-wxg');
-    for (var v = 0; v < vecchi.length; v++) vecchi[v].parentNode.removeChild(vecchi[v]);
-
-    if (!WX.on || WK.riga < 38) return;
-    var g = WX.giorni[date];
-    if (!g || !g.ore || !g.ore.length) return;
-
-    var righe = gut.querySelectorAll('.pl-wk-ora');
-    if (!righe.length) return;
-
-    var perOra = {};
-    g.ore.forEach(function (o) { perOra[parseInt(o.h, 10)] = o; });
-
-    for (var h = 0; h < 24 && h < righe.length; h++) {
-        var o = perOra[h];
-        if (!o) continue;
-        var nome = wxIconaNome(o.i, date, h * 60, o.t);
-        var b = el('button', 'pl-wxg pl-wk-wxg' + wxClasse(nome));
-        b.type = 'button';
-        var ic = el('span', 'pl-wxg-ic');
-        ic.innerHTML = WX_ICONE[nome] || WX_ICONE.nubi;
-        b.appendChild(ic);
-        if (WK.riga >= 56 && o.t !== null && o.t !== undefined) {
-            b.appendChild(el('span', 'pl-wxg-t', o.t + '\u00B0'));
-        }
-        b.setAttribute('aria-label', T('planner.x_alle_ora', {cosa: (o.l || ''), ora: h}));
-        b.dataset.wxDate = date;
-        b.addEventListener('click', function (e) {
-            e.stopPropagation();
-            wxPopup(this.dataset.wxDate);
-        });
-        righe[h].appendChild(b);
     }
 }
 
@@ -357,11 +304,9 @@ function renderAllDay() {
        Nella vista a lista gli eventi di tutto il giorno stanno in mezzo agli
        altri, ma con più giorni affiancati l'etichetta serve eccome: senza, si
        vedono tre elenchi e nessuno dice a che giorno appartiene. */
-    /* In vista settimanale la fascia in alto non ci va: si sovrappone alla
-       riga che dice quali sono i giorni, che è la cosa che serve di più là.
-       Gli eventi di tutto il giorno hanno una riga tutta loro sopra le 00,
-       dentro la griglia (vedi wkFasciaTuttoIlGiorno). */
-    if (S.view === 'week') { row.classList.add('pl-hidden'); syncScrollerTop(); return; }
+    /* Nel mese e nella settimana la fascia in alto non ci va: là gli eventi
+       lunghi hanno le loro barre. */
+    if (S.view !== 'day') { row.classList.add('pl-hidden'); syncScrollerTop(); return; }
 
     row.classList.toggle('pl-hidden', isAgenda() ? !many : (!many && !anyAllDay));
     row.classList.toggle('pl-noad', !anyAllDay);
@@ -1172,6 +1117,10 @@ function buildEvent(ev, flow) {
     if (ev.importance === 'high') node.classList.add('pl-ev-high');
     if (ev.importance === 'highest') node.classList.add('pl-ev-highest');
     if (ev.done) node.classList.add('pl-done');
+    /* nel planner un appuntamento del calendario si riconosce: bianco, con
+       l'iconcina del calendario dopo il titolo */
+    var dalCal = S.sez === 'planner' && !delPlanner(ev);
+    if (dalCal) node.classList.add('pl-ev-dacal');
     node.dataset.id = ev.id;
     node.dataset.date = ev.date || S.focusDate;
     if (ev.count) node.dataset.routineMerged = '1';   // il blocco compatto di una routine
@@ -1209,6 +1158,12 @@ function buildEvent(ev, flow) {
     t.appendChild(tIn);
     misuraStriscia(t, tIn);
     row.appendChild(t);
+    if (dalCal) {
+        var ic = el('span', 'pl-ev-cal-ic');
+        ic.title = T('planner.sez_calendario');
+        ic.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><rect x="4" y="5" width="16" height="15" rx="2.4"/><path d="M4 10h16M9 5V3M15 5V3"/></svg>';
+        row.appendChild(ic);
+    }
 
     /* «2/4»: a che punto siamo di un evento che dura più giorni. Senza,
        aprendo il 12 un evento che va dal 10 al 14 si vedrebbe uguale a uno che
