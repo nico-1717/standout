@@ -107,7 +107,6 @@ body[data-pp=cal] .pg-linea, body[data-pp=trk] .pg-linea, body[data-pp=cal] .pg-
 .pg-nuova .pr-add-in .pr-add-ic{ box-sizing:border-box; border:2px solid var(--row-color, var(--blue)); border-radius:50%; } .pg-nuova .pr-add-in .pr-add-ic svg{ display:none; }
 /* scelte, in mano, il posto dove si posa */
 .pg-nuova .pr-row-wrap.pr-sub-selected > .pr-row > .pr-row-content{ background:color-mix(in srgb, var(--blue) 14%, var(--bg)); } .pg-nuova .pr-row-wrap.pr-sub-selected > .pr-row{ border-radius:16px; }
-.pg-nuova .pr-row-wrap.dragging .swipe-actions{ display:none; }
 .pg-nuova .pr-row-wrap.dragging{ background:var(--pg-pop); border-radius:18px; } .pg-nuova .pr-row-wrap.dragging .pr-row, .pg-nuova .pr-row-wrap.dragging .pr-row-content{ background:none; } .pg-nuova .pr-row-wrap.dragging::before, .pg-nuova .pr-row-wrap.dragging::after{ display:none; }
 .pg-tre{ display:flex; flex-direction:column; justify-content:center; gap:4px; width:38px; height:44px; margin-right:-4px; align-items:flex-end; cursor:grab; touch-action:none; flex-shrink:0; } .pg-tre i{ width:19px; height:2px; border-radius:1px; background:var(--pf-t3); }
 .pg-riordina .pr-pomo-col, .pg-riordina .pr-pomo-run, .pg-riordina #prList .pr-add-line, .pg-riordina #prSubBulkbar{ display:none; } .pg-riordina .pr-children > .pr-row-wrap:not(:has(~ .pr-row-wrap))::after{ display:none; }

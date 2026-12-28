@@ -1220,20 +1220,6 @@ function prog_render_row($node, &$childrenOf, &$totalMemo, $depth = 0, $pomoInCo
                 </span>
                 <?php endif; ?>
             </div>
-            <div class="swipe-actions">
-                <button type="button" class="swipe-btn swipe-btn-add" data-on-click="closeAllSwipes(null); prAggiungi(<?php echo $id; ?>)">
-                    <?php echo prog_piu_svg(); ?>
-                    <span><?php te('progetti.aggiungi_dentro'); ?></span>
-                </button>
-                <button type="button" class="swipe-btn swipe-btn-move" data-on-click="closeAllSwipes(null); prSpostaIn(<?php echo $id; ?>)">
-                    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M10 13h6M13.5 10.5 16 13l-2.5 2.5"/></svg>
-                    <span><?php te('progetti.sposta'); ?></span>
-                </button>
-                <button type="button" class="swipe-btn swipe-btn-delete" data-on-click="prConfirmDelete(<?php echo $id; ?>, <?php echo $hasChildren ? 'true' : 'false'; ?>)">
-                    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg>
-                    <span><?php te('comune.elimina'); ?></span>
-                </button>
-            </div>
         </div>
         <?php if ($hasChildren): ?>
         <div class="pr-children<?php echo $aperto ? '' : ' collapsed'; ?>">
@@ -2774,111 +2760,6 @@ window.prDoDelete = function(deleteSessions){
 };
 
 /* ================================================================
-   SWIPE (destra = rivela Modifica/Elimina) — gesto singolo, semplice
-   ================================================================ */
-(function(){
-    var pend = null;
-    document.addEventListener('pointerdown', function(e){
-        var content = e.target.closest('.pr-row-content');
-        if (!content || prSubSelecting) return;
-        /* Resta escluso solo il pomodoro, perché porta via dalla pagina.
-           Freccia, maniglia e spunta invece lasciano passare il gesto: sono
-           tre bersagli larghi in mezzo alla riga, e partendo da lì lo
-           scorrimento sembrava rotto a caso. Il tocco secco su di loro
-           continua a funzionare: lo scorrimento si accorge di esistere solo
-           dopo sei pixel di movimento, e il trascinamento dalla maniglia si
-           annulla da solo appena il dito si sposta. */
-        if (e.target.closest('.pr-pomo-btn, .pr-pomo-run, .pr-note-tag, .pr-cat-tag')) return;
-        /* Il titolo NON è più escluso in blocco. Prima lo era, e siccome il
-           titolo occupa quasi tutta la riga, lo scorrimento non partiva quasi
-           mai: sembrava rotto. Ora si esclude solo il titolo che è davvero
-           più lungo dello spazio disponibile, perché su quello il gesto
-           orizzontale serve a leggere il resto del nome. Un titolo corto non
-           ha niente da scorrere, quindi lascia passare lo scorrimento della
-           riga come tutto il resto. */
-        var nome = e.target.closest('.pr-name');
-        if (nome && nome._prMarquee) return;
-        /* un trascinamento in corso ha la precedenza su tutto */
-        if (window.prDragging) return;
-        closeAllSwipes(content.closest('.pr-row'));
-        var row = content.closest('.pr-row');
-        var actions = row.querySelector('.swipe-actions');
-        pend = { row: row, content: content, pid: e.pointerId, startX: e.clientX, startTranslate: row._swipeX || 0, maxReveal: actions ? actions.offsetWidth : 156, moved:false };
-        content.style.transition = 'none';
-    });
-    /* Chiamata dal trascinamento quando scatta: lo scorrimento in corso si
-       annulla e la riga torna dov'era, senza animazione da inseguire mentre il
-       dito la sta già portando altrove. */
-    window.prCancelSwipe = function(){
-        if (!pend) return;
-        var p = pend; pend = null;
-        p.content.style.transition = '';
-        p.content.style.transform = 'translateX(' + (p.startTranslate || 0) + 'px)';
-    };
-
-    document.addEventListener('pointermove', function(e){
-        if (window.prDragging) { pend = null; return; }
-        if (!pend || e.pointerId !== pend.pid) return;
-        var dx = e.clientX - pend.startX;
-        if (!pend.moved && Math.abs(dx) < 6) return;
-        pend.moved = true;
-        var x = pend.startTranslate + dx;
-        if (x < 0) x = x * 0.15;
-        if (x > pend.maxReveal) x = pend.maxReveal;
-        pend.content.style.transform = 'translateX(' + x + 'px)';
-        pend.currentX = x;
-    });
-    function endSwipe(){
-        if (!pend) return;
-        var p = pend; pend = null;
-        p.content.style.transition = 'transform .28s var(--spring)';
-        var openIt = p.moved && p.currentX > p.maxReveal * 0.45;
-        var final = openIt ? p.maxReveal : 0;
-        p.content.style.transform = 'translateX(' + final + 'px)';
-        p.row._swipeX = final;
-        if (openIt) { window.prNoteSwipeOpen(p.row); buzz(10); }
-        /* Ora che il gesto può partire dalla freccia, dalla maniglia e dalla
-           spunta, al rilascio arriverebbe anche il clic su quel pulsante: si
-           aprirebbero i sotto-progetti, o peggio cambierebbe lo stato del
-           progetto, senza che nessuno l'abbia chiesto. Dopo uno scorrimento
-           vero il primo clic si ferma qui. */
-        if (p.moved) {
-            var fermaClic = function(ev){ ev.stopPropagation(); ev.preventDefault(); };
-            document.addEventListener('click', fermaClic, true);
-            /* si toglie da solo: se il clic non arriva mai (col mouse capita),
-               l'ascoltatore non deve restare lì a mangiarsi i tocchi dopo */
-            setTimeout(function(){ document.removeEventListener('click', fermaClic, true); }, 320);
-        }
-    }
-    document.addEventListener('pointerup', endSwipe);
-    document.addEventListener('pointercancel', endSwipe);
-
-    /* Le righe aperte si contano sulle dita: tenerne l'elenco costa nulla ed
-       evita di passare in rassegna tutte le righe della pagina a ogni tocco e
-       a ogni click (era una scansione dell'intero elenco per ogni gesto). */
-    var aperte = [];
-    window.prNoteSwipeOpen = function(row){ if (aperte.indexOf(row) === -1) aperte.push(row); };
-
-    window.closeAllSwipes = function(except){
-        if (!aperte.length) return;
-        var restano = [];
-        aperte.forEach(function(row){
-            if (row === except) { restano.push(row); return; }
-            var content = row.querySelector('.pr-row-content');
-            if (content && row._swipeX) {
-                content.style.transition = 'transform .25s var(--spring)';
-                content.style.transform = 'translateX(0)';
-            }
-            row._swipeX = 0;
-        });
-        aperte = restano;
-    };
-    document.addEventListener('click', function(e){
-        if (!e.target.closest('.pr-row')) closeAllSwipes(null);
-    });
-})();
-
-/* ================================================================
    SPOSTARE DENTRO UN ALTRO PROGETTO: salvataggio e «Annulla»
    ================================================================
    Si salva con la stessa azione del selettore «Sposta in…» (bulk_reparent),
@@ -2961,21 +2842,22 @@ window.prSpostaSalva = function (ids, nuovoPadre, info) {
 
     /* dove NON si comincia a trascinare: i pulsanti dentro la riga fanno la
        loro cosa, e nella modalità selezione la riga si tocca per sceglierla */
-    var NO_DRAG = '.pr-check, .pr-arrow, .pr-pomo-btn, .pr-pomo-run, .pr-note-tag, .pr-cat-tag, .pr-lang-tag, .swipe-actions, input, textarea';
+    var NO_DRAG = '.pr-check, .pr-arrow, .pr-pomo-btn, .pr-pomo-run, .pr-note-tag, .pr-cat-tag, .pr-lang-tag, input, textarea';
 
     document.addEventListener('pointerdown', function(e){
         var content = e.target.closest('.pr-row-content');
         if (!content || e.target.closest(NO_DRAG)) return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         if (typeof prSubSelecting !== 'undefined' && prSubSelecting) return;
-        var row = content.closest('.pr-row');
-        if (row && row._swipeX) return;               // riga aperta: il tocco la richiude
         var wrap = content.closest('.pr-row-wrap');
         if (!wrap || !wrap.parentElement || !wrap.parentElement.closest('#prList')) return;
         var mouse = e.pointerType === 'mouse';
         if (!mouse && e.target.closest('.pg-tre')) { inizia(wrap, e.clientY, e.pointerId, e.clientX); return; }   // «Trascina per ordinare»
         dragArm = { pid: e.pointerId, startY: e.clientY, startX: e.clientX, wrap: wrap, mouse: mouse, timer: null };
-        if (mouse) return;   // col mouse si parte muovendosi, vedi sotto
+        if (mouse) {   // col mouse si trascina muovendosi (vedi sotto); fermo, e' la stessa pressione lunga del dito
+            dragArm.timer = setTimeout(function(){ dragArm = null; document.addEventListener('pointerup', fermaIlClic, { once:true }); scegliCosi(wrap); }, ATTESA);
+            return;
+        }
         /* un'anticipazione mentre si tiene premuto: la riga si abbassa appena,
            così si capisce che sta per staccarsi */
         dragArm.timer = setTimeout(function(){
@@ -3000,7 +2882,7 @@ window.prSpostaSalva = function (ids, nuovoPadre, info) {
         if (!dragArm || e.pointerId !== dragArm.pid) return;
         var dx = Math.abs(e.clientX - dragArm.startX), dy = Math.abs(e.clientY - dragArm.startY);
         if (dragArm.mouse) {
-            if (dy > 6 && dy > dx) { var a = dragArm; dragArm = null; inizia(a.wrap, a.startY, a.pid, a.startX); }
+            if (dy > 6 && dy > dx) { var a = dragArm; clearTimeout(a.timer); dragArm = null; inizia(a.wrap, a.startY, a.pid, a.startX); }
             else if (dx > 6) disarma();
             return;
         }
@@ -3024,7 +2906,6 @@ window.prSpostaSalva = function (ids, nuovoPadre, info) {
         document.body.style.touchAction = 'none';
         document.body.classList.add('pr-dragging-now');
         window.prDragging = true;
-        if (window.prCancelSwipe) window.prCancelSwipe();
         /* il nome che scorreva torna all'inizio, se no resta a metà */
         try {
             var titolo = wrap.querySelector('.pr-name');
@@ -3256,6 +3137,8 @@ window.prSpostaSalva = function (ids, nuovoPadre, info) {
     document.addEventListener('pointermove', function(e){
         if (!drag || e.pointerId !== drag.pid) return;
         e.preventDefault();
+        /* un dito fermo trema: finche' non si sposta davvero la riga e' solo tenuta */
+        if (!drag.moved && Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y0) < 6) return;
         drag.moved = true;
         drag.y = e.clientY;
         drag.x = e.clientX;
@@ -3268,7 +3151,21 @@ window.prSpostaSalva = function (ids, nuovoPadre, info) {
         if (!drag.raf) drag.raf = requestAnimationFrame(aggiorna);
     }, { passive:false });
 
-    function endDrag(){
+    /* Lasciando la riga arriverebbe anche il clic sul nome, che apre il
+       sotto-progetto: dopo un trascinamento il primo clic si ferma qui. */
+    function fermaIlClic(){
+        var fermaClic = function(ev){ ev.stopPropagation(); ev.preventDefault(); };
+        document.addEventListener('click', fermaClic, true);
+        setTimeout(function(){ document.removeEventListener('click', fermaClic, true); }, 350);
+    }
+    /* Tenuta premuta e lasciata li': si scelgono piu' sotto-progetti insieme, e questo e' il primo. */
+    function scegliCosi(wrap){
+        if (!prSubSelecting) prToggleSubSelecting();
+        if (!wrap.classList.contains('pr-sub-selected')) prToggleSubSelect(wrap.getAttribute('data-id'));
+        buzz(12);
+    }
+
+    function endDrag(e){
         if (!drag) return;
         var d = drag; drag = null;
         if (d.raf) cancelAnimationFrame(d.raf);
@@ -3278,11 +3175,7 @@ window.prSpostaSalva = function (ids, nuovoPadre, info) {
         window.prDragging = false;
         d.wrap.style.pointerEvents = '';
         if (d.dove) d.dove.remove();
-        /* Lasciando la riga arriverebbe anche il clic sul nome, che apre il
-           sotto-progetto: dopo un trascinamento il primo clic si ferma qui. */
-        var fermaClic = function(ev){ ev.stopPropagation(); ev.preventDefault(); };
-        document.addEventListener('click', fermaClic, true);
-        setTimeout(function(){ document.removeEventListener('click', fermaClic, true); }, 350);
+        fermaIlClic();
 
         /* LASCIATA SOPRA UN PROGETTO: ci entra. La riga vola dentro il
            bersaglio e sparisce, si salva, e la pagina si ridisegna con
@@ -3327,7 +3220,7 @@ window.prSpostaSalva = function (ids, nuovoPadre, info) {
                 var freccia = k.parentElement && k.parentElement.querySelector(':scope > .pr-row .pr-arrow');
                 if (freccia) freccia.classList.add('open');
             });
-            if (!d.moved) return;
+            if (!d.moved) { if (e.type === 'pointerup' && !document.body.classList.contains('pg-riordina')) scegliCosi(d.wrap); return; }
             var ids = Array.prototype.filter.call(d.list.children, function(el){ return el.classList.contains('pr-row-wrap'); })
                             .map(function(el){ return el.getAttribute('data-id'); });
             if (ids.join(',') === d.prima) return;

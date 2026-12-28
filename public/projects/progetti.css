@@ -201,7 +201,6 @@ body{ margin:0; min-height:100vh; background:var(--bg); color:var(--text);
 #prList.pr-sub-selecting .pr-check{ display:none; }
 #prList.pr-sub-selecting .pr-select-chk{ display:flex; }
 #prList.pr-sub-selecting .pr-pomo-btn{ display:none; }
-#prList.pr-sub-selecting .swipe-actions{ display:none; }
 #prList.pr-sub-selecting .pr-duration{ display:none; }
 .pr-row-wrap.pr-sub-selected > .pr-row > .pr-row-content{ background:color-mix(in srgb, var(--blue) 7%, var(--surface)); }
 .pr-row-wrap.pr-sub-selected > .pr-row > .pr-row-content > .pr-select-chk{ background:var(--blue); border-color:var(--blue); color:#fff; }
@@ -286,10 +285,6 @@ body.pr-selezionando .page{ padding-bottom:84px; }
 .pr-pomo-btn:active{ transform:scale(.88); }
 .pr-pomo-btn[disabled]{ background:var(--text-3); box-shadow:none; opacity:.5; }
 
-.swipe-actions{ position:absolute; top:0; left:0; bottom:0; display:flex; z-index:1; }
-.swipe-btn{ width:78px; border:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; color:#fff; font-size:11px; font-weight:700; }
-.swipe-btn-delete{ background:linear-gradient(180deg, color-mix(in srgb, var(--red), #fff 12%), var(--red)); }
-.swipe-btn:active{ filter:brightness(.92); }
 /* Indentazione ridotta: i sottoprogetti profondi finivano schiacciati a
    destra con pochissimo spazio per il nome. La linea verticale prende il
    colore del progetto padre, così si capisce comunque di chi sono figli, e
@@ -680,10 +675,6 @@ body.pr-senza-tag .pr-grid-sub{ display:none !important; }
 .pr-children .pr-name{ font-size:15px; }
 
 /* scorrendo la riga: aggiungi dentro, modifica, elimina */
-.swipe-btn{ width:72px; font-size:11px; font-weight:600; gap:4px; }
-.swipe-btn svg{ width:19px; height:19px; }
-.swipe-btn-add{ background:var(--blue); }
-.swipe-btn-delete{ background:var(--red); }
 
 /* ---- aggiungere: la riga in fondo e il campo che prende il suo posto ---- */
 .pr-add-line, .pr-add-in{ position:relative; display:flex; align-items:center; gap:10px; width:100%; min-height:50px;
@@ -837,7 +828,6 @@ body.pr-vista-cal .page{ padding-bottom:0; }
 .pr-drag-dove:not(:empty){ opacity:1; }
 
 /* «Sposta» nello scorrimento laterale della riga */
-.swipe-btn-move{ background:var(--purple, #AF52DE); }
 
 /* l'avviso dopo lo spostamento, con «Annulla» */
 .pr-undo-toast{
