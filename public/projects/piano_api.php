@@ -416,7 +416,8 @@ function pn_pianifica(int $uid, int $radice, array $imp, bool $soloDipinti = fal
             if ($ini && $d < $ini) continue;
             if ($scad && $d > $scad) continue;
             if (($o['until'] && $d > $o['until']) || $o['skip'] === $d) continue;
-            if ($o['week']) $m = isset($manuali[$d][$id]) ? 0 : $o['week'][(int)date('N', strtotime($d)) - 1];   // un blocco messo a mano vince
+            if (isset($manuali[$d][$id])) continue;   // un blocco messo a mano vince
+            if ($o['week']) $m = $o['week'][(int)date('N', strtotime($d)) - 1];
             else {
                 if ($dip !== null && empty($dip[$d])) continue;
                 if ($capGiorno[$d] <= 0) continue;
@@ -450,7 +451,7 @@ function pn_pianifica(int $uid, int $radice, array $imp, bool $soloDipinti = fal
         $inizio = ($u['ini'] && $u['ini'] > $oggi) ? $u['ini'] : $oggi;
         $u['utili'] = [];
         foreach ($giorni as $d) {
-            if ($d < $inizio || $d > $fineStudio || $capGiorno[$d] <= 0) continue;
+            if ($d < $inizio || $d > $fineStudio || $capGiorno[$d] <= 0 || isset($manuali[$d][$id])) continue;   // un giorno deciso a mano resta com'e': il resto va sugli altri
             if ($u['dip'] !== null && empty($u['dip'][$d])) continue;
             $u['utili'][] = $d;
         }
@@ -458,7 +459,7 @@ function pn_pianifica(int $uid, int $radice, array $imp, bool $soloDipinti = fal
         // evidenziatore tutto nel passato o fuori scadenza: per proporre i giorni lo si ignora
         if (!$soloDipinti && !$u['utili'] && $u['dip'] !== null) {
             $u['dip'] = null;
-            foreach ($giorni as $d) if ($d >= $inizio && $d <= $fineStudio && $capGiorno[$d] > 0) $u['utili'][] = $d;
+            foreach ($giorni as $d) if ($d >= $inizio && $d <= $fineStudio && $capGiorno[$d] > 0 && !isset($manuali[$d][$id])) $u['utili'][] = $d;
         }
         $u['rimasti'] = count($u['utili']);
         $u['idx'] = array_flip($u['utili']);
