@@ -795,6 +795,27 @@ function pn_saltati(int $uid, array $p, array $g, array $imp): array {
     return $out;
 }
 
+/* «Evidenzia per me»: i giorni da evidenziare per chi non ci sta coi suoi (o non ne ha). Propone e basta, non scrive niente.
+   $solo = il progetto scelto con le sue parti, 0 = tutti. */
+function pn_proponi(int $uid, int $solo): array {
+    $imp = pn_impostazioni($uid);
+    /* chi ha gia' i suoi giorni ma non ci sta: si rifa' il conto lasciandolo libero, cosi' si vede quali giorni aggiungere */
+    $prima = pn_pianifica($uid, 0, $imp, true);
+    $ramo = $solo > 0 && isset($prima['p'][$solo]) ? array_flip(pn_sottoalbero($prima['p'], $solo)) : null;
+    $liberi = array_filter(array_keys($prima['deficit']), fn($id) => $ramo === null || isset($ramo[$id]));
+    $r = pn_pianifica($uid, 0, $imp, false, $liberi);
+    $giorni = []; $corti = []; $tot = 0; $primo = null; $ultimo = null;
+    foreach ($r['righe'] as $d => $per) foreach ($per as $id => $k) {
+        if (empty($k['study']) || !in_array($id, $liberi, true)) continue;
+        $giorni[$id][] = $d; $tot += $k['study'];
+        if ($primo === null || $d < $primo) $primo = $d;
+        if ($ultimo === null || $d > $ultimo) $ultimo = $d;
+    }
+    foreach ($r['deficit'] as $id => $m) if ($m >= 5 && ($ramo === null || isset($ramo[$id]))) $corti[] = ['id' => $id, 'min' => $m, 'fine' => $r['info'][$id]['scad'] ?? null];
+    usort($corti, fn($x, $y) => $y['min'] <=> $x['min']);
+    return ['giorni' => (object)$giorni, 'tot' => $tot, 'primo' => $primo, 'ultimo' => $ultimo, 'corti' => $corti, 'manca' => array_sum(array_column($corti, 'min'))];
+}
+
 /* ---------------------------------------------------------------------
    Piccoli accessori
    --------------------------------------------------------------------- */
@@ -875,25 +896,7 @@ if (in_array($ajax, ['cal', 'segna', 'inchiostro', 'tempo', 'giorno', 'priorita'
     sec_json(pn_calendario($uid, $da, $a, pn_ridistribuisci($uid)));
 }
 
-if ($ajax === 'proponi') {
-    $solo = sec_int(sec_in('project'), 0, PHP_INT_MAX, 0);
-    $imp = pn_impostazioni($uid);
-    $r = pn_pianifica($uid, 0, $imp, false);
-    /* chi ha gia' i suoi giorni ma non ci sta: si rifa' il conto lasciandolo libero, cosi' si vede quali giorni aggiungere */
-    $prima = pn_pianifica($uid, 0, $imp, true);
-    $ramo = $solo > 0 && isset($r['p'][$solo]) ? array_flip(pn_sottoalbero($r['p'], $solo)) : null;
-    $liberi = array_filter(array_keys($prima['deficit']), fn($id) => $ramo === null || isset($ramo[$id]));
-    $r = pn_pianifica($uid, 0, $imp, false, $liberi);
-    $giorni = []; $corti = []; $tot = 0; $primo = null; $ultimo = null;
-    foreach ($r['righe'] as $d => $per) foreach ($per as $id => $k) {
-        if (empty($k['study']) || !in_array($id, $liberi, true)) continue;
-        $giorni[$id][] = $d; $tot += $k['study'];
-        if ($primo === null || $d < $primo) $primo = $d; if ($ultimo === null || $d > $ultimo) $ultimo = $d;
-    }
-    foreach ($r['deficit'] as $id => $m) if ($m >= 5 && ($ramo === null || isset($ramo[$id]))) $corti[] = ['id' => $id, 'min' => $m, 'fine' => $r['info'][$id]['scad'] ?? null];
-    usort($corti, fn($x, $y) => $y['min'] <=> $x['min']);
-    sec_json(['ok' => true, 'giorni' => (object)$giorni, 'tot' => $tot, 'primo' => $primo, 'ultimo' => $ultimo, 'corti' => $corti, 'manca' => array_sum(array_column($corti, 'min'))]);
-}
+if ($ajax === 'proponi') sec_json(['ok' => true] + pn_proponi($uid, sec_int(sec_in('project'), 0, PHP_INT_MAX, 0)));
 
 /* ---------------------------------------------------------------------
    daily_log: «l'ho già fatto». Per un'attività «ogni giorno» (30 minuti di
