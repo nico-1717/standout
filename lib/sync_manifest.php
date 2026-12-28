@@ -324,6 +324,8 @@ const SYNC_MANIFESTO = [
             'due_date'               => ['tipo' => 'd'],
             'todo_enabled'           => ['tipo' => 'b'],
             'is_favorite'            => ['tipo' => 'b'],
+            // il posto fra i preferiti: arriva con sql/migrations/2026-12-28_ordine_preferiti.sql
+            'fav_order'              => ['tipo' => 'i', 'se_colonna' => true],
             'sort_key'               => ['tipo' => 'k'],
             'study_event_uuid'       => ['tipo' => 'fk', 'col' => 'study_event_id', 'tabella' => 'planner_events', 'solo_lettura' => true],
             'study_start'            => ['tipo' => 'd', 'solo_lettura' => true],

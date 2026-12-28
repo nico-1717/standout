@@ -1350,6 +1350,7 @@ CREATE TABLE `projects` (
   `custom_order` int NOT NULL DEFAULT '0',
   `todo_enabled` tinyint(1) NOT NULL DEFAULT '0' COMMENT '1 = mostra la sezione attività dentro il progetto',
   `is_favorite` tinyint(1) NOT NULL DEFAULT '0' COMMENT '1 = preferito: compare nel selettore e nel planner',
+  `fav_order` int(11) DEFAULT NULL COMMENT 'posto fra i preferiti (NULL = in fondo, per nome)',
   `study_start` date DEFAULT NULL COMMENT 'primo giorno del sotto-task, sempre dentro il periodo dell evento padre',
   `study_end` date DEFAULT NULL COMMENT 'ultimo giorno; NULL = finisce dove comincia, come su planner_events',
   `study_pomodori_stimati` smallint UNSIGNED DEFAULT NULL COMMENT 'quanti pomodori l utente pensa che servano: il confronto con quelli fatti misura quanto sa stimarsi',

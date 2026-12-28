@@ -53,18 +53,14 @@ if (!function_exists('prog_resolve_color')) {
    caratteri a larghezza zero e segni di formattazione senza testo dentro non
    contano: una nota così si disegnava come un riquadro vuoto, e al posto di
    «Aggiungi una nota» restava un buco. */
-/* L'ULTIMO PROGETTO APERTO, letto dal cookie che scrive la pagina stessa.
-   Prima lo ricordava solo il browser (localStorage), e lo si poteva leggere
-   solo a pagina gia' disegnata: si vedeva il primo progetto e subito dopo la
-   pagina saltava sull'ultimo. Con il cookie il server disegna subito quello
-   giusto. Vale solo se l'indirizzo non chiede gia' un progetto o una vista. */
+/* L'ULTIMO PROGETTO APERTO, letto dal cookie che scrive la pagina stessa: la prima pagina si apre su quello. */
 function pr_id_ricordato(): int {
-    if (isset($_GET['id']) || (string)($_GET['view'] ?? '') !== '') return 0;
     return max(0, (int)sec_int($_COOKIE['pr_last_project'] ?? 0, 0));
 }
 
 require_once __DIR__ . '/../../lib/progetti_note.php';   // prog_nota_vuota(), prog_nota_pulita()
 require_once __DIR__ . '/../../lib/piano_ripete.php';   // i minuti di oggi di quello che si ripete
+require_once __DIR__ . '/../../lib/progetti_prima.php';  // i dati della prima pagina, l'ordine dei preferiti
 
 function prog_resolve_color($parentId, $userId) {
         $parentId = intval($parentId);
@@ -270,7 +266,22 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'toggle_favorite') {
     }
     sec_q("UPDATE projects SET is_favorite = ? WHERE id = ? AND user_id = ?",
           [$val, $pid, (int)$utente_corrente['id']], 'iii');
+    if (prog_ha_ordine_preferiti()) {   // uno nuovo va in fondo, uno tolto perde il suo posto
+        $ult = $val ? sec_one("SELECT MAX(fav_order) AS m FROM projects WHERE user_id = ? AND is_favorite = 1", [(int)$utente_corrente['id']], 'i') : null;
+        sec_q("UPDATE projects SET fav_order = ? WHERE id = ? AND user_id = ?", [$val ? (int)($ult['m'] ?? -1) + 1 : null, $pid, (int)$utente_corrente['id']], 'iii');
+    }
     die(json_encode(['ok' => true, 'favorite' => $val === 1]));
+}
+
+/* I preferiti trascinati nella finestra della stella: tutti, nell'ordine nuovo. */
+if (isset($_GET['ajax']) && $_GET['ajax'] === 'ordina_preferiti') {
+    header('Content-Type: application/json');
+    if (prog_ha_ordine_preferiti()) {
+        $posto = 0;
+        foreach (array_slice(explode(',', (string)($_POST['ids'] ?? '')), 0, 200) as $x)
+            if (($x = sec_int($x, 0)) > 0) sec_q("UPDATE projects SET fav_order = ? WHERE id = ? AND user_id = ? AND is_favorite = 1", [$posto++, $x, (int)$utente_corrente['id']], 'iii');
+    }
+    die(json_encode(['ok' => true]));
 }
 
 if (isset($_GET['ajax']) && $_GET['ajax'] === 'toggle_stato') {
@@ -887,7 +898,7 @@ $viewFavorites = $vista === 'fav';
 /* «Tutti»: la prima pastiglia. Un elenco calmo di ogni progetto, con quanto
    manca, la scadenza e il tempo speso. Prende il posto del cassetto laterale e
    della pastiglia dei preferiti: due cose diventano una. */
-$viewAll = $vista === 'all' || $vista === 'cal';
+$viewAll = $vista === 'all' || $vista === 'cal' || ($vista === '' && sec_int($_GET['id'] ?? 0, 0) === 0);   // senza un progetto nell'indirizzo si apre la prima pagina
 /* Il calendario di tutti i progetti: quello che era la pagina «to study».
    Sta dentro «Tutti», accanto all'elenco, perché è lo stesso insieme di
    progetti visto nel tempo invece che in fila. */
@@ -896,18 +907,10 @@ $favProjects = [];
 foreach ($byId as $fid => $fp) {
     if ((int)($fp['is_favorite'] ?? 0) === 1) $favProjects[] = (int)$fid;
 }
-usort($favProjects, function ($a, $b) use ($byId) {
-    return strcasecmp($byId[$a]['name'] ?? '', $byId[$b]['name'] ?? '');
-});
+$prefOrd = array_flip(prog_preferiti((int)$current_user_id));
+usort($favProjects, function ($a, $b) use ($prefOrd) { return ($prefOrd[$a] ?? 999) <=> ($prefOrd[$b] ?? 999); });
 
 $selectedId = sec_int($_GET['id'] ?? 0, 0);
-/* senza un progetto nell'indirizzo, quello aperto l'ultima volta (se esiste
-   ancora), e solo dopo il primo dell'elenco */
-if ($selectedId === 0 && !$viewFavorites && !$viewAll) {
-    $prRic = pr_id_ricordato();
-    if ($prRic > 0 && isset($byId[$prRic])) $selectedId = $prRic;
-}
-if ($selectedId === 0 && !$viewFavorites && !$viewAll && !empty($rootIds)) { $selectedId = $rootIds[0]; }
 if ($viewAll) $selectedId = 0;
 $selectedProject = $viewFavorites ? null : ($byId[$selectedId] ?? null);
 $selectedTree = $selectedProject ? prog_build_branch($selectedId, $byId, $childrenOf) : null;
@@ -1213,6 +1216,7 @@ function prog_render_row($node, &$childrenOf, &$totalMemo, $depth = 0, $pomoInCo
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>_assets/ui/base.css?v=<?php echo @filemtime(__DIR__ . '/../_assets/ui/base.css') ?: 1; ?>">
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/progetti.css?v=<?php echo @filemtime(__DIR__ . '/progetti.css') ?: 1; ?>">
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/piano.css?v=<?php echo @filemtime(__DIR__ . '/piano.css') ?: 1; ?>">
+<link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/prima.css?v=<?php echo @filemtime(__DIR__ . '/prima.css') ?: 1; ?>">
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/calendario.css?v=<?php echo @filemtime(__DIR__ . '/calendario.css') ?: 1; ?>">
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/tracker.css?v=<?php echo @filemtime(__DIR__ . '/tracker.css') ?: 1; ?>">
 <?php
@@ -1221,12 +1225,30 @@ function prog_render_row($node, &$childrenOf, &$totalMemo, $depth = 0, $pomoInCo
    tutte le sue stringhe uscirebbero come <<chiave>>. */
 /* 'todo' serve al widget attività incluso qui dentro: senza, le sue scritte
    uscivano come <<todo.niente_da_fare>>. */
-echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tracker', 'cal']);
+echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tracker', 'cal', 'prima']);
 ?>
 <script src="../fc/fc_parser.js?v=<?php echo time(); ?>"></script>
 </head>
-<body<?php echo $viewCal ? ' class="pr-vista-cal"' : ''; ?>>
+<body class="<?php echo ($viewAll ? 'pf-nuova ' : '') . ($viewCal ? 'pr-vista-cal' : ''); ?>">
 
+<?php if ($viewAll): ?>
+<?php /* La prima pagina e il calendario: in cima si cerca un progetto; accanto le impostazioni e il profilo. */ ?>
+<div class="app-header pf-testa">
+    <div class="pf-cima">
+        <label class="pf-cerca">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+            <input type="search" id="pfCerca" placeholder="<?php te('prima.cerca'); ?>" aria-label="<?php te('prima.cerca'); ?>" autocomplete="off" enterkeyhint="go">
+        </label>
+        <div class="hdr-tools">
+            <button type="button" class="hdr-tool" id="prOpzBtn" data-on-click="prOpenOpzioni()"
+                    aria-label="<?php te('progetti.impostazioni'); ?>" title="<?php te('progetti.impostazioni'); ?>">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></svg>
+            </button>
+            <?php $fr_widget_inline = true; include __DIR__ . '/../partials/notifiche_widget.php'; ?>
+        </div>
+    </div>
+</div>
+<?php else: ?>
 <div class="app-header">
     <!-- Sopra il nome della pagina e i due comandi che valgono per tutta la
          pagina (scadenze e impostazioni), sotto le pastiglie: «Tutti» e poi i
@@ -1260,6 +1282,7 @@ echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tra
     </nav>
     <?php endif; ?>
 </div>
+<?php endif; ?>
 
 <?php include __DIR__ . '/../partials/sidebar.html'; ?>
 
@@ -1330,70 +1353,9 @@ echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tra
     <?php /* Il calendario di tutti i progetti, con le penne: lo disegna calendario.js (anche Elenco · Calendario in cima). */ ?>
     <div id="clTutti"></div>
 <?php elseif ($viewAll || !$selectedProject): ?>
-    <?php /* Elenco o calendario: lo stesso insieme di progetti, in fila o nel tempo. */ ?>
-    <nav class="pr-seg" aria-label="<?php te('progetti.tutti'); ?>">
-        <a class="pr-seg-it<?php echo $viewCal ? '' : ' on'; ?>" href="progetti.php?view=all"><?php te('progetti.vista_elenco'); ?></a>
-        <a class="pr-seg-it<?php echo $viewCal ? ' on' : ''; ?>" href="progetti.php?view=cal"><?php te('progetti.vista_calendario'); ?></a>
-    </nav>
-    <?php
-    /* ======================================================================
-       TUTTI I PROGETTI
-       Ogni progetto una volta sola, su una riga: quanto è fatto, la scadenza
-       e il tempo di concentrazione. In cima i preferiti, che possono essere
-       anche sotto-progetti in fondo a un ramo.
-       ====================================================================== */
-    ?>
-    <?php if (!empty($favProjects)): ?>
-    <div class="pr-lab"><span><?php te('progetti.preferiti'); ?></span></div>
-    <div class="pr-ov">
-        <?php foreach ($favProjects as $fid):
-            $fp = $byId[$fid] ?? null; if (!$fp) continue;
-            $fpMeta = [];
-            $fpPadre = (int)($fp['parent_id'] ?? 0);
-            if ($fpPadre && isset($byId[$fpPadre])) $fpMeta[] = t('progetti.in_progetto', ['nome' => $byId[$fpPadre]['name']]);
-            foreach (prog_date_tags_info($fp) as $dt) {
-                if ($dt['campo'] === 'scadenza') $fpMeta[] = t('progetti.meta_scadenza', ['d' => $dt['label']]);
-            }
-        ?>
-        <a class="pr-ov-r" href="progetti.php?id=<?php echo (int)$fid; ?>">
-            <svg class="pr-ov-star" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 4.2l2.3 4.9 5.2.7-3.8 3.7 1 5.3-4.7-2.6-4.7 2.6 1-5.3-3.8-3.7 5.2-.7z"/></svg>
-            <span class="pr-ov-t"><b><?php echo sec_h($fp['name']); ?></b><?php if ($fpMeta): ?><small><?php echo sec_h(implode(' · ', $fpMeta)); ?></small><?php endif; ?></span>
-            <svg class="pr-ov-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
-        </a>
-        <?php endforeach; ?>
-    </div>
-    <?php endif; ?>
-    <div class="pr-lab"><span><?php te('progetti.i_tuoi_progetti'); ?></span><span><?php te('progetti.concentrazione'); ?></span></div>
-    <div class="pr-ov">
-        <?php foreach ($rootProjects as $rp):
-            $rid = (int)$rp['id'];
-            $rColor = (!empty($rp['color']) && preg_match('/^#[0-9A-Fa-f]{6}$/', $rp['color'])) ? $rp['color'] : '#8E8E93';
-            $rTot = (int)($figliTot[$rid] ?? 0); $rFatti = (int)($figliFatti[$rid] ?? 0);
-            $rChiuso = ($rp['stato'] ?? '') === 'completed';
-            $rMeta = [];
-            if ($rChiuso) $rMeta[] = t('progetti.fatto');
-            elseif ($rTot > 0) $rMeta[] = t('progetti.n_di_m', ['n' => $rFatti, 'm' => $rTot]);
-            foreach (prog_date_tags_info($rp) as $dt) {
-                $rMeta[] = t($dt['campo'] === 'scadenza' ? 'progetti.meta_scadenza' : 'progetti.meta_obiettivo', ['d' => $dt['label']]);
-            }
-            if (isset($corsoLinks[$rid])) $rMeta[] = $corsoLinks[$rid]['nome'];
-            $rDur = prog_fmt_duration($totalMemo[$rid] ?? 0);
-            $rPct = $rChiuso ? 100 : ($rTot > 0 ? (int)round($rFatti * 100 / $rTot) : 0);
-        ?>
-        <a class="pr-ov-r" href="progetti.php?id=<?php echo $rid; ?>" style="--row-color:<?php echo sec_h($rColor); ?>">
-            <i class="pr-ov-dot"></i>
-            <span class="pr-ov-t">
-                <b><?php echo sec_h($rp['name']); ?></b>
-                <?php if ($rMeta): ?><small><?php echo sec_h(implode(' · ', $rMeta)); ?></small><?php endif; ?>
-                <?php if ($rTot > 0 || $rChiuso): ?><span class="pr-ov-bar"><i style="width:<?php echo $rPct; ?>%"></i></span><?php endif; ?>
-            </span>
-            <span class="pr-ov-f"><b><?php echo $rDur !== '' ? sec_h($rDur) : '–'; ?></b><small><?php te('progetti.in_tutto'); ?></small></span>
-        </a>
-        <?php endforeach; ?>
-        <button type="button" class="pr-add-line pr-add-proj" data-on-click="prNuovoProgetto(this)">
-            <span class="pr-add-ic"><?php echo prog_piu_svg(); ?></span><span><?php te('progetti.nuovo_progetto'); ?></span>
-        </button>
-    </div>
+    <?php /* La prima pagina: la disegna prima.js coi dati di lib/progetti_prima.php. */ ?>
+    <div class="cl-capo pf-capo"><b aria-current="page"><?php te('cal.elenco'); ?></b><a href="progetti.php?view=cal"><?php te('cal.calendario'); ?></a></div>
+    <div id="pfPagina"></div>
 <?php else:
     $accent = (!empty($selectedProject['color']) && preg_match('/^#[0-9A-Fa-f]{6}$/', $selectedProject['color'])) ? $selectedProject['color'] : '#8E8E93';
     $heroNote = sec_h($selectedProject['note'] ?? '');
@@ -1928,6 +1890,11 @@ if ($deckProprio) {
           $ps_show_all_option, $ps_all_option_label, $ps_allow_create, $ps_render_trigger, $ps_hidden_name, $ps_exclude_id);
 ?>
 
+<?php if ($viewAll && !$viewCal) {   // la finestra della stella: qui i progetti non si scelgono, si accende la loro stella
+    $ps_id = 'stelle'; $ps_modo = 'stelle'; $ps_title = t('prima.aggiungi_pref'); $ps_render_trigger = false; $ps_hidden_name = 'pf_stelle';
+    include __DIR__ . '/project_selector.php';
+    unset($ps_id, $ps_modo, $ps_title, $ps_render_trigger, $ps_hidden_name);
+} ?>
 <?php include __DIR__ . '/pomodoro_storico.php'; ?> 
 
 <!-- ================= FORM NASCOSTI ================= -->
@@ -1986,38 +1953,17 @@ if ($deckProprio) {
 (function () {
 'use strict';
 
-/* richiesta 18: ricorda l'ultimo progetto aperto e, se si arriva su progetti.php
-   senza un id esplicito, salta subito lì (prima di disegnare troppo) */
+/* ricorda l'ultimo progetto aperto: e' quello grande in cima alla prima pagina */
 (function(){
     try {
         var params = new URLSearchParams(window.location.search);
         var cur = <?php echo (int)($selectedProject['id'] ?? 0); ?>;
-        /* I preferiti non hanno un id nell'indirizzo: senza questa guardia
-           "?view=fav" veniva scambiato per "nessun progetto scelto" e la
-           pagina rimbalzava subito sull'ultimo progetto aperto. Era il motivo
-           per cui i preferiti non si aprivano mai. */
         var vista = params.get('view');
-        if (!params.has('id') && !vista) {
-            var last = localStorage.getItem('pr_last_project');
-            /* solo verso un progetto che esiste ancora: dopo averlo eliminato si
-               rimbalzava su un indirizzo vuoto */
-            if (last && parseInt(last, 10) > 0 && parseInt(last, 10) !== cur && PROJ_LOOKUP[parseInt(last, 10)]) {
-                window.location.replace('progetti.php?id=' + parseInt(last, 10));
-                return;
-            }
-        }
         /* stando nei preferiti non si sovrascrive l'ultimo progetto aperto:
            uscendo di lì si torna dov'eri davvero */
         if (cur > 0 && !vista) {
-            localStorage.setItem('pr_last_project', String(cur));
-            /* lo stesso nel cookie: cosi' la prossima volta e' il server a
-               scegliere il progetto, prima di disegnare (pr_id_ricordato) */
+            /* nel cookie: cosi' lo sa il server, prima di disegnare (pr_id_ricordato) */
             document.cookie = 'pr_last_project=' + cur + '; path=/; max-age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : ''); /* PERCHE': anche una preferenza non deve viaggiare in chiaro */
-            /* arrivati senza id, l'indirizzo dice quale progetto si guarda */
-            if (!params.has('id')) {
-                params.set('id', String(cur));
-                try { history.replaceState(null, '', 'progetti.php?' + params.toString()); } catch (e2) {}
-            }
         }
     } catch (e) {}
 })();
@@ -2029,6 +1975,7 @@ if ($deckProprio) {
 })();
 
 function buzz(ms){ try{ if (navigator.vibrate) navigator.vibrate(ms); }catch(e){} }
+window.prToast = toast;
 function toast(msg){
     var t = document.getElementById('prToast');
     t.textContent = msg; t.classList.add('show');
@@ -3942,6 +3889,11 @@ window.prSpostaSalva = function (ids, nuovoPadre, info) {
 </script>
 
 <script src="nota_auto.js?v=<?php echo @filemtime(__DIR__ . '/nota_auto.js') ?: 1; ?>"></script>
+<script src="colori.js?v=<?php echo @filemtime(__DIR__ . '/colori.js') ?: 1; ?>"></script>
+<?php if ($viewAll): ?>
+<script nonce="<?php echo sec_nonce(); ?>">window.PRIMA = <?php echo json_encode(prog_prima_dati((int)$current_user_id, $byId, $totalMemo, array_map('intval', array_column($rootProjects, 'id')), pr_id_ricordato()), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); ?>;</script>
+<script src="prima.js?v=<?php echo @filemtime(__DIR__ . '/prima.js') ?: 1; ?>"></script>
+<?php endif; ?>
 <script src="calendario.js?v=<?php echo @filemtime(__DIR__ . '/calendario.js') ?: 1; ?>"></script>
 <script src="tracker_core.js?v=<?php echo @filemtime(__DIR__ . '/tracker_core.js') ?: 1; ?>"></script>
 <script src="tracker.js?v=<?php echo @filemtime(__DIR__ . '/tracker.js') ?: 1; ?>"></script>

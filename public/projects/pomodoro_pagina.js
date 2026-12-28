@@ -838,14 +838,15 @@ if (window.Clessidra) window.Clessidra.idle();
 bootstrap();
 
 /* Arrivo da un'attività «ogni giorno» (?min=30&auto=1): un timer di quella durata, che se richiesto parte da
-   solo. L'indirizzo viene ripulito perché un ricaricamento non faccia ripartire un'altra sessione. */
+   solo; senza minuti (?auto=1, il tasto di un progetto) parte com'era l'ultima volta. L'indirizzo viene ripulito perché un ricaricamento non faccia ripartire un'altra sessione. */
 (function () {
     var q = new URLSearchParams(location.search), min = parseInt(q.get('min'), 10);
-    if (!(min > 0 && min <= 600) || STATE0.active) return;
-    mode = 0; durF = min; disegnaModo(); disegna();
-    var auto = q.get('auto') === '1'; q.delete('min'); q.delete('auto');
+    var auto = q.get('auto') === '1', durata = min > 0 && min <= 600;
+    if (!(durata || auto) || STATE0.active) return;
+    if (durata) { mode = 0; durF = min; disegnaModo(); disegna(); }
+    q.delete('min'); q.delete('auto');
     var resto = q.toString(); history.replaceState(null, '', location.pathname + (resto ? '?' + resto : ''));
-    if (auto) avvia({ ricorda: 1 });
+    if (auto) avvia(durata ? { ricorda: 1 } : {});
 })();
 
 /* Lo stesso pomodoro su piu' dispositivi: si sostituisce lo stato di partenza e si rifa' l'idratazione. */

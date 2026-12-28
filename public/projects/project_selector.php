@@ -752,7 +752,7 @@ if (!empty($ps_selected_id) && $ps_has_value === false) {
 
 
 
-<div id="<?php echo $ps_modal_id; ?>" class="ps-modal-overlay" data-sb-popup data-ps-uid="<?php echo htmlspecialchars($ps_uid, ENT_QUOTES); ?>" data-ps-hidden="<?php echo $ps_hidden_id; ?>" data-ps-text="<?php echo $ps_text_id; ?>" data-ps-widget="<?php echo $ps_widget_id; ?>" data-ps-title="<?php echo htmlspecialchars($ps_title, ENT_QUOTES); ?>" data-ps-current="<?php echo (int)$ps_selected_id; ?>" data-ps-recenti="<?php echo implode(',', ps_recenti((int)$current_user_id)); ?>">
+<div id="<?php echo $ps_modal_id; ?>" class="ps-modal-overlay" data-sb-popup<?php echo !empty($ps_modo) ? ' data-ps-modo="' . htmlspecialchars((string)$ps_modo, ENT_QUOTES) . '"' : ''; ?> data-ps-uid="<?php echo htmlspecialchars($ps_uid, ENT_QUOTES); ?>" data-ps-hidden="<?php echo $ps_hidden_id; ?>" data-ps-text="<?php echo $ps_text_id; ?>" data-ps-widget="<?php echo $ps_widget_id; ?>" data-ps-title="<?php echo htmlspecialchars($ps_title, ENT_QUOTES); ?>" data-ps-current="<?php echo (int)$ps_selected_id; ?>" data-ps-recenti="<?php echo implode(',', ps_recenti((int)$current_user_id)); ?>">
     <div class="ps-sheet-panel" role="dialog" aria-modal="true">
         <div class="ps-sheet-head">
             <span class="ps-lato">

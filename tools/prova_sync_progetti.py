@@ -112,6 +112,9 @@ def main():
         r = A.push([mut('projects', p2, {'status': 'completed', 'is_favorite': True, 'todo_enabled': True, 'target_date': '2030-05-01', 'due_date': '2030-06-01', 'name': NOME + ' figlio!'})])
         B.aggiorna(); c = B.copia[('projects', p2)]
         ok(r['results'][0]['status'] == 'applied' and c['status'] == 'completed' and c['is_favorite'] and c['todo_enabled'] and c['target_date'] == '2030-05-01' and c['due_date'] == '2030-06-01', 'stato, preferito, attivita, date')
+        if 'fav_order' in c:
+            r = A.push([mut('projects', p2, {'fav_order': 3})]); B.aggiorna(); ok(B.copia[('projects', p2)]['fav_order'] == 3, 'il posto fra i preferiti')
+            r = A.push([mut('projects', p2, {'fav_order': -1})]); ok(r['results'][0]['status'] == 'rejected', 'posto sbagliato: rifiutato')
         for patch, campo in [({'status': 'finito'}, 'status'), ({'color': 'rosso'}, 'color'), ({'name': '  '}, 'name'), ({'target_date': '2030-02-31'}, 'target_date'), ({'created_at': 'x'}, 'created_at'), ({'parent_uuid': p2 and p2}, 'parent_uuid')]:
             if campo == 'parent_uuid': patch = {'parent_uuid': p2}; tgt = p2
             else: tgt = p2

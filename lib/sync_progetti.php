@@ -13,6 +13,7 @@
 require_once __DIR__ . '/pomodoro_prefs.php';
 
 require_once __DIR__ . '/progetti_note.php';
+require_once __DIR__ . '/progetti_prima.php';   // l'ordine dei preferiti
 
 const SYNC_PROG_STATI = ['in_progress', 'completed', 'planned'];
 
@@ -95,6 +96,11 @@ function sync_prog_applica(int $uid, string $uuid, string $op, array $patch): ar
         if (!array_key_exists($b, $patch)) continue;
         if (!is_bool($patch[$b])) return sync_rifiuto('validation', $b, "$b must be true or false");
         $set[$b] = $patch[$b] ? 1 : 0;
+    }
+    if (array_key_exists('fav_order', $patch) && prog_ha_ordine_preferiti()) {
+        $v = $patch['fav_order'];
+        if ($v !== null && (!is_int($v) || $v < 0 || $v > 100000)) return sync_rifiuto('validation', 'fav_order', 'Invalid number');
+        $set['fav_order'] = $v;
     }
     if (array_key_exists('study_pomodori_stimati', $patch)) {
         $v = $patch['study_pomodori_stimati'];

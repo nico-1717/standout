@@ -6662,5 +6662,29 @@
     "sql": "Run the new database file first",
     "errore": "It did not work, try again",
     "vuoto": "Create a project to have its pen."
+  },
+  "prima": {
+    "cerca": "Search a project",
+    "in_tutto_sett": "{a} in all, {b} this week",
+    "in_tutto": "{a} in all",
+    "mai": "No time here yet",
+    "avvia": "Start {n}",
+    "fatti": "{n} done",
+    "prossimo": "Next",
+    "altri": "{n} more",
+    "n_di_m": "{n} of {m} done",
+    "da_fare": "To do",
+    "giorni7": "{n} of the last 7 days",
+    "preferiti": "Favourites",
+    "tutti": "All projects",
+    "nuovo": "New project",
+    "modifica": "Edit",
+    "modifica_pref": "Edit favourites",
+    "fine": "Done",
+    "aggiungi_pref": "Add a favourite",
+    "togli": "Remove {n}",
+    "nessun_pref": "Tap the star to keep your projects here.",
+    "nessuno": "No project with this name",
+    "errore": "It did not work, try again"
   }
 }

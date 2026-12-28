@@ -238,13 +238,15 @@
             if (!document.querySelector('.ps-modal-overlay.ps-open, .ph-overlay.show')) document.documentElement.classList.remove('sb-locked');
         }, 300);
     }
+    function soloStelle(ov) { return ov.dataset.psModo === 'stelle'; }
     /* «Fatto»: nei cerchi si puo' essere fermi su un progetto che ha figli senza averlo ancora preso */
     function psFatto(ov) {
-        if (ov && ov._attesa && ov._attesa !== scelto(ov) && vista() === 'cerchi') prendi(ov, ov._attesa); else psClose(ov);
+        if (ov && ov._attesa && ov._attesa !== scelto(ov) && vista() === 'cerchi' && !soloStelle(ov)) prendi(ov, ov._attesa); else psClose(ov);
     }
     function prendi(ov, id) {
         var p = progetti(ov).per[id];
         if (!p || p.spento) return;
+        if (soloStelle(ov)) { ov._attesa = 0; preferito(id, !p.pref); return; }   // «Aggiungi un preferito»: si accendono le stelle, niente si sceglie
         var rec = [id].concat((leggi('ps_recenti') || '').split(',').map(Number).filter(function (x) { return x && x !== id; })).slice(0, 8);
         scrivi('ps_recenti', rec.join(','));
         psApplySelection(ov, id, p.nome, p.colore);
@@ -275,6 +277,7 @@
             s.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
         document.querySelectorAll('.ps-modal-overlay.ps-open').forEach(disegna);
+        document.dispatchEvent(new CustomEvent('projectfavorite', { detail: { id: id, on: on } }));   // la pagina dei Progetti rifa' i suoi preferiti
     }
     function preferito(id, on) {
         segnaStella(id, on);

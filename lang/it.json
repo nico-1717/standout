@@ -6662,5 +6662,29 @@
     "sql": "Prima esegui il nuovo file del database",
     "errore": "Non è andata, riprova",
     "vuoto": "Crea un progetto per avere la sua penna."
+  },
+  "prima": {
+    "cerca": "Cerca un progetto",
+    "in_tutto_sett": "{a} in tutto, {b} questa settimana",
+    "in_tutto": "{a} in tutto",
+    "mai": "Ancora nessun tempo qui",
+    "avvia": "Avvia {n}",
+    "fatti": "{n} fatti",
+    "prossimo": "Prossimo",
+    "altri": "altri {n}",
+    "n_di_m": "{n} di {m} fatti",
+    "da_fare": "Da fare",
+    "giorni7": "{n} degli ultimi 7 giorni",
+    "preferiti": "Preferiti",
+    "tutti": "Tutti i progetti",
+    "nuovo": "Nuovo progetto",
+    "modifica": "Modifica",
+    "modifica_pref": "Modifica i preferiti",
+    "fine": "Fine",
+    "aggiungi_pref": "Aggiungi un preferito",
+    "togli": "Togli {n}",
+    "nessun_pref": "Tocca la stella per tenere qui i tuoi progetti.",
+    "nessuno": "Nessun progetto con questo nome",
+    "errore": "Non è riuscito, riprova"
   }
 }
