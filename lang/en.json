@@ -6530,7 +6530,7 @@
     "penna_riposo": "Rest",
     "m_riposo": "Drag over the days you want free. A tap on one takes it away.",
     "giorno_riposo": "Rest day",
-    "giorno_riposo_s": "Nothing is asked. The hours go to the other days.",
+    "giorno_riposo_s": "Nothing is asked on this day.",
     "e_riposo": "It is a rest day",
     "per_me": "For me",
     "torna_a": "Back to {n}",

@@ -124,7 +124,7 @@ function prendi(d) {
     var gg = {}; Object.keys(d.tempo.giorni).forEach(function (g) { gg[G(g)] = d.tempo.giorni[g]; }); d.tempo.giorni = gg; d.tempo.r = new Set((d.tempo.r || []).map(G));
     if (S.sel && !S.n[S.sel]) S.sel = S.radice;
     leggiQuote(d.tempo.s || {});
-    contaParti();
+    S.parti = {};
 }
 /* come si dividono i giorni fra le parti di un progetto: tempo.s = {id: {data: millesimi}}, S.quote = lo stesso coi giorni in numeri */
 function leggiQuote(s) {
@@ -173,36 +173,31 @@ function ripetute() {
     var n = 0; S.d.nodi.forEach(function (x) {
         if (!x.sett || x.ore) return;
         for (var a = x.padre, g = 0; a && g++ < 30; a = padre(a)) if (S.n[a].ore) return;   // conta gia' nelle ore del padre
-        for (var d = S.d.oggi, z = Math.min(S.d.fino, x.fino || S.d.fino); d <= z; d++) if (d !== x.salta && !ferma(d)) n += x.sett[dow(d)];
+        n += restaRipete(x);
     }); return n;
+}
+/* quello che un progetto ripete fino al giorno scelto, coi giorni cambiati a mano; di oggi, quello che resta */
+function restaRipete(n) {
+    var t_ = 0; if (n.sett) for (var d = S.d.oggi, z = Math.min(S.d.fino, n.fino || S.d.fino); d <= z; d++) if (d !== n.salta && !ferma(d)) t_ += Math.max(0, (n.ore ? n.sett[dow(d)] : bloccoIl(n.id, d)) - (d === S.d.oggi ? fattiDi(n.id, d) : 0));
+    return t_;
 }
 /* quello che si ripete dentro un progetto, fino al giorno scelto; libero = come se non ci fossero ore date a mano */
 function ripeteDentro(id, libero) {
-    var n = S.n[id], t_ = 0; if (n.ore && !libero) return 0;
-    if (n.sett) for (var d = S.d.oggi, z = Math.min(S.d.fino, n.fino || S.d.fino); d <= z; d++) if (d !== n.salta && !ferma(d)) t_ += n.sett[dow(d)];
-    return figli(id).reduce(function (a, k) { return a + ripeteDentro(k, libero); }, t_);
+    var n = S.n[id]; if (n.ore && !libero) return 0;
+    return figli(id).reduce(function (a, k) { return a + ripeteDentro(k, libero); }, restaRipete(n));
 }
 /* l'inchiostro che si vede in una penna: le sue ore piu' quello che si ripete. Sotto a quello che si ripete non scende */
 function dentroPenna(id) { return resta(id) + ripeteDentro(id) + daGiorni(id); }
-/* I giorni evidenziati di chi non ha ore sue riempiono la sua penna: la sua parte delle ore del padre, o del tempo libero fino al giorno
-   scelto. S.parti = come stava quando i dati sono arrivati; se intanto si danno ore a mano, le prende da li'. */
-function contaParti() {
-    S.parti = {}; S.d.nodi.forEach(function (n) {
-        var id = n.id, sopra = false, tot = 0; if (suo(id) || !dip(id).size) { S.parti[id] = [0, resta(id)]; return; }
-        for (var a = padre(id), g = 0; a && g++ < 30; a = padre(a)) if (suo(a)) sopra = true;
-        futuriDi(id).forEach(function (d) { if (sopra || d <= S.d.fino) tot += parteIl(id, d, id); });
-        S.parti[id] = [tot, resta(id)];
-    });
-}
-function parteOra(id) { var x = S.parti[id]; return !x || !x[0] || suo(id) ? 0 : Math.max(0, x[0] - (resta(id) - x[1])); }
-/* quello che i figli possono prendersi coi giorni: tolte le ore date e quello che si ripete */
-function perGiorni(su) {
-    if (!su) return tempoTutto() - usate() - ripetute();
-    return dentroPenna(su) - figli(su).reduce(function (a, k) { return a + resta(k) + ripeteDentro(k); }, 0) - (S.n[su].sett && !S.n[su].ore ? ripeteDentro(su) - figli(su).reduce(function (a, k) { return a + ripeteDentro(k); }, 0) : 0);
-}
+/* I giorni evidenziati riempiono una penna: la sua parte del tempo di ognuno, fino al giorno scelto; di oggi, quello che resta. S.parti =
+   i conti gia' fatti con questi dati. (fromDays nell'app) */
 function daGiorni(id) {
-    var mia = parteOra(id), su = padre(id); if (!mia) return 0;
-    return mia * Math.min(1, Math.max(0, perGiorni(su)) / figli(su || 0).reduce(function (a, k) { return a + parteOra(k); }, 0));
+    if (S.parti[id] === undefined) S.parti[id] = futuriDi(id).reduce(function (a, d) { return d > S.d.fino ? a : a + Math.max(0, parteIl(id, d, id) - (d === S.d.oggi ? fattiSuoi(id, d) : 0)); }, 0);
+    return S.parti[id];
+}
+/* quello che dentro un progetto e' ancora da dare; sotto zero = si e' dato troppo */
+function daDare(su) {
+    var k = figli(su), rip = k.reduce(function (a, x) { return a + ripeteDentro(x); }, 0);
+    return dentroPenna(su) - k.reduce(function (a, x) { return a + resta(x); }, 0) - rip - (S.n[su].sett && !S.n[su].ore ? ripeteDentro(su) - rip : 0) - presoDai(su);
 }
 function presoDai(su) { return figli(su || 0).reduce(function (a, k) { return a + daGiorni(k); }, 0); }
 function daFare() { return usate() + ripetute() + presoDai(0); }
@@ -479,10 +474,16 @@ function bloccoIl(id, d) { var p = (S.d.piano[d] || {})[id], s = new Set(); if (
 function vuoleParte(id, d, io) {
     if (suo(id) || S.n[id].fine && d >= S.n[id].fine) return false;
     var dentro = figli(id).filter(function (k) { return ramo(k).some(function (x) { return x === io || dip(x).has(d); }); });
-    return dentro.length ? dentro.some(function (k) { return vuoleParte(k, d, io); }) : (id === io || dip(id).has(d)) && !resta(id);
+    return dentro.length ? dentro.some(function (k) { return vuoleParte(k, d, io); }) : id === io || dip(id).has(d);
 }
 /* il tempo di un giorno che si dividono le parti di un progetto (o quelli grandi). (poolOn nell'app) */
-function pozzo(su, d, io) { return su ? parteIl(su, d, io) + bloccoIl(su, d) : Math.max(0, minDi(d) - (d === S.d.oggi ? fattiIl(d) : 0) - S.d.nodi.reduce(function (a, n) { return a + bloccoIl(n.id, d); }, 0)); }
+function pozzo(su, d, io) {
+    if (su) return parteIl(su, d, io) + bloccoIl(su, d);
+    var tot = minDi(d) - S.d.nodi.reduce(function (a, n) { return a + bloccoIl(n.id, d); }, 0);
+    // anche quello che oggi ha fatto chi non doveva si e' preso il suo tempo
+    if (d === S.d.oggi) radici().forEach(function (x) { if (!vuoleParte(x, d, io)) tot -= Math.max(0, fattiDi(x, d) - ramo(x).reduce(function (a, y) { return a + bloccoIl(y, d); }, 0)); });
+    return Math.max(0, tot);
+}
 /* il suo tempo di quel giorno e' una parte di quello del padre (o del tempo libero), non ore sue */
 function divide(id, d) { return dip(id).has(d) && vuoleParte(id, d, id); }
 /* Tanti minuti a chi divide un giorno: prima quello che non ha nessuno, poi quello degli altri in proporzione. Torna come si dividono i
@@ -1251,7 +1252,7 @@ var DAI = (function () {
         var m = Math.max(0, Math.min(g.tot, min)), di = Object.assign({}, g.di), piu = m - (di[id] || 0) - libero(g);
         if (piu > 0) { var altri = Object.keys(di).filter(function (k) { return +k !== id; }), t_ = somma(altri.map(function (k) { return di[k]; })); altri.forEach(function (k) { di[k] = t_ ? di[k] - piu * di[k] / t_ : 0; }); }
         di[id] = m; Object.keys(di).forEach(function (k) { if (di[k] < BRICIOLA) delete di[k]; });
-        return { d: g.d, tot: g.tot, di: di };
+        return Object.assign({}, g, { di: di });
     }
     /* lo stesso da ognuno, fin dove ognuno puo' dare */
     function pari(posti, serve) {
@@ -1299,42 +1300,41 @@ var DAI = (function () {
     function versa(l, d, min, ln) {
         return l.map(function (g) {
             if (g.d !== d) return g; var m = Math.max(0, Math.min(g.tot, min)); if (!ln.sopra) return metti(g, ln.sotto, m);
-            var di = {}; if (g.tot - m >= BRICIOLA) di[ln.sopra] = g.tot - m; if (m >= BRICIOLA) di[ln.sotto] = m; return { d: g.d, tot: g.tot, di: di };
+            var di = {}; if (g.tot - m >= BRICIOLA) di[ln.sopra] = g.tot - m; if (m >= BRICIOLA) di[ln.sotto] = m; return Object.assign({}, g, { di: di });
         });
     }
     function uguali(l, k, puo) {
         var q = somma(l.map(function (g) { return g.tot; })) / k.length, no = new Set();
         k.forEach(function (x) { if (tiene(l, x) > q) l = tira(l, x, q, no, puo); }); k.forEach(function (x) { if (tiene(l, x) < q) l = tira(l, x, q, no, puo); }); return l;
     }
-    return { BRICIOLA: BRICIOLA, libero: libero, tiene: tiene, tira: tira, pila: pila_, linea: linea, versa: versa, uguali: uguali, massimo: function (l, id, scelti, puo) { return tiene(l, id) + somma(posto(l, id, scelti, puo)); } };
+    /* Una penna con piu' o meno ore, solo sui giorni che sono gia' suoi: in giu' un po' meno in ognuno, e nessuno si perde (almeno 5
+       minuti); in su riprende quello che non ha nessuno. (widen nell'app) */
+    function allarga(l, id, min) {
+        var ora = tiene(l, id), avanza = somma(l.map(function (g) { return g.di[id] ? libero(g) : 0; })); if (ora <= 0) return l;
+        return l.map(function (g) { var h = g.di[id]; return !h ? g : metti(g, id, min <= ora ? Math.max(Math.min(5, h), h * min / ora) : h + (avanza ? libero(g) * Math.min(avanza, min - ora) / avanza : 0)); });
+    }
+    /* il meno e il piu' che puo' avere sui suoi giorni */
+    function spazio(l, id) { var m = l.filter(function (g) { return g.di[id]; }); return [somma(m.map(function (g) { return Math.min(5, g.di[id]); })), somma(m.map(function (g) { return g.di[id] + libero(g); }))]; }
+    return { allarga: allarga, spazio: spazio, BRICIOLA: BRICIOLA, libero: libero, tiene: tiene, tira: tira, pila: pila_, linea: linea, versa: versa, uguali: uguali, massimo: function (l, id, scelti, puo) { return tiene(l, id) + somma(posto(l, id, scelti, puo)); } };
 })();
-/* chi, fra le parti di un progetto, ha ore date a mano */
-function aMano(di) { return [].concat.apply([], figli(di).map(ramo)).filter(function (id) { return S.n[id].ore; }); }
-/* I bicchieri di un progetto. Se le parti hanno ore loro, il tempo di un giorno e' quello che il progetto avrebbe senza: senza = il
-   piano rifatto dal server cosi' (o, mentre arriva, quello di adesso). */
-function bicchieri(di, senza) {
-    var k = figli(di), sopra = false, giorni = new Set(), mano = aMano(di), out = [];
-    for (var a = di, n = 0; a && n++ < 30; a = padre(a)) if (suo(a)) sopra = true;
-    [di].concat(k).forEach(function (x) { futuriDi(x).forEach(function (d) { if (sopra || d <= S.d.fino) giorni.add(d); }); });
-    var suoi = function (x) { return mano.indexOf(x) >= 0; }, acceso = function (x, d) { return ramo(x).some(function (y) { return dip(y).has(d); }); };
-    Array.from(giorni).sort(function (x, y) { return x - y; }).forEach(function (d) {
-        var g = { d: d, tot: 0, di: {} };
-        // chi ha ore a mano tiene quelle che gli da' il piano; gli altri si dividono il resto (sotto)
-        k.forEach(function (x) { if (mano.length && !suoi(x)) return; var m = (acceso(x, d) ? oreIl(x, d) : minutiIl(x, d)) - (d === S.d.oggi ? fattiDi(x, d) : 0); if (m >= DAI.BRICIOLA) g.di[x] = m; });
-        out.push(g);
-    });
-    var era = mano.map(function (id) { return [S.n[id], S.n[id].ore, S.n[id].fatto]; }), piano = S.d.piano, somma = function (g) { return Object.keys(g.di).reduce(function (a, x) { return a + g.di[x]; }, 0); };
-    try {
-        era.forEach(function (e) { e[0].ore = 0; e[0].fatto = 0; }); if (mano.length && senza) S.d.piano = senza;
-        out.forEach(function (g) {
-            g.tot = parteIl(di, g.d, di) + bloccoIl(di, g.d); var preso_ = somma(g); if (!mano.length) { g.tot = Math.max(g.tot, preso_); return; }
-            if (preso_ > g.tot) { Object.keys(g.di).forEach(function (x) { g.di[x] *= g.tot / preso_; }); preso_ = g.tot; }
-            var altri = k.filter(function (x) { return !suoi(x) && acceso(x, g.d); }), peso = altri.map(function (x) { return oreIl(x, g.d); }), tutti = peso.reduce(function (a, b) { return a + b; }, 0);
-            altri.forEach(function (x, i) { var m = tutti ? (g.tot - preso_) * peso[i] / tutti : 0; if (m >= DAI.BRICIOLA) g.di[x] = m; });
+/* I bicchieri di un progetto: i suoi giorni da oggi in poi e quelli delle sue parti. 0 = tutto il tempo che c'e', ogni giorno fino a quello
+   scelto, diviso fra i progetti principali. (glassesOf nell'app) */
+function bicchieri(di) {
+    var k = figli(di), giorni = new Set(), oggi = S.d.oggi;
+    if (di) [di].concat(k).forEach(function (x) { futuriDi(x).forEach(function (d) { giorni.add(d); }); }); else for (var d = oggi; d <= S.d.fino; d++) giorni.add(d);
+    return Array.from(giorni).filter(function (d) { return d <= S.d.fino && !riposa(d); }).sort(function (x, y) { return x - y; }).map(function (d) {
+        var g = { d: d, tot: 0, di: {} }, fatti = {}, avuto = 0, preso_ = 0;
+        k.forEach(function (x) {
+            var suo_ = divide(x, d); if (d === oggi) { fatti[x] = fattiSuoi(x, d); if (!di && suo_) avuto += fatti[x]; }
+            var m = suo_ ? parteIl(x, d, x) - (fatti[x] || 0) : 0; if (m >= DAI.BRICIOLA) { g.di[x] = m; preso_ += m; }
         });
-    } finally { era.forEach(function (e) { e[0].ore = e[1]; e[0].fatto = e[2]; }); S.d.piano = piano; }
-    return out.filter(function (g) { return g.tot >= 5; });
+        if (di && d === oggi) avuto = fattiSuoi(di, d);
+        g.tot = Math.max(pozzo(di, d, di) - avuto, preso_); if (avuto) { g.fatti = fatti; g.avuto = avuto; }   // quello gia' fatto oggi non e' piu' nel bicchiere
+        return g;
+    }).filter(function (g) { return g.tot >= 5; });
 }
+/* quello che si e' fatto in un giorno in un progetto, senza quello che si ripete */
+function fattiSuoi(id, d) { var f = S.d.fatti[d] || {}; return ramo(id).reduce(function (a, x) { return a + (S.n[x].sett ? 0 : f[x] || 0); }, 0); }
 function fattiDi(id, d) { var f = S.d.fatti[d] || {}; return ramo(id).reduce(function (a, x) { return a + (f[x] || 0); }, 0); }
 /* Si scrive: chi e' evidenziato ogni giorno, e come si divide un giorno quando non e' in parti uguali. Le parti non hanno piu' ore loro:
    il loro inchiostro e' il tempo dei loro giorni. */
@@ -1346,10 +1346,10 @@ function salvaDai(di, l) {
     var segno = function (id, d, piu) { if (dip(id).has(d) === piu) return; var c = cambi[id] = cambi[id] || { piu: new Set(), meno: new Set() }; (piu ? c.piu : c.meno).add(d); if (piu) dip(id).add(d); else dip(id).delete(d); };
     l.forEach(function (g) {
         k.forEach(function (x) { if (g.di[x]) for (var a = x, n = 0; a && n++ < 30; a = padre(a)) segno(a, g.d, true); else ramo(x).forEach(function (y) { segno(y, g.d, false); }); });
-        var parti = Object.keys(g.di).map(function (x) { return [x, Math.round(g.di[x] / g.tot * 1000)]; });
+        var parti = Object.keys(g.di).map(function (x) { return [x, Math.round((g.di[x] + (g.fatti && g.fatti[x] || 0)) / (g.tot + (g.avuto || 0)) * 1000)]; });
         if (parti.some(function (p) { return Math.abs(p[1] - 1000 / parti.length) > 1.5; })) parti.forEach(function (p) { (s[p[0]] = s[p[0]] || {})[I(g.d)] = Math.max(1, p[1]); });
     });
-    var ore_ = [].concat.apply([], k.filter(function (x) { return futuriDi(x).length || l.some(function (g) { return g.di[x]; }); }).map(ramo)).filter(function (id) { return S.n[id].ore; }).map(function (id) { return { id: id, min: S.n[id].ore }; });
+    var ore_ = k.filter(function (id) { return S.n[id].ore && l.some(function (g) { return g.di[id]; }); }).map(function (id) { return { id: id, min: S.n[id].ore }; });
     var avanti = impacchetta(cambi), dietro = impacchetta(cambi, true), corpo_ = function (c, o, q) { leggiQuote(q); return { cambi: c, ore: o, tempo: tempoScritto() }; };
     var torna = function () { applica(dietro); ore_.forEach(function (o) { S.n[o.id].ore = o.min; }); return manda('dividi', corpo_(dietro, ore_, eraS)); }; torna.tipo = 'ink'; ricorda(torna);
     ore_.forEach(function (o) { S.n[o.id].ore = 0; });
@@ -1359,15 +1359,9 @@ function salvaDai(di, l) {
 /* La finestra: le penne, e sotto i giorni. Una penna e' piena quando lo sono i suoi giorni: per averne di piu' li prende agli altri,
    trascinando la riga dentro un giorno, o scegliendo prima i giorni e poi tirando la penna. (ShareInk nell'app) */
 function foglioGiorni(di) {
-    var ALTO = 104, BASSO = 24, SOPRA = 19, LARGO = 36, H = 172, senza = null, chiesto = false, bozza = null, scelti = new Set(), attiva = 0, giorno = null, piena = 0, scorri = [0, 0];
+    var ALTO = 104, BASSO = 24, SOPRA = 19, LARGO = 36, H = 172, bozza = null, scelti = new Set(), attiva = 0, giorno = null, piena = 0, scorri = [0, 0];
     var puo = function (id, d) { var f = S.n[id].fine; return !f || d < f; }, tondo = function (m) { return Math.round(m / 5) * 5; }, foglio_ = function () { return SCURO ? '#17171A' : '#FFFFFF'; };
-    var base = function () {
-        if (aMano(di).length && !senza && !chiesto) {   // le parti hanno ore loro: si chiede com'e' il piano senza
-            chiesto = true; var f = finestra();
-            chiama(API + '?ajax=senza', Object.assign({ ids: aMano(di) }, f)).then(function (r) { senza = {}; Object.keys(r.piano).forEach(function (g) { senza[G(g)] = r.piano[g]; }); if (foglioAperto && foglioAperto.di === di && !preso) foglioAperto.rifai(); }).catch(guasto);
-        }
-        return bicchieri(di, senza);
-    };
+    var base = function () { return bicchieri(di); };
     var ora = function () { return bozza && bozza.d === S.d ? bozza.l : base(); };
     var rip = function (id) { return ripeteDentro(id, 1); };
     var parti = function (g) {
@@ -1444,34 +1438,41 @@ function foglioGiorni(di) {
     };
 }
 function foglioInchiostro(di) {
-    if (di && figli(di).length && (aMano(di).length || bicchieri(di).length)) { foglioGiorni(di); return; }
-    var cambi = null;
-    var quanti = function () { return di ? { tot: dentroPenna(di), avanza: perGiorni(di) - presoDai(di) } : { tot: tempoTutto(), avanza: avanzo() }; };
+    if (di && figli(di).length && bicchieri(di).length) { foglioGiorni(di); return; }
+    var cambi = null, tirata = null, piena = 0;
+    /* chi ha giorni evidenziati ha il tempo di quei giorni: la sua penna ne rida' un po', o lo riprende. tirata = [quale, quanto] */
+    var vetri = function () { return di ? [] : bicchieri(0); }, coiGiorni = function (l, id) { return l.some(function (g) { return g.di[id]; }); };
+    var inPenna = function (id) { return tirata && tirata.d === S.d && tirata.id === id ? tirata.m : dentroPenna(id); };
+    var limiti = function (l, id) { var f = dentroPenna(id) - daGiorni(id), z = DAI.spazio(l, id); return [f + z[0], f + z[1]]; };
+    var quanti = function () { return di ? { tot: dentroPenna(di), avanza: daDare(di) } : { tot: tempoTutto(), avanza: avanzo() + (tirata && tirata.d === S.d ? dentroPenna(tirata.id) - tirata.m : 0) }; };
+    var tieniGiorni = function (l, id, m) { if (Math.abs(m - dentroPenna(id)) < 0.5) { tirata = null; return; } if (!salvaDai(0, DAI.allarga(l, id, m - dentroPenna(id) + daGiorni(id)))) tirata = null; };
     var penne = function () { var l = figli(di); return di ? l : l.slice().sort(function (a, b) { return (dentroPenna(b) > 0) - (dentroPenna(a) > 0); }); };
     foglio(function () {
         var q = quanti(), L = penne(), h = di ? 206 : 232, cap = di ? Math.max(60, q.tot) : Math.max(1800, Math.max.apply(null, [0].concat(L.map(dentroPenna))) * 1.35), n = S.n[di];
         var zero = Math.abs(q.avanza) < 30;
         var tit = di ? (zero || q.avanza <= 0 ? t('ink_di_zero', { n: n.nome }) : t('ink_di', { n: n.nome, h: ore(q.avanza) })) : zero ? t('ink_zero') : q.avanza < 0 ? t('ink_troppo', { h: ore(-q.avanza) }) : t('ink_resta', { h: ore(q.avanza) });
-        var sub = di ? t('ink_di_sub', { n: n.nome, h: ore(q.tot) }) : zero ? t('ink_sub_zero', { h: ore(q.tot) }) : t(q.avanza < 0 ? 'ink_sub_troppo' : 'ink_sub');
+        var sub = piena ? t('dai_piena', { n: S.n[piena].nome, h: ore(inPenna(piena)) }) : di ? t('ink_di_sub', { n: n.nome, h: ore(q.tot) }) : zero ? t('ink_sub_zero', { h: ore(q.tot) }) : t(q.avanza < 0 ? 'ink_sub_troppo' : 'ink_sub');
         var pw = Math.max(46, Math.min(di ? 62 : 54, (Math.min(520, window.innerWidth) - (di ? 152 : 164) - 6 * (L.length - 1)) / Math.max(1, L.length)));
         var annulla = annullaQui('ink');
         return capo(tit, esc(sub), t('fatto'), 'x').replace('<button type="button" class="cl-lk" data-f="x"', function (b) { return (di ? '' : annulla) + b; }) + (di ? '' : barraRipete())
             + (di ? '' : tasto('fino', null, esc(t('fino', { d: dataLunga(S.d.fino) })) + ic('giu', 16), 'cl-lk mezzo'))
             + '<div class="cl-ripiano">' + (di ? '<button type="button" class="cl-bt" data-f="su" aria-label="' + esc(t('tutte_penne')) + '">' + pennaPiena(n.colore, q.tot, Math.max(cap, 1800), 96, 250, 27) + '<em style="color:' + nomeCol(n.colore) + '">' + esc(n.nome) + '</em><small>' + esc(t('da_dare', { h: ore(Math.max(0, q.avanza)) })) + '</small></button>'
                 : '<button type="button" class="cl-bt" data-f="tempo">' + boccetta(Math.max(0, q.avanza), Math.max(60, q.tot) * 0.5, 108, 186, 28) + '<em>' + esc(t('tuo_tempo')) + '</em><small>' + esc(t('in_tutto', { h: ore(q.tot) })) + '</small></button>')
-            + '<div class="cl-pp">' + L.map(function (id) { var x = S.n[id], r = dentroPenna(id), f = x.ore ? x.fatto : 0, rip = ripeteDentro(id, 1); return '<div class="cl-ip" data-p="' + id + '" role="slider" tabindex="0" aria-label="' + esc(x.nome) + '" aria-valuenow="' + Math.round(r / 60) + '" aria-valuetext="' + ore(r) + '" aria-valuemin="0">' + pennaPiena(x.colore, r, cap, pw, h, 15, 1, preso && preso.id === id, rip) + '<em style="color:' + nomeCol(x.colore) + ';max-width:' + pw + 'px">' + esc(x.nome) + '</em><small>' + (r && !resta(id) && daGiorni(id) >= 1 ? esc(futuriDi(id).length === 1 ? t('un_g') : t('n_g', { n: futuriDi(id).length })) : r && !resta(id) ? esc(t('ogni_di')) : r && rip >= 30 ? esc(t('di_cui_ogni', { h: ore(rip) })) : figli(id).length && r ? esc(t('sue_parti')) : f >= 30 ? esc(t('fatte', { h: ore(f) })) : '&nbsp;') + '</small></div>'; }).join('') + '</div></div>'
+            + '<div class="cl-pp">' + L.map(function (id) { var x = S.n[id], r = inPenna(id), f = x.ore ? x.fatto : 0, rip = ripeteDentro(id, 1); return '<div class="cl-ip" data-p="' + id + '" role="slider" tabindex="0" aria-label="' + esc(x.nome) + '" aria-valuenow="' + Math.round(r / 60) + '" aria-valuetext="' + ore(r) + '" aria-valuemin="0">' + pennaPiena(x.colore, r, cap, pw, h, 15, 1, preso && preso.id === id, rip) + '<em style="color:' + nomeCol(x.colore) + ';max-width:' + pw + 'px">' + esc(x.nome) + '</em><small>' + (r && !resta(id) && daGiorni(id) >= 1 ? esc(futuriDi(id).length === 1 ? t('un_g') : t('n_g', { n: futuriDi(id).length })) : r && !resta(id) ? esc(t('ogni_di')) : r && rip >= 30 ? esc(t('di_cui_ogni', { h: ore(rip) })) : figli(id).length && r ? esc(t('sue_parti')) : f >= 30 ? esc(t('fatte', { h: ore(f) })) : '&nbsp;') + '</small></div>'; }).join('') + '</div></div>'
             + (di ? '<div class="cl-due">' + tasto('su', null, esc(t('tutte_penne')), 'cl-lk') + annulla + (L.length > 1 ? tasto('pari', null, esc(t('parti_uguali')), 'cl-lk') : '') + '</div>'
                 : q.avanza < 30 ? '<div class="cl-voci">' + scelta('tempo', 'ora', t('piu_tempo'), t('piu_tempo_s')) + '</div>' : '');
     }, {
-        x: chiudi, disfa: function () { disfa(); if (foglioAperto) foglioAperto.rifai(); }, su: function () { foglioInchiostro(padre(di)); }, tempo: function () { foglioOre(null, function () { foglioInchiostro(0); }); }, fino: foglioFino,
+        x: chiudi, disfa: function () { tirata = null; piena = 0; disfa(); if (foglioAperto) foglioAperto.rifai(); }, su: function () { foglioInchiostro(padre(di)); }, tempo: function () { foglioOre(null, function () { foglioInchiostro(0); }); }, fino: foglioFino,
         pari: function () { var c = {}, L = figli(di), tot = dentroPenna(di), q = Math.floor(tot / L.length / 30) * 30; L.forEach(function (id, i) { riempi(id, i ? q : tot - q * (L.length - 1), c); }); foglioAperto.rifai(); salvaOre(c); }
     }, function (box) {
         var ripiano = box.querySelector('.cl-pp');
-        ripiano.addEventListener('pointerdown', function (e) { var p = e.target.closest('.cl-ip'); if (!p || e.button) return; var id = +p.dataset.p, q = quanti(), h = di ? 206 : 232; preso = { id: id, x: e.clientX, y: e.clientY, r: dentroPenna(id), min: ripeteDentro(id, 1), max: dentroPenna(id) + Math.max(0, q.avanza) + presoDai(di) - daGiorni(id), k: (di ? Math.max(60, q.tot) : Math.max(1800, Math.max.apply(null, penne().map(dentroPenna)) * 1.35)) / (h * 0.8), mosso: 0 }; cambi = {}; tieni_(e); });
+        ripiano.addEventListener('pointerdown', function (e) { var p = e.target.closest('.cl-ip'); if (!p || e.button) return; var id = +p.dataset.p, q = quanti(), h = di ? 206 : 232; preso = { id: id, x: e.clientX, y: e.clientY, r: dentroPenna(id), min: ripeteDentro(id, 1), max: dentroPenna(id) + Math.max(0, q.avanza), k: (di ? Math.max(60, q.tot) : Math.max(1800, Math.max.apply(null, penne().map(dentroPenna)) * 1.35)) / (h * 0.8), mosso: 0 }; var l = vetri(); if (coiGiorni(l, id)) { var z = limiti(l, id); preso.l = l; preso.min = z[0]; preso.max = z[1]; } cambi = {}; tieni_(e); });
         ripiano.addEventListener('keydown', function (e) {
             var p = e.target.closest('.cl-ip'), v = { ArrowUp: 60, ArrowDown: -60 }[e.key]; if (!p) return; var id = +p.dataset.p;
             if (e.key === 'Enter' && figli(id).length) { foglioInchiostro(id); return; } if (!v) return; e.preventDefault();
-            var c = {}, r = dentroPenna(id) + v; if (r < 0 || (v > 0 && quanti().avanza + presoDai(di) - daGiorni(id) <= 0)) return; riempi(id, r, c); foglioAperto.rifai(); salvaOre(c); var z = foglioAperto.box.querySelector('[data-p="' + id + '"]'); if (z) z.focus();
+            var l = vetri(), fuoco = function () { var z = foglioAperto && foglioAperto.box.querySelector('[data-p="' + id + '"]'); if (z) z.focus(); };
+            if (coiGiorni(l, id)) { var z_ = limiti(l, id), m = Math.max(z_[0], Math.min(z_[1], dentroPenna(id) + v)); piena = v > 0 && m < dentroPenna(id) + v ? id : 0; tirata = { d: S.d, id: id, m: m }; tieniGiorni(l, id, m); foglioAperto.rifai(); fuoco(); return; }
+            var c = {}, r = dentroPenna(id) + v; if (r < 0 || (v > 0 && quanti().avanza <= 0)) return; riempi(id, r, c); foglioAperto.rifai(); salvaOre(c); fuoco();
         });
     }, { chiudendo: function () { gesto = null; } });
     gesto = {
@@ -1479,9 +1480,14 @@ function foglioInchiostro(di) {
             if (!preso) return; var dy = preso.y - e.clientY, dx = Math.abs(e.clientX - preso.x);
             if (!preso.mosso) { if (dx > 10 && dx > Math.abs(dy)) { preso = null; return; } if (Math.abs(dy) < 6) return; preso.mosso = 1; }
             e.preventDefault();
-            var v = Math.max(preso.min, Math.min(Math.max(preso.max, preso.r), Math.round((preso.r + dy * preso.k) / 60) * 60)); if (v !== dentroPenna(preso.id)) { riempi(preso.id, v, cambi); if (v % 300 === 0) buzz(4); foglioAperto.rifai(); }
+            var vuole = preso.r + dy * preso.k, v = Math.max(preso.min, Math.min(Math.max(preso.max, preso.r), Math.round(vuole / 60) * 60));
+            if (preso.l) {
+                var oltre = vuole > preso.max + 20 ? preso.id : 0; if (v === inPenna(preso.id) && oltre === piena) return;
+                if (oltre && !piena) buzz(14); else if (v % 300 === 0) buzz(4); piena = oltre; tirata = { d: S.d, id: preso.id, m: v }; foglioAperto.rifai(); return;
+            }
+            if (v !== dentroPenna(preso.id)) { riempi(preso.id, v, cambi); if (v % 300 === 0) buzz(4); foglioAperto.rifai(); }
         },
-        lascia: function () { var p = preso; preso = null; if (!p) return; if (!p.mosso) { if (figli(p.id).length) foglioInchiostro(p.id); return; } foglioAperto.rifai(); salvaOre(cambi); }
+        lascia: function () { var p = preso; preso = null; if (!p) return; if (!p.mosso) { if (figli(p.id).length) foglioInchiostro(p.id); return; } if (p.l) { if (tirata) tieniGiorni(p.l, p.id, tirata.m); foglioAperto.rifai(); return; } foglioAperto.rifai(); salvaOre(cambi); }
     };
 }
 var gesto = null;

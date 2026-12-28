@@ -329,12 +329,14 @@ function pn_fatto_nodo(array $p, array $fatto, int $id, ?string $dal): int {
 /* $soloDipinti: le ore vanno solo sui giorni evidenziati (il calendario: si evidenzia, le ore si dividono da sole). Senza,
    chi non ha giorni evidenziati prende tutti quelli fino alla sua data: e' «evidenzia per me», che propone i giorni.
    $liberi: i progetti che per questo conto non hanno giorni evidenziati (per proporne altri).
+   $perGiorni: chi ha giorni evidenziati non ha ore sue (pn_con_giorni); quei giorni li riempie pn_riempi.
    Il conto e' quello di stamattina: quello che si studia oggi non cambia i minuti di oggi. */
-function pn_pianifica(int $uid, int $radice, array $imp, bool $soloDipinti = false, array $liberi = [], array $senza = []): array {
+function pn_pianifica(int $uid, int $radice, array $imp, bool $soloDipinti = false, array $liberi = [], bool $perGiorni = false): array {
     $oggi = pn_oggi();
     $p = pn_progetti($uid);
     $g = pn_obiettivi($uid);
-    foreach ($senza as $x) if (isset($g[$x]) && $g[$x]['kind'] !== 'daily') $g[$x]['minutes'] = 0;   // come se non avessero ore loro
+    $dipinti = pn_dipinti($uid);     // [progetto] => [giorno => true], solo da oggi in poi
+    if ($perGiorni) $g = pn_con_giorni($g, $dipinti);
     $ambito = $radice > 0 ? pn_sottoalbero($p, $radice) : array_keys($p);
     $inAmbito = array_flip($ambito);
 
@@ -369,10 +371,6 @@ function pn_pianifica(int $uid, int $radice, array $imp, bool $soloDipinti = fal
     $manuali = [];     // [giorno][progetto] => minuti messi a mano, da oggi in poi
     foreach (sec_all("SELECT day, project_id, minutes FROM plan_days WHERE user_id = ? AND source = 'manual' AND kind = 'study' AND day >= ?",
                      [$uid, $oggi], 'is') as $r) if (!pn_riposo((string)$r['day'], $imp)) $manuali[(string)$r['day']][(int)$r['project_id']] = (int)$r['minutes'];
-
-    $dipinti = [];     // [progetto] => [giorno => true], solo da oggi in poi
-    foreach (sec_all("SELECT project_id, day FROM plan_paint WHERE user_id = ? AND day >= ?", [$uid, $oggi], 'is') as $r)
-        $dipinti[(int)$r['project_id']][(string)$r['day']] = true;
 
     $info = [];
     /* chi non ha una data ha tempo fino a qui: il giorno scelto nella finestra dell'inchiostro, o l'ultima data in gioco, o la
@@ -703,12 +701,39 @@ function pn_togli_avanzi(int $uid, array $p): void {
                 break;
             }
 }
+/* Chi ha giorni evidenziati da oggi in poi prende il tempo di quei giorni, tutto: le ore date a mano non si guardano (restano scritte: senza
+   giorni contano di nuovo). Come `byDays` nell'app. */
+function pn_con_giorni(array $g, array $dipinti): array {
+    foreach ($g as $id => $o) if ($o['kind'] !== 'daily' && !empty($dipinti[$id])) $g[$id]['minutes'] = 0;
+    return $g;
+}
+/* I giorni evidenziati da oggi in poi: [progetto => [giorno => true]] */
+function pn_dipinti(int $uid): array {
+    $out = []; foreach (sec_all("SELECT project_id, day FROM plan_paint WHERE user_id = ? AND day >= ?", [$uid, pn_oggi()], 'is') as $r) $out[(int)$r['project_id']][(string)$r['day']] = true;
+    return $out;
+}
+/* Il tempo che i giorni evidenziati hanno ancora libero, dato alle parti che li hanno: [[giorno, progetto, minuti]]. E' quello che si vede sul
+   calendario, scritto fra i blocchi perche' lo sappiano anche le liste del giorno. Come `fill` nell'app. */
+function pn_riempi(int $uid, array $r, array $imp): array {
+    $oggi = pn_oggi(); $p = $r['p']; $dipinti = pn_dipinti($uid); $g = pn_con_giorni(pn_obiettivi($uid), $dipinti); $giorni = [];
+    foreach ($dipinti as $gg) foreach ($gg as $d => $_) $giorni[$d] = true;
+    if (!$giorni) return [];
+    ksort($giorni); $occ = pn_occupato($uid, $oggi, (string)array_key_last($giorni)); $quote = pr_quote($uid, $imp['times']['s']); $mano = []; $out = [];
+    foreach (sec_all("SELECT day, SUM(minutes) AS m FROM plan_days WHERE user_id = ? AND source = 'manual' AND kind = 'study' AND day >= ? GROUP BY day", [$uid, $oggi], 'is') as $x) $mano[(string)$x['day']] = (int)$x['m'];
+    $conOre = fn(int $id) => isset($g[$id]) && $g[$id]['active'] && $g[$id]['kind'] !== 'daily' && $g[$id]['minutes'] > 0;
+    foreach ($giorni as $d => $_) {
+        if (pn_riposo($d, $imp)) continue;
+        $libero = pn_capienza($d, $imp, $occ) - ($mano[$d] ?? 0); foreach ($r['righe'][$d] ?? [] as $k) $libero -= $k['study'] ?? 0;
+        if ($libero < 5) continue;
+        $dai = pr_dividi($p, array_filter(array_map(fn($gg) => $gg[$d] ?? false, $dipinti)), $quote[$d] ?? [], $conOre, fn(int $id) => (pn_scadenza($p, $g, $id, $oggi) ?? '9999') <= $d);
+        foreach ($dai(0, $libero) as $id => $m) if (($m = (int)round($m / 5) * 5) > 0) $out[] = [$d, $id, $m];
+    }
+    return $out;
+}
 function pn_ridistribuisci(int $uid): array {
     $oggi = pn_oggi(); $p = pn_progetti($uid); $g = pn_obiettivi($uid);
     pn_togli_avanzi($uid, $p);
-    $dipinti = [];
-    foreach (sec_all("SELECT project_id, day FROM plan_paint WHERE user_id = ? AND day >= ?", [$uid, $oggi], 'is') as $r)
-        $dipinti[(int)$r['project_id']][(string)$r['day']] = true;
+    $dipinti = pn_dipinti($uid);
     $ora = [];      // [giorno|progetto|tipo] => [minuti, manual?]
     foreach (sec_all("SELECT day, project_id, kind, minutes, source FROM plan_days WHERE user_id = ? AND day >= ?", [$uid, $oggi], 'is') as $r)
         $ora[$r['day'] . '|' . $r['project_id'] . '|' . $r['kind']] = [(int)$r['minutes'], $r['source'] === 'manual'];
@@ -723,9 +748,11 @@ function pn_ridistribuisci(int $uid): array {
     foreach ($segna as $id => $gg) foreach ($gg as $d => $_)
         if (empty($dipinti[$id][$d])) sec_q("INSERT IGNORE INTO plan_paint (user_id, project_id, day) VALUES (?,?,?)", [$uid, $id, $d], 'iis');
 
-    $r = pn_pianifica($uid, 0, pn_impostazioni($uid), true);
+    $imp = pn_impostazioni($uid);
+    $r = pn_pianifica($uid, 0, $imp, true, [], true);
     $nuovo = [];
     foreach ($r['righe'] as $d => $per) foreach ($per as $id => $k) foreach ($k as $tipo => $m) if ($m > 0) $nuovo["$d|$id|$tipo"] = $m;
+    foreach (pn_riempi($uid, $r, $imp) as [$d, $id, $m]) $nuovo["$d|$id|study"] = ($nuovo["$d|$id|study"] ?? 0) + $m;
     global $conn;
     mysqli_begin_transaction($conn);
     try {
@@ -747,7 +774,7 @@ function pn_ridistribuisci(int $uid): array {
 
 /* Tutto quello che serve a disegnare il calendario fra due giorni. $r = l'ultimo conto di pn_ridistribuisci. */
 function pn_calendario(int $uid, string $da, string $a, array $r): array {
-    $oggi = pn_oggi(); $p = $r['p']; $g = pn_obiettivi($uid); $imp = pn_impostazioni($uid);
+    $oggi = pn_oggi(); $p = $r['p']; $suoi = pn_obiettivi($uid); $g = pn_con_giorni($suoi, pn_dipinti($uid)); $imp = pn_impostazioni($uid);
     $fatto = pn_fatto($uid, '2000-01-01');
     $dip = [];
     foreach (sec_all("SELECT project_id, day FROM plan_paint WHERE user_id = ? ORDER BY day", [$uid], 'i') as $x) $dip[(int)$x['project_id']][] = (string)$x['day'];
@@ -774,9 +801,11 @@ function pn_calendario(int $uid, string $da, string $a, array $r): array {
                    'sett' => $o && $o['active'] ? ($o['week'] ?? ($o['kind'] === 'daily' && $o['minutes'] > 0 ? array_fill(0, 7, $o['minutes']) : null)) : null,
                    'fino' => $o ? ($o['until'] ?? ($o['kind'] === 'daily' ? $o['deadline'] : null)) : null, 'salta' => $o['skip'] ?? null];
     }
+    /* i giorni passati com'erano; da oggi in poi i blocchi a mano e il conto: con che cosa si riempiono i giorni evidenziati lo conta la pagina */
     $piano = [];
-    foreach (sec_all("SELECT day, project_id, SUM(minutes) AS m, MAX(source = 'manual') AS man FROM plan_days WHERE user_id = ? AND day BETWEEN ? AND ? GROUP BY day, project_id", [$uid, $da, $a], 'iss') as $x)
+    foreach (sec_all("SELECT day, project_id, SUM(minutes) AS m, MAX(source = 'manual') AS man FROM plan_days WHERE user_id = ? AND day BETWEEN ? AND ? AND (day < ? OR source = 'manual') GROUP BY day, project_id", [$uid, $da, $a, $oggi], 'isss') as $x)
         if (!pn_riposo((string)$x['day'], $imp)) $piano[(string)$x['day']][(int)$x['project_id']] = [(int)$x['m'], (int)$x['man']];
+    foreach ($r['righe'] as $d => $per) if ($d >= $da && $d <= $a) foreach ($per as $id => $k) if (!empty($k['study'])) $piano[$d][$id] = [($piano[$d][$id][0] ?? 0) + (int)$k['study'], $piano[$d][$id][1] ?? 0];
     $fatti = [];
     foreach ($fatto as $id => $gg) foreach ($gg as $d => $m) if ($d >= $da && $d <= $a && $m > 0) $fatti[$d][$id] = $m;
     /* le date importanti del planner, un giorno per volta */
@@ -789,8 +818,9 @@ function pn_calendario(int $uid, string $da, string $a, array $r): array {
     /* fino a dove si guarda l'inchiostro: scelto, o la data piu' lontana di un progetto con le ore (senza data, il suo ultimo
        giorno evidenziato), o la fine del mese prossimo */
     $fino = $imp['times']['until'] !== null && $imp['times']['until'] >= $oggi ? $imp['times']['until'] : null;
-    $auto = null;
-    foreach ($nodi as $n) if ($n['ore'] > $n['fatto'] && ($x = $n['fine'] ?? (empty($dip[$n['id']]) ? null : max($dip[$n['id']]))) && $x >= $oggi) $auto = max($auto ?? '', $x);
+    $auto = null;   // qui le ore date a mano contano anche per chi ha i giorni: dicono fin dove si guarda
+    $manca = function (int $id) use ($suoi, $p, $fatto): bool { $o = $suoi[$id] ?? null; return $o && $o['active'] && $o['kind'] !== 'daily' && $o['minutes'] > pn_fatto_nodo($p, $fatto, $id, $o['since'] ?: null); };
+    foreach ($nodi as $n) if ($manca($n['id']) && ($x = $n['fine'] ?? (empty($dip[$n['id']]) ? null : max($dip[$n['id']]))) && $x >= $oggi) $auto = max($auto ?? '', $x);
     $auto = $auto ?? date('Y-m-t', strtotime(date('Y-m-01') . ' 12:00:00 +1 month'));
     $auto = min($auto, pn_piu($oggi, 400));
     $occ = pn_occupato($uid, min($da, $oggi), max($a, $fino ?? $auto));
@@ -819,16 +849,6 @@ function pn_saltati(int $uid, array $p, array $g, array $imp): array {
     return $out;
 }
 
-/* Il piano come sarebbe se questi progetti non avessero ore loro (i blocchi a mano restano): lo guarda la finestra che divide i giorni.
-   Come `without` nell'app. */
-function pn_senza(int $uid, array $ids, string $da, string $a): array {
-    $imp = pn_impostazioni($uid); $piano = [];
-    foreach (pn_pianifica($uid, 0, $imp, true, [], $ids)['righe'] as $d => $per) foreach ($per as $id => $k) if (!empty($k['study']) && $d >= $da && $d <= $a) $piano[$d][$id] = [(int)$k['study'], 0];
-    foreach (sec_all("SELECT day, project_id, minutes FROM plan_days WHERE user_id = ? AND day BETWEEN ? AND ? AND source = 'manual'", [$uid, max($da, pn_oggi()), $a], 'iss') as $x)
-        if (!pn_riposo((string)$x['day'], $imp)) $piano[(string)$x['day']][(int)$x['project_id']] = [($piano[(string)$x['day']][(int)$x['project_id']][0] ?? 0) + (int)$x['minutes'], 1];
-    return $piano;
-}
-
 /* Come si dividono i giorni ('s' del tempo): nel database i progetti sono uuid, come sul telefono; nella pagina sono id. */
 function pn_quote(int $uid, $s, bool $versoUuid): array {
     if (!is_array($s) || !$s) return [];
@@ -842,10 +862,10 @@ function pn_quote(int $uid, $s, bool $versoUuid): array {
 function pn_proponi(int $uid, int $solo): array {
     $imp = pn_impostazioni($uid);
     /* chi ha gia' i suoi giorni ma non ci sta: si rifa' il conto lasciandolo libero, cosi' si vede quali giorni aggiungere */
-    $prima = pn_pianifica($uid, 0, $imp, true);
+    $prima = pn_pianifica($uid, 0, $imp, true, [], true);
     $ramo = $solo > 0 && isset($prima['p'][$solo]) ? array_flip(pn_sottoalbero($prima['p'], $solo)) : null;
     $liberi = array_filter(array_keys($prima['deficit']), fn($id) => $ramo === null || isset($ramo[$id]));
-    $r = pn_pianifica($uid, 0, $imp, false, $liberi);
+    $r = pn_pianifica($uid, 0, $imp, false, $liberi, true);
     $giorni = []; $corti = []; $tot = 0; $primo = null; $ultimo = null;
     foreach ($r['righe'] as $d => $per) foreach ($per as $id => $k) {
         if (empty($k['study']) || !in_array($id, $liberi, true)) continue;
@@ -870,14 +890,13 @@ function pn_posseduto(int $uid, int $id): bool {
    con tutto quello che si vede: cal, segna, inchiostro, tempo, giorno,
    proponi (evidenzia per me: propone i giorni, non scrive niente).
    --------------------------------------------------------------------- */
-if (in_array($ajax, ['cal', 'segna', 'inchiostro', 'tempo', 'giorno', 'priorita', 'dividi', 'senza'], true)) {
+if (in_array($ajax, ['cal', 'segna', 'inchiostro', 'tempo', 'giorno', 'priorita', 'dividi'], true)) {
     $da = sec_date(sec_in('from'), null) ?? pn_piu(date('Y-m-01'), -7);
     $a = sec_date(sec_in('to'), null) ?? pn_piu($da, 60);
     if ($a < $da || pn_diff($da, $a) > 800) $a = pn_piu($da, 400);
     $suoi = []; foreach (sec_all("SELECT id FROM projects WHERE user_id = ?", [$uid], 'i') as $x) $suoi[(int)$x['id']] = true;
 
     /* evidenziare e cancellare: [{id, piu:[giorni], meno:[giorni]}]; padri e figli li ha gia' messi la pagina */
-    if ($ajax === 'senza') sec_json(['ok' => true, 'piano' => (object)pn_senza($uid, array_values(array_filter(array_map(fn($x) => sec_int($x, 0), array_slice((array)sec_in('ids', []), 0, 300)), fn($x) => isset($suoi[$x]))), $da, $a)]);
     /* «dividi» = i giorni di un progetto fra le sue parti: tre cose insieme, chi e' evidenziato, le ore che non servono piu', le quote */
     if ($ajax === 'segna' || $ajax === 'dividi') {
         $n = 0; global $conn; mysqli_begin_transaction($conn);

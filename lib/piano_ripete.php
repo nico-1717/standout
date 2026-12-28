@@ -94,37 +94,56 @@ function pr_leggero(int $uid, string $giorno): bool {
 function pr_fermo(int $uid, string $giorno): bool { return pr_riposo($uid, $giorno) || pr_leggero($uid, $giorno); }
 
 /**
+ * Come si divide un giorno: da i minuti di un progetto (0 = il tempo libero del giorno) a chi li ha davvero, cioe' alle sue parti evidenziate
+ * quel giorno, fino a quelle piu' in fondo, come sono state divise o in parti uguali; quello che e' ancora da dare non e' di nessuno.
+ * $p = progetti [id => parent, status]; $evid, $quote = [id => …] di quel giorno; $conOre = ha ore sue; $chiuso = non puo' avere quel giorno.
+ * Come shareOut nell'app (parts.ts) e parteIl nella pagina.
+ */
+function pr_dividi(array $p, array $evid, array $quote, callable $conOre, ?callable $chiuso = null): callable {
+    $figli = []; foreach ($p as $id => $n) if ($n['status'] !== 'completed') { $su = (int)($n['parent_id'] ?? $n['parent'] ?? 0); $figli[$su && isset($p[$su]) ? $su : 0][] = (int)$id; }
+    $acceso = function (int $id, int $giro = 0) use (&$acceso, $figli, $evid): bool { if (isset($evid[$id])) return true; if ($giro < 30) foreach ($figli[$id] ?? [] as $k) if ($acceso($k, $giro + 1)) return true; return false; };
+    $vuole = function (int $id, int $giro = 0) use (&$vuole, $figli, $conOre, $chiuso, $acceso): bool {
+        if ($conOre($id) || ($chiuso && $chiuso($id))) return false;
+        $l = array_filter($figli[$id] ?? [], fn($k) => $acceso($k)); if (!$l) return $acceso($id);
+        if ($giro < 30) foreach ($l as $k) if ($vuole($k, $giro + 1)) return true;
+        return false;
+    };
+    return function (int $da, float $minuti) use ($figli, $quote, $vuole): array {
+        $out = [];
+        $dai = function (int $id, float $m, int $giro) use (&$dai, &$out, $figli, $quote, $vuole): void {
+            $qui = $giro < 30 ? array_values(array_filter($figli[$id] ?? [], fn($k) => $vuole($k))) : [];
+            if (!$qui) { if ($id) $out[$id] = ($out[$id] ?? 0) + $m; return; }
+            $scelte = array_filter($figli[$id], fn($k) => !empty($quote[$k])); $tot = array_sum(array_map(fn($k) => $quote[$k], $scelte));
+            $come = count($scelte) === count($qui) && !array_filter($qui, fn($k) => empty($quote[$k]));
+            foreach ($qui as $k) $dai($k, $come ? $m * $quote[$k] / max(1000, $tot) : $m / count($qui), $giro + 1);
+        };
+        $dai($da, $minuti, 0);
+        return $out;
+    };
+}
+/** Le quote dei giorni ('s' del tempo) coi progetti per id: [giorno => [id => millesimi]]. */
+function pr_quote(int $uid, array $s): array {
+    $out = []; if (!$s) return $out;
+    foreach (sec_all("SELECT id, uuid FROM projects WHERE user_id = ?", [$uid], 'i') as $x) foreach ($s[$x['uuid']] ?? [] as $d => $q) $out[$d][(int)$x['id']] = $q;
+    return $out;
+}
+
+/**
  * I minuti di un giorno [progetto => minuti] dati a chi quel giorno ce l'ha davvero: le ore di un progetto vanno alle sue parti evidenziate
- * quel giorno, come sono divise (o in parti uguali); quello che e' ancora da dare non e' di nessuno. Come toParts nell'app.
+ * quel giorno. Come toParts nell'app.
  */
 function pr_alle_parti(int $uid, array $blocchi, string $giorno): array {
     [$p, $g] = pr_leggi($uid);
     $conOre = fn(int $id) => isset($g[$id]) && (int)$g[$id]['active'] && $g[$id]['kind'] !== 'daily' && (int)$g[$id]['minutes'] > 0;
     if (!array_filter(array_keys($blocchi), $conOre) || !sec_one("SHOW TABLES LIKE 'plan_paint'")) return $blocchi;
-    $figli = []; foreach ($p as $id => $n) if ($n['parent_id'] && $n['status'] !== 'completed') $figli[(int)$n['parent_id']][] = (int)$id;
     $evid = []; foreach (sec_all("SELECT project_id FROM plan_paint WHERE user_id = ? AND day = ?", [$uid, $giorno], 'is') as $r) $evid[(int)$r['project_id']] = true;
-    $quote = []; $r = pt_colonna() ? sec_one("SELECT week_time FROM plan_settings WHERE user_id = ?", [$uid], 'i') : null;
-    if ($s = pt_pulisci($r['week_time'] ?? null)['s']) foreach (sec_all("SELECT id, uuid FROM projects WHERE user_id = ?", [$uid], 'i') as $x) if (isset($s[$x['uuid']][$giorno])) $quote[(int)$x['id']] = $s[$x['uuid']][$giorno];
-    $acceso = function (int $id, int $giro = 0) use (&$acceso, $figli, $evid): bool { if (isset($evid[$id])) return true; if ($giro < 30) foreach ($figli[$id] ?? [] as $k) if ($acceso($k, $giro + 1)) return true; return false; };
-    $senzaOre = function (int $id, int $giro = 0) use (&$senzaOre, $figli, $conOre): bool { if ($conOre($id)) return false; if ($giro < 30) foreach ($figli[$id] ?? [] as $k) if (!$senzaOre($k, $giro + 1)) return false; return true; };
-    $vuole = function (int $id, int $giro = 0) use (&$vuole, $figli, $conOre, $acceso, $senzaOre): bool {
-        if ($conOre($id)) return false;
-        $l = array_filter($figli[$id] ?? [], fn($k) => $acceso($k)); if (!$l) return $acceso($id) && $senzaOre($id);
-        if ($giro < 30) foreach ($l as $k) if ($vuole($k, $giro + 1)) return true;
-        return false;
-    };
-    $out = [];
-    $da = function (int $id, float $m, int $giro = 0) use (&$da, &$out, $figli, $quote, $vuole): void {
-        $qui = $giro < 30 ? array_values(array_filter($figli[$id] ?? [], fn($k) => $vuole($k))) : [];
-        if (!$qui) { $out[$id] = ($out[$id] ?? 0) + $m; return; }
-        $scelte = array_filter($figli[$id], fn($k) => !empty($quote[$k])); $tot = array_sum(array_map(fn($k) => $quote[$k], $scelte));
-        $come = count($scelte) === count($qui) && !array_filter($qui, fn($k) => empty($quote[$k]));
-        foreach ($qui as $k) $da($k, $come ? $m * $quote[$k] / max(1000, $tot) : $m / count($qui), $giro + 1);
-    };
+    $r = pt_colonna() ? sec_one("SELECT week_time FROM plan_settings WHERE user_id = ?", [$uid], 'i') : null;
+    $dai = pr_dividi($p, $evid, pr_quote($uid, pt_pulisci($r['week_time'] ?? null)['s'])[$giorno] ?? [], $conOre);
+    $out = []; $metti = function (int $id, float $m) use (&$out): void { $out[$id] = ($out[$id] ?? 0) + $m; };
     foreach ($blocchi as $id => $m) {
-        if (!$conOre($id)) { $out[$id] = ($out[$id] ?? 0) + $m; continue; }
-        $rip = min($m, pr_minuti($g[$id], $giorno)); if ($rip) $out[$id] = ($out[$id] ?? 0) + $rip;   // quello che si ripete e' suo
-        if ($m > $rip) $da($id, $m - $rip);
+        if (!$conOre($id)) { $metti($id, $m); continue; }
+        $rip = min($m, pr_minuti($g[$id], $giorno)); if ($rip) $metti($id, $rip);   // quello che si ripete e' suo
+        if ($m > $rip) foreach ($dai($id, $m - $rip) as $k => $x) $metti($k, $x);
     }
     return array_map(fn($m) => (int)round($m), $out);
 }

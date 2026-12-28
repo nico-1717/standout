@@ -6530,7 +6530,7 @@
     "penna_riposo": "Riposo",
     "m_riposo": "Trascina sui giorni che vuoi liberi. Un tocco su uno lo toglie.",
     "giorno_riposo": "Giorno di riposo",
-    "giorno_riposo_s": "Non si chiede niente. Le ore vanno sugli altri giorni.",
+    "giorno_riposo_s": "In questo giorno non si chiede niente.",
     "e_riposo": "È un giorno di riposo",
     "per_me": "Per me",
     "torna_a": "Torna a {n}",
