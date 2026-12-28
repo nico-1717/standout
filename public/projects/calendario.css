@@ -117,6 +117,13 @@ html.pomo-bar-attiva .cl-su{ top:var(--pomo-bar-h, 20px); }
 .cl-voce{ position:absolute; width:1px; height:1px; margin:0; overflow:hidden; clip-path:inset(50%); }
 .cl-tav .cl-annulla{ position:absolute; right:0; top:-16px; width:42px; height:42px; border-radius:50%; display:grid; place-items:center; background:var(--cl-b); color:var(--text); pointer-events:auto; }
 
+/* la nuvoletta sopra l'evidenziatore Riposo: da cosa si riposa */
+.cl-nuv{ position:absolute; z-index:3; right:10px; bottom:calc(100% - 3px); display:flex; flex-direction:column; gap:3px; padding:5px; border-radius:16px; background:#26262B; color:#fff; box-shadow:0 6px 24px rgba(0,0,0,.45); pointer-events:auto; transform-origin:calc(100% - 50px) 100%; animation:cl-nuv .22s cubic-bezier(.2,1.2,.4,1); } .cl-nuv[hidden]{ display:none; }
+.cl-nuv::after{ content:""; position:absolute; right:42px; top:100%; border:8px solid transparent; border-top-color:#26262B; border-bottom:0; }
+.cl-nuv button{ display:flex; align-items:center; gap:9px; height:40px; padding:0 14px 0 10px; border:0; border-radius:11px; background:none; color:#fff; font:inherit; font-size:15px; font-weight:600; text-align:left; white-space:nowrap; cursor:pointer; } .cl-nuv svg{ color:#FFE9A8; } .cl-nuv [aria-checked=true]{ background:#3E3E47; } .cl-nuv button:active{ transform:scale(.97); }
+@keyframes cl-nuv{ from{ opacity:0; transform:scale(.8) translateY(6px); } } @media (prefers-reduced-motion:reduce){ .cl-nuv{ animation:none; } }
+.cl-info .cl-modo{ display:inline-flex; align-items:center; gap:5px; margin:0; padding:0; border:0; background:none; color:inherit; font:inherit; cursor:pointer; } .cl-info .cl-modo i{ margin:0; color:var(--cl-t2); } .cl-info .cl-modo svg{ color:var(--cl-t2); }
+
 /* ---- i fogli ---- */
 .cl-ov{ position:fixed; inset:0; z-index:9700; display:flex; align-items:flex-end; justify-content:center; background:rgba(0,0,0,0); transition:background-color .3s; font-variant-numeric:tabular-nums; }
 .cl-ov.su{ background:rgba(0,0,0,.6); }

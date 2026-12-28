@@ -12,6 +12,7 @@
    progetti «ogni giorno» con gli stessi minuti tutti i giorni.
    Le stesse regole sono nell'app: src/features/plan/repeat.ts.
    ===================================================================== */
+require_once __DIR__ . '/piano_tempo.php';
 
 function pr_colonne(): bool {
     static $c = null;
@@ -80,6 +81,18 @@ function pr_riposo(int $uid, string $giorno): bool {
     return isset($ov[$uid][$giorno]) && (int)$ov[$uid][$giorno] === 0;
 }
 
+/** Un giorno in cui riposa solo quello che si ripete: il suo tempo va agli altri progetti. */
+function pr_leggero(int $uid, string $giorno): bool {
+    static $l = [];
+    if (!isset($l[$uid])) {
+        $r = pt_colonna() ? sec_one("SELECT week_time FROM plan_settings WHERE user_id = ?", [$uid], 'i') : null;
+        $l[$uid] = array_flip(pt_pulisci($r['week_time'] ?? null)['r']);
+    }
+    return isset($l[$uid][$giorno]);
+}
+/** Quel giorno quello che si ripete non si chiede: riposa tutto, o solo lui. */
+function pr_fermo(int $uid, string $giorno): bool { return pr_riposo($uid, $giorno) || pr_leggero($uid, $giorno); }
+
 /**
  * Da fare in un giorno: quello che si ripete e i blocchi messi sul calendario, con quanto e' gia' fatto (contando anche i
  * sotto-progetti). Nove decimi del tempo valgono come fatto. Prima quello che manca, dal piu' importante.
@@ -100,13 +113,13 @@ function pr_da_fare(int $uid, string $giorno, ?bool $riposo = null): array {
     $evid = [];
     if (sec_one("SHOW TABLES LIKE 'plan_paint'"))
         foreach (sec_all("SELECT project_id, day FROM plan_paint WHERE user_id = ? AND day >= ?", [$uid, $giorno], 'is') as $r) $evid[(int)$r['project_id']][(string)$r['day']] = true;
-    $out = []; $pos = 0;
+    $out = []; $pos = 0; $leggero = pr_leggero($uid, $giorno);
     foreach ($p as $id => $n) {
         $o = $g[$id] ?? null; $pos++;
-        $rip = $o ? pr_minuti($o, $giorno) : 0; $blocco = $blocchi[$id] ?? 0;
+        $rip = $o && !$leggero ? pr_minuti($o, $giorno) : 0; $blocco = $blocchi[$id] ?? 0;
         if (!$rip && !$blocco) continue;
         // «oggi no» toglie anche il blocco che il piano aveva messo per la ripetizione
-        if ($o && !$rip && ($o['repeat_skip'] ?? null) === $giorno) continue;
+        if ($o && !$rip && (($o['repeat_skip'] ?? null) === $giorno || ($leggero && $o['kind'] === 'daily'))) continue;
         [$spento, $inizio, $fine] = pr_sopra($p, $g, $id);
         if ($spento) continue;
         if ($rip) {
@@ -157,7 +170,7 @@ function pr_questa_settimana(int $uid, int $id): ?array {
         foreach (sec_all("SELECT DATE(start_time) AS g, SUM(duration_seconds) AS s FROM pomodoro_sessions WHERE user_id = ? AND end_time IS NOT NULL AND start_time >= ? AND start_time < ? + INTERVAL 1 DAY
                           AND project_id IN (" . implode(',', array_fill(0, count($ramo), '?')) . ") GROUP BY DATE(start_time)", array_merge([$uid, $giorni[0], $giorni[6]], $ramo)) as $x)
             if (($k = array_search((string)$x['g'], $giorni, true)) !== false) $fatti[$k] = (int)floor((int)$x['s'] / 60);
-        return $r + ['fatti' => $fatti, 'riposi' => array_map(fn($g) => pr_riposo($uid, $g), $giorni), 'giorni' => $giorni, 'oggi' => (int)date('N') - 1];
+        return $r + ['fatti' => $fatti, 'riposi' => array_map(fn($g) => pr_fermo($uid, $g), $giorni), 'giorni' => $giorni, 'oggi' => (int)date('N') - 1];
     }
     return null;
 }

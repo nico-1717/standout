@@ -410,6 +410,7 @@ function pn_pianifica(int $uid, int $radice, array $imp, bool $soloDipinti = fal
     /* le attività «ogni giorno»: i loro minuti si mettono per primi, ogni giorno
        con posto, dentro le loro date (e sui giorni dipinti, se ce ne sono).
        Tolgono tempo alla capienza degli altri, perché ci sono comunque. */
+    $senza = array_flip($imp['times']['r']);     // i giorni in cui riposa solo quello che si ripete
     $righeGiornaliere = []; $giaMessi = [];      // [progetto] => minuti messi dalla ripetizione
     foreach ($giornalieri as $id => $o) {
         $ini = pn_eredita($p, $g, $id, 'start');
@@ -419,7 +420,7 @@ function pn_pianifica(int $uid, int $radice, array $imp, bool $soloDipinti = fal
         foreach ($giorni as $d) {
             if ($ini && $d < $ini) continue;
             if ($scad && $d > $scad) continue;
-            if (pn_riposo($d, $imp)) continue;
+            if (pn_riposo($d, $imp) || isset($senza[$d])) continue;
             if (($o['until'] && $d > $o['until']) || $o['skip'] === $d) continue;
             if (isset($manuali[$d][$id])) continue;   // un blocco messo a mano vince
             if ($o['week']) $m = $o['week'][(int)date('N', strtotime($d)) - 1];
@@ -794,7 +795,7 @@ function pn_calendario(int $uid, string $da, string $a, array $r): array {
     $occ = pn_occupato($uid, min($da, $oggi), max($a, $fino ?? $auto));
     return ['ok' => true, 'oggi' => $oggi, 'da' => $da, 'a' => $a, 'nodi' => $nodi, 'dip' => (object)$dip, 'piano' => (object)$piano, 'fatti' => (object)$fatti, 'eventi' => $eventi,
             'occ' => (object)$occ, 'fino' => $fino ?? $auto, 'scelto' => $fino !== null,
-            'tempo' => ['a' => $imp['times']['a'], 'm' => (object)$imp['times']['m'], 'w' => (object)$imp['times']['w'], 'giorni' => (object)$imp['overrides'],
+            'tempo' => ['a' => $imp['times']['a'], 'm' => (object)$imp['times']['m'], 'w' => (object)$imp['times']['w'], 'giorni' => (object)$imp['overrides'], 'r' => $imp['times']['r'],
                         'feriali' => $imp['weekday_eff'], 'festivi' => $imp['weekend_eff'], 'riposo' => $imp['rest_dow'], 'media' => [$imp['measured']['weekday'], $imp['measured']['weekend']], 'sql' => pt_colonna()],
             'saltati' => pn_saltati($uid, $p, $g, $imp), 'fare' => pr_da_fare($uid, $oggi, pn_riposo($oggi, $imp))];
 }
@@ -900,6 +901,15 @@ if (in_array($ajax, ['cal', 'segna', 'inchiostro', 'tempo', 'giorno', 'priorita'
             if (!pt_colonna()) sec_die_json(t('piano.sql_manca'), 409, 'sql');
             sec_q("UPDATE plan_settings SET week_time = ? WHERE user_id = ?", [pt_json(pt_pulisci($b['tempo'])), $uid], 'si');
         }
+        /* l'evidenziatore Riposo nell'altro modo {leggeri: {data: 1|0}}: riposa solo quello che si ripete */
+        if (is_array($b['leggeri'] ?? null)) {
+            if (!pt_colonna()) sec_die_json(t('piano.sql_manca'), 409, 'sql');
+            $tt = pn_impostazioni($uid)['times']; $r = array_flip($tt['r']);
+            foreach (array_slice($b['leggeri'], 0, 400, true) as $d => $si) if ($d = sec_date((string)$d, null)) { if ($si) $r[$d] = 1; else unset($r[$d]); }
+            foreach (array_keys($r) as $k) if ($k < pn_piu(pn_oggi(), -60)) unset($r[$k]);
+            $tt['r'] = array_map('strval', array_keys($r));
+            sec_q("UPDATE plan_settings SET week_time = ? WHERE user_id = ?", [pt_json(pt_pulisci($tt)), $uid], 'si');
+        }
         /* un giorno solo {giorno, minuti} o tanti insieme {giorni: {data: minuti}} (l'evidenziatore Riposo); null = come gli altri */
         $giorni = is_array($b['giorni'] ?? null) ? array_slice($b['giorni'], 0, 400, true) : [];
         if (isset($b['giorno'])) $giorni[(string)$b['giorno']] = $b['minuti'] ?? null;
@@ -936,7 +946,7 @@ if ($ajax === 'daily_log') {
     $ora = sec_str(sec_in('start'), 5);
     if (!preg_match('/^([01][0-9]|2[0-3]):[0-5][0-9]$/', $ora)) sec_die_json(t('piano.api_dati_non_validi'), 400, 'bad_request');
     $g = sec_one("SELECT * FROM plan_goals WHERE user_id = ? AND project_id = ?", [$uid, $id], 'ii');
-    $min = $g && !pr_riposo($uid, pn_oggi()) ? pr_minuti($g, pn_oggi()) : 0;
+    $min = $g && !pr_fermo($uid, pn_oggi()) ? pr_minuti($g, pn_oggi()) : 0;
     if ($min <= 0) sec_die_json(t('piano.api_dati_non_validi'), 400, 'bad_request');
     $inizio = pn_oggi() . ' ' . $ora . ':00';
     $fine = date('Y-m-d H:i:s', strtotime($inizio . ' +' . $min . ' minutes'));

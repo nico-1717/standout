@@ -117,7 +117,7 @@ function prendi(d) {
     Object.keys(d.piano).forEach(function (g) { p[G(g)] = d.piano[g]; }); Object.keys(d.fatti).forEach(function (g) { f[G(g)] = d.fatti[g]; }); Object.keys(d.occ).forEach(function (g) { o[G(g)] = d.occ[g]; });
     d.piano = p; d.fatti = f; d.occ = o;
     d.eventi.forEach(function (e) { e.da = G(e.da); e.a = G(e.a); });
-    var gg = {}; Object.keys(d.tempo.giorni).forEach(function (g) { gg[G(g)] = d.tempo.giorni[g]; }); d.tempo.giorni = gg;
+    var gg = {}; Object.keys(d.tempo.giorni).forEach(function (g) { gg[G(g)] = d.tempo.giorni[g]; }); d.tempo.giorni = gg; d.tempo.r = new Set((d.tempo.r || []).map(G));
     if (S.sel && !S.n[S.sel]) S.sel = S.radice;
     contaParti();
 }
@@ -127,12 +127,15 @@ function fratelli(id) { return id === S.radice && S.radice ? [id] : figli(padre(
 function ramo(id) { var out = [id]; for (var i = 0; i < out.length; i++) out = out.concat(figli(out[i])); return out; }
 function dip(id) { return S.dip[id] || (S.dip[id] = new Set()); }
 function riposa(d) { return S.d.tempo.giorni[d] === 0; }
+/* l'altro modo di riposare: quel giorno riposa solo quello che si ripete, il suo tempo va agli altri */
+function leggero(d) { return S.d.tempo.r.has(d); }
+function ferma(d) { return riposa(d) || leggero(d); }
 /* quanto si ripete, in parole: «1h ogni giorno», o le ore di una settimana se i giorni sono diversi */
 function ogniQuanto(w) { return w.every(function (m) { return m === w[0]; }) ? t('ogni_giorno', { h: hm(w[0]) }) : t('a_settimana', { h: hm(w.reduce(function (a, b) { return a + b; }, 0)) }); }
 /* i giorni in cui si ripete, da oggi in poi, fra due giorni */
 function ripete(id, a, b, out) {
     var n = S.n[id]; if (!n || !n.sett) return;
-    for (var d = Math.max(a, S.d.oggi), z = Math.min(b, n.fino || b); d <= z; d++) if (n.sett[dow(d)] > 0 && d !== n.salta && !riposa(d)) out.add(d);
+    for (var d = Math.max(a, S.d.oggi), z = Math.min(b, n.fino || b); d <= z; d++) if (n.sett[dow(d)] > 0 && d !== n.salta && !ferma(d)) out.add(d);
 }
 /* i giorni di un progetto che si colorano: solo gli evidenziati. Quelli in cui si ripete hanno una lineetta sotto il numero (segni) */
 function giorniDi(id, a, b) {
@@ -161,13 +164,13 @@ function ripetute() {
     var n = 0; S.d.nodi.forEach(function (x) {
         if (!x.sett || x.ore) return;
         for (var a = x.padre, g = 0; a && g++ < 30; a = padre(a)) if (S.n[a].ore) return;   // conta gia' nelle ore del padre
-        for (var d = S.d.oggi, z = Math.min(S.d.fino, x.fino || S.d.fino); d <= z; d++) if (d !== x.salta && !riposa(d)) n += x.sett[dow(d)];
+        for (var d = S.d.oggi, z = Math.min(S.d.fino, x.fino || S.d.fino); d <= z; d++) if (d !== x.salta && !ferma(d)) n += x.sett[dow(d)];
     }); return n;
 }
 /* quello che si ripete dentro un progetto, fino al giorno scelto; libero = come se non ci fossero ore date a mano */
 function ripeteDentro(id, libero) {
     var n = S.n[id], t_ = 0; if (n.ore && !libero) return 0;
-    if (n.sett) for (var d = S.d.oggi, z = Math.min(S.d.fino, n.fino || S.d.fino); d <= z; d++) if (d !== n.salta && !riposa(d)) t_ += n.sett[dow(d)];
+    if (n.sett) for (var d = S.d.oggi, z = Math.min(S.d.fino, n.fino || S.d.fino); d <= z; d++) if (d !== n.salta && !ferma(d)) t_ += n.sett[dow(d)];
     return figli(id).reduce(function (a, k) { return a + ripeteDentro(k, libero); }, t_);
 }
 /* l'inchiostro che si vede in una penna: le sue ore piu' quello che si ripete. Sotto a quello che si ripete non scende */
@@ -346,6 +349,7 @@ function fattoIl(id, d) { var f = S.d.fatti[d]; return f ? ramo(id).reduce(funct
    mostra solo se nei sette prima l'aveva fatto */
 function quotaSegno(n, d) {
     var m = n.sett[dow(d)]; if (!m || riposa(d) || d === n.salta || n.fino && d > n.fino) return null;
+    if (leggero(d)) return d <= S.d.oggi && fattoIl(n.id, d) ? 1 : null;   // non si chiedeva: se c'e', e' tutto fatto
     if (d > S.d.oggi) return 0;
     var f = fattoIl(n.id, d); if (f >= m * 0.9) return 1; if (f || d === S.d.oggi) return f / m;
     for (var x = d - 1; x >= d - 7; x--) if (fattoIl(n.id, x)) return 0;
@@ -354,13 +358,16 @@ function quotaSegno(n, d) {
 function coloreSegno(c) { return SCURO ? nomeCol(c) : mix(c, '#000000', lum(c) > 0.6 ? 0.78 : 0.9); }
 /* con due mesi solo quelle fatte: le righe sono strette */
 function segni(quad, vista, accesi, piccoli) {
-    if (vista > 2) return ''; var l = siRipetono(S.sel); piccoli = piccoli || {}; if (!l.length && !Object.keys(piccoli).length) return '';
+    if (vista > 2) return ''; var l = siRipetono(S.sel); piccoli = piccoli || {}; if (!l.length && !Object.keys(piccoli).length && !S.d.tempo.r.size) return '';
     return quad.map(function (q) {
         var p = primo(q.m), off = dow(p), L = lungo(q.m), h = '', A = alta(q);
         for (var i = 0; i < L; i++) {
             var d = p + i, giorno = []; l.forEach(function (n) { var k = quotaSegno(n, d); if (k !== null && (k || vista === 1) && giorno.length < 4) giorno.push([n, k, n.sett[dow(d)]]); });
             (piccoli[d] || []).forEach(function (x) { var f = d > S.d.oggi || !x[1] ? 0 : fattoIl(x[0], d) / x[1], k = f >= 0.9 ? 1 : f; if ((k || vista === 1) && giorno.length < 4) giorno.push([S.n[x[0]], k, x[1]]); });
-            var N = giorno.length; if (!N) continue;
+            var N = giorno.length;
+            // riposa solo quello che si ripete: una luna piccola al posto delle lineette
+            if (leggero(d) && !riposa(d) && (vista === 1 || !S.sel)) { var z = vista === 1 ? 12 : Math.min(8, q.h - A - 2), lx = q.x - q.x + ((i + off) % 7 + 0.5) * q.w - z / 2 + (N ? 17 : 0), ly = riga(q, Math.floor((i + off) / 7)) - q.y + (vista === 1 ? A / 2 + 4.4 + (d === S.d.oggi ? 1.5 : 0) : A + 1.5); if (z >= 5) h += '<path d="' + LUNA + '" stroke="none" transform="translate(' + lx.toFixed(1) + ' ' + ly.toFixed(1) + ') scale(' + (z / 24).toFixed(3) + ')" fill="' + (SCURO || vista === 1 && accesi.has(d) ? '#FFE9A8' : '#4A4B63') + '"/>'; }
+            if (!N) continue;
             var cx = ((i + off) % 7 + 0.5) * q.w, Y = riga(q, Math.floor((i + off) / 7)) - q.y, su = vista === 1 && accesi.has(d);
             var y = vista === 1 ? A / 2 + 6.3 + (d === S.d.oggi ? 1 : 0) - (N > 2 ? 0.6 : 0) : A + 4.5, passo_ = vista === 1 ? (N > 3 ? 2.85 : N > 2 ? 3.3 : 4) : 2.7, sp = N > 3 ? 1.45 : N > 2 || vista === 2 ? 1.6 : 1.8;
             if (vista === 1 && N > 1) passo_ = Math.min(passo_, (A - 1.5 - y) / (N - 1));
@@ -379,7 +386,7 @@ function segni(quad, vista, accesi, piccoli) {
 }
 /* i numeri, i nomi dei mesi, le bandierine. accesi = giorni sotto una striscia piena */
 function numeri(quad, vista, accesi, flag, cursore, riposo, nomi, piccoli, ore_) {
-    var corpoT = vista === 1 ? 16 : vista === 2 ? 14.5 : vista === 4 ? 11.5 : 7.5, h = '', su = nomi && (siRipetono(S.sel).length || Object.keys(piccoli || {}).some(function (d) { return piccoli[d].length; })) ? 5 : 0;   // il numero sale per far posto alle lineette
+    var corpoT = vista === 1 ? 16 : vista === 2 ? 14.5 : vista === 4 ? 11.5 : 7.5, h = '', su = nomi && (siRipetono(S.sel).length || Object.keys(piccoli || {}).some(function (d) { return piccoli[d].length; }) || S.d.tempo.r.size) ? 5 : 0;   // il numero sale per far posto alle lineette
     quad.forEach(function (q) {
         var p = primo(q.m), off = dow(p), L = lungo(q.m);
         if (q.t) h += '<span class="cl-mt" style="left:' + (q.x + 3).toFixed(1) + 'px;top:' + (q.y - q.t - (vista === 12 ? 3 : 6)).toFixed(1) + 'px;font-size:' + q.t + 'px">' + esc(nomeMese(q.m)) + '</span>';
@@ -536,17 +543,18 @@ function impianto() {
         + '<div class="cl-griglia" tabindex="0" role="application" aria-label="' + esc(t('calendario')) + '"></div>';
     var v = document.querySelector('.cl-tav'); if (v) v.remove();
     var tav = document.createElement('div'); tav.className = 'cl-tav';
-    tav.innerHTML = '<i class="cl-fondo"></i><div class="cl-info"></div><div class="cl-vass"><div class="cl-scorre"><div class="cl-dentro"></div></div><i class="cl-sep"></i></div><p class="cl-voce" aria-live="polite"></p><button type="button" class="cl-tondo cl-annulla" aria-label="' + esc(t('disfa')) + '">' + ic('disfa', 19, 2) + '</button>';
+    tav.innerHTML = '<i class="cl-fondo"></i><div class="cl-info"></div><div class="cl-vass"><div class="cl-scorre"><div class="cl-dentro"></div></div><i class="cl-sep"></i></div><div class="cl-nuv" role="radiogroup" aria-label="' + esc(t('riposo_da')) + '" hidden></div><p class="cl-voce" aria-live="polite"></p><button type="button" class="cl-tondo cl-annulla" aria-label="' + esc(t('disfa')) + '">' + ic('disfa', 19, 2) + '</button>';
     document.body.appendChild(tav);
-    el = { capo: h.querySelector('.cl-capo'), rec: h.querySelector('.cl-rec'), tit: h.querySelector('h2'), lib: h.querySelector('.cl-lib'), n: h.querySelector('.cl-n'), wd: h.querySelector('.cl-wd'), gr: h.querySelector('.cl-griglia'), info: tav.querySelector('.cl-info'), su: h.querySelector('.cl-su'), tav: tav, scorre: tav.querySelector('.cl-scorre'), dentro: tav.querySelector('.cl-dentro'), vass: tav.querySelector('.cl-vass'), sep: tav.querySelector('.cl-sep'), voce: tav.querySelector('.cl-voce'), disfa: tav.querySelector('.cl-annulla') };
+    el = { capo: h.querySelector('.cl-capo'), rec: h.querySelector('.cl-rec'), tit: h.querySelector('h2'), lib: h.querySelector('.cl-lib'), n: h.querySelector('.cl-n'), wd: h.querySelector('.cl-wd'), gr: h.querySelector('.cl-griglia'), info: tav.querySelector('.cl-info'), su: h.querySelector('.cl-su'), tav: tav, scorre: tav.querySelector('.cl-scorre'), dentro: tav.querySelector('.cl-dentro'), vass: tav.querySelector('.cl-vass'), sep: tav.querySelector('.cl-sep'), voce: tav.querySelector('.cl-voce'), nuv: tav.querySelector('.cl-nuv'), disfa: tav.querySelector('.cl-annulla') };
     el.disfa.addEventListener('click', disfa);
+    el.nuv.addEventListener('click', function (e) { var b = e.target.closest('[data-r]'); if (!b) return; buzz(); scrivi('riposo', b.dataset.r); S.nuvola = false; disegna(); });
     S.penne = {}; tema();
     ['*gomma', '*data', '*riposo', '*ai'].forEach(function (k) { penna(k); });
     h.addEventListener('click', tocchi); el.info.addEventListener('click', tocchi); griglia_(el.gr);
 }
 var AZIONI = {
     pan: function () { foglioPanoramica(); }, lin: function () { foglioLinea('date'); }, oggi: function () { foglioOggi(); },
-    disfa: disfa, ink: function () { foglioInchiostro(0); }, ore: function () { foglioOre(S.mese); }, vedi: function () { buzz(); S.ore = !S.ore; disegna(); },
+    disfa: disfa, ink: function () { foglioInchiostro(0); }, ore: function () { foglioOre(S.mese); }, vedi: function () { buzz(); S.ore = !S.ore; disegna(); }, riposa: function () { buzz(); S.nuvola = !S.nuvola; disegna(); },
     mesi: function (v) {
         // dall'anno si torna al mese che si guardava (o a quello di oggi), non a gennaio
         var a = S.mese;
@@ -624,7 +632,7 @@ function disegna() {
     el.tav.classList.toggle('uno', S.vista === 1);
     griglia();
     el.gr.classList.toggle('presa', scrive());
-    info(); vassoio(); el.voce.textContent = aiuto();
+    info(); vassoio(); nuvola(); el.voce.textContent = aiuto();
 }
 /* c'e' in mano qualcosa che lascia il segno: il dito non scorre, evidenzia */
 function scrive() { return S.vista !== 12 && ((S.arnese === 'penna' && !!S.sel) || S.arnese === 'gomma' || S.arnese === 'riposo'); }
@@ -660,8 +668,10 @@ function info() {
     var lf = avanzo(), sel = S.sel && S.n[S.sel], h;
     /* le ore ci stanno, ma uno ha troppo pochi giorni: si dice chi */
     var corto_ = !sel && lf >= 0 && radici().filter(function (id) { return S.n[id].corto >= 30 && ramo(id).some(function (x) { return Array.from(dip(x)).some(function (d) { return d >= S.d.oggi && !riposa(d); }); }); }).sort(function (a, b) { return S.n[b].corto - S.n[a].corto; })[0];
-    if (['gomma', 'data', 'riposo'].indexOf(S.arnese) >= 0) h = '<div class="t"><b>' + esc(t(S.arnese === 'riposo' ? 'penna_riposo' : S.arnese)) + '</b><small>' + esc(aiuto()) + '</small></div>';
-    else if (!sel) h = S.d.nodi.length ? '<div class="t"><b class="' + (lf < 0 || corto_ ? 'no' : 'si') + '">' + (corto_ ? esc(S.n[corto_].nome + ', ' + t('ore_corto', { h: ore(S.n[corto_].corto) })) : esc(t(lf < 0 ? 'non_ci_sta' : 'ci_sta'))) + '</b><small>' + esc(t('da_fare_tempo', { a: ore(daFare()), b: ore(tempoTutto()) })) + '</small></div>' : '<div class="t"><small>' + esc(t('vuoto')) + '</small></div>';
+    if (['gomma', 'data', 'riposo'].indexOf(S.arnese) >= 0) h = '<div class="t">' + (S.arnese === 'riposo' ? '<button type="button" class="cl-modo" data-a="riposa" aria-expanded="' + !!S.nuvola + '"><b>' + esc(t('penna_riposo')) + '</b> <i>' + esc(t(modoRiposo() === 'ogni' ? 'riposo_ogni' : 'riposo_tutto').toLowerCase()) + '</i>' + ic('giu', 14, 2.6) + '</button>' : '<b>' + esc(t(S.arnese)) + '</b>') + '<small>' + esc(aiuto()) + '</small></div>';
+    // se tutto ci sta non c'e' niente da dire: si parla solo quando qualcosa non va
+    else if (!sel) h = !S.d.nodi.length ? '<div class="t"><small>' + esc(t('vuoto')) + '</small></div>' : lf >= 0 && !corto_ ? '<div class="t"></div>'
+        : '<div class="t"><b class="no">' + (corto_ ? esc(S.n[corto_].nome + ', ' + t('ore_corto', { h: ore(S.n[corto_].corto) })) : esc(t('non_ci_sta'))) + '</b><small>' + esc(t('da_fare_tempo', { a: ore(daFare()), b: ore(tempoTutto()) })) + '</small></div>';
     else {
         var m = resta(S.sel), gg = futuriDi(S.sel), futuri = gg.length, tot = gg.reduce(function (a, d) { return a + oreIl(S.sel, d); }, 0);
         var sotto = futuri ? (futuri === 1 ? t('un_g') : t('n_g', { n: futuri })) : sel.sett ? ogniQuanto(sel.sett) : t(m ? 'evidenzia' : 'dai_ore');
@@ -675,7 +685,7 @@ function info() {
 /* cosa si fa con quello che si ha in mano: scritto nella riga sopra le penne solo per gli arnesi, per il resto lo sente chi non vede */
 function aiuto() {
     var n = S.sel && S.n[S.sel] ? S.n[S.sel].nome : '';
-    return S.vista === 12 ? t('m_anno') : S.arnese === 'penna' ? t('m_penna', { n: n }) : S.arnese === 'gomma' ? (n ? t('m_gomma', { n: n }) : t('m_gomma_tutti')) : S.arnese === 'data' ? t('m_data') : S.arnese === 'riposo' ? t('m_riposo') : t('m_niente');
+    return S.vista === 12 ? t('m_anno') : S.arnese === 'penna' ? t('m_penna', { n: n }) : S.arnese === 'gomma' ? (n ? t('m_gomma', { n: n }) : t('m_gomma_tutti')) : S.arnese === 'data' ? t('m_data') : S.arnese === 'riposo' ? t(modoRiposo() === 'ogni' ? 'm_riposo_ogni' : 'm_riposo') : t('m_niente');
 }
 
 /* =====================================================================
@@ -730,12 +740,19 @@ function vassoio() {
         p.tabIndex = p.dataset.on ? 0 : -1;
     }
 }
+/* da cosa si riposa: 'tutto', o 'ogni' = solo quello che si ripete. Si ricorda l'ultimo */
+function modoRiposo() { return leggi('riposo') === 'ogni' ? 'ogni' : 'tutto'; }
+/* la nuvoletta sopra l'evidenziatore Riposo: si apre quando lo si prende, si chiude scegliendo o cominciando a segnare */
+function nuvola() {
+    var si = S.arnese === 'riposo' && S.nuvola && S.vista !== 12; el.nuv.hidden = !si; if (!si) return;
+    el.nuv.innerHTML = [['tutto', 'riposo_tutto'], ['ogni', 'riposo_ogni']].map(function (x) { return '<button type="button" role="radio" aria-checked="' + (modoRiposo() === x[0]) + '" data-r="' + x[0] + '"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path d="' + LUNA + '" ' + (x[0] === 'ogni' ? 'fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"' : 'fill="currentColor"') + '/></svg><span>' + esc(t(x[1])) + '</span></button>'; }).join('');
+}
 /* quello che si ha in mano torna al suo posto: niente resta scelto, il mese riprende i suoi colori (in un progetto, quello del progetto) */
-function posaTutto() { S.arnese = null; S.sel = S.radice || 0; S.ore = false; }
+function posaTutto() { S.nuvola = false; S.arnese = null; S.sel = S.radice || 0; S.ore = false; }
 function prendiPenna(k) {
     buzz();
     if (k === '*tutti') { S.ore = false; S.sel = 0; S.arnese = null; }
-    else if (k === '*gomma' || k === '*data' || k === '*riposo') { var a = k.slice(1); if (S.arnese === a) posaTutto(); else S.arnese = a; }
+    else if (k === '*gomma' || k === '*data' || k === '*riposo') { var a = k.slice(1); if (S.arnese === a) posaTutto(); else { S.arnese = a; S.nuvola = a === 'riposo'; } }
     else if (k === '*ai') { S.arnese = null; disegna(); foglioPerMe(); return; }
     else if (+k === S.sel && S.arnese === 'penna') posaTutto();
     else if (+k === S.sel) S.arnese = 'penna';
@@ -787,23 +804,32 @@ function mettiRiposo(giorno, si, r) {
     r.dopo[giorno] = si ? 0 : r.prima[giorno] || null; if (r.dopo[giorno] === null) delete g[giorno]; else g[giorno] = r.dopo[giorno];
 }
 function salvaRiposo(r) {
-    var k = Object.keys(r.dopo).filter(function (g) { return r.dopo[g] !== r.prima[g]; }); if (!k.length) return;
-    var corpo_ = function (da) { var o = {}; k.forEach(function (g) { o[I(+g)] = da[g]; }); return { giorni: o }; };
-    ricorda(function () { k.forEach(function (g) { if (r.prima[g] === null) delete S.d.tempo.giorni[g]; else S.d.tempo.giorni[g] = r.prima[g]; }); return manda('tempo', corpo_(r.prima)); });
-    manda('tempo', corpo_(r.dopo));
+    var k = Object.keys(r.dopo).filter(function (g) { return r.dopo[g] !== r.prima[g]; }), l = Object.keys(r.oraL).filter(function (g) { return r.oraL[g] !== r.eraL[g]; }); if (!k.length && !l.length) return;
+    if (l.length && !S.d.tempo.sql) { rifaiLeggeri(r.eraL); toast(t('sql')); return; }
+    var corpo_ = function (da, daL) { var c = {}; if (k.length) { c.giorni = {}; k.forEach(function (g) { c.giorni[I(+g)] = da[g]; }); } if (l.length) { c.leggeri = {}; l.forEach(function (g) { c.leggeri[I(+g)] = daL[g] ? 1 : 0; }); } return c; };
+    ricorda(function () { k.forEach(function (g) { if (r.prima[g] === null) delete S.d.tempo.giorni[g]; else S.d.tempo.giorni[g] = r.prima[g]; }); rifaiLeggeri(r.eraL); return manda('tempo', corpo_(r.prima, r.eraL)); });
+    manda('tempo', corpo_(r.dopo, r.oraL));
 }
+/* l'altro modo: prima e dopo = se il giorno era, ed e', leggero. Un giorno sta in un modo solo */
+function mettiLeggero(giorno, si, r) {
+    var g = S.d.tempo.r; if (si === g.has(giorno) || giorno < S.d.oggi) return;
+    if (!(giorno in r.eraL)) r.eraL[giorno] = g.has(giorno); r.oraL[giorno] = si; if (si) g.add(giorno); else g.delete(giorno);
+}
+function rifaiLeggeri(come) { Object.keys(come).forEach(function (g) { if (come[g]) S.d.tempo.r.add(+g); else S.d.tempo.r.delete(+g); }); }
+function nuovoRiposo() { return { prima: {}, dopo: {}, eraL: {}, oraL: {} }; }
 /* un giorno sotto il tratto. La gomma su un riposo toglie il riposo e basta: cosi' torna quello che c'era sotto. Una penna i
    riposi li salta. */
 function passa(q, d) {
-    if (q.riposo) mettiRiposo(d, q.si, q.r);
+    if (q.riposo === 'ogni') { mettiLeggero(d, q.si, q.r); if (q.si) mettiRiposo(d, false, q.r); }
+    else if (q.riposo) { mettiRiposo(d, q.si, q.r); if (q.si) mettiLeggero(d, false, q.r); }
     else if (riposa(d)) { if (!q.piu) mettiRiposo(d, false, q.r); }
-    else segna(d, q.piu, q.c);
+    else { segna(d, q.piu, q.c); if (!q.piu && !S.sel) mettiLeggero(d, false, q.r); }
 }
 var tratto = null, dita = {}, due = null;
 /* un secondo dito: non si evidenzia piu', si scorre. Quello che il primo aveva segnato torna com'era */
 function lascia() {
     var q = tratto; tratto = null; if (!q || q.tocco) return;
-    applica(impacchetta(q.c, true)); Object.keys(q.r.prima).forEach(function (d) { if (q.r.prima[d] === null) delete S.d.tempo.giorni[d]; else S.d.tempo.giorni[d] = q.r.prima[d]; }); disegna();
+    applica(impacchetta(q.c, true)); Object.keys(q.r.prima).forEach(function (d) { if (q.r.prima[d] === null) delete S.d.tempo.giorni[d]; else S.d.tempo.giorni[d] = q.r.prima[d]; }); rifaiLeggeri(q.r.eraL); disegna();
 }
 function mezzo() { var k = Object.keys(dita); return k.reduce(function (n, i) { return n + dita[i]; }, 0) / k.length; }
 /* alzate le dita la pagina continua un po' da sola, sempre piu' piano */
@@ -825,8 +851,8 @@ function griglia_(g) {
         if (!scrive()) { tratto = { tocco: true, x: e.clientX, y: e.clientY }; return; }
         e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (x) {}
         /* Riposo: se si parte da un giorno che lo e' gia' lo si toglie, se no lo si mette */
-        tratto = { piu: S.arnese === 'penna', riposo: S.arnese === 'riposo', si: !riposa(d), r: { prima: {}, dopo: {} }, c: {}, visti: new Set([d]), era: S.arnese === 'penna' && dip(S.sel).has(d), d: d, y0: e.clientY, ora: { clientX: e.clientX, clientY: e.clientY } };
-        passa(tratto, d); buzz(4); disegna(); requestAnimationFrame(bordo);
+        tratto = { piu: S.arnese === 'penna', riposo: S.arnese === 'riposo' && modoRiposo(), si: modoRiposo() === 'ogni' ? !leggero(d) || riposa(d) : !riposa(d), r: nuovoRiposo(), c: {}, visti: new Set([d]), era: S.arnese === 'penna' && dip(S.sel).has(d), d: d, y0: e.clientY, ora: { clientX: e.clientX, clientY: e.clientY } };
+        S.nuvola = false; passa(tratto, d); buzz(4); disegna(); requestAnimationFrame(bordo);
     });
     g.addEventListener('pointermove', function (e) {
         if (due && e.pointerId in dita) {
@@ -862,7 +888,7 @@ function griglia_(g) {
         }
         if ((e.key === 'Enter' || e.key === ' ') && S.cursore !== undefined) {
             e.preventDefault();
-            if ((S.arnese === 'penna' && S.sel) || S.arnese === 'gomma' || S.arnese === 'riposo') { var q = { riposo: S.arnese === 'riposo', si: !riposa(S.cursore), piu: S.arnese === 'penna' && !dip(S.sel).has(S.cursore), c: {}, r: { prima: {}, dopo: {} } }; passa(q, S.cursore); salvaRiposo(q.r); salvaSegni(q.c); disegna(); } else toccaGiorno(S.cursore);
+            if ((S.arnese === 'penna' && S.sel) || S.arnese === 'gomma' || S.arnese === 'riposo') { var q = { riposo: S.arnese === 'riposo' && modoRiposo(), si: modoRiposo() === 'ogni' ? !leggero(S.cursore) || riposa(S.cursore) : !riposa(S.cursore), piu: S.arnese === 'penna' && !dip(S.sel).has(S.cursore), c: {}, r: nuovoRiposo() }; passa(q, S.cursore); salvaRiposo(q.r); salvaSegni(q.c); disegna(); } else toccaGiorno(S.cursore);
         }
     });
     g.addEventListener('blur', function () { if (S.cursore !== undefined) { S.cursore = undefined; disegna(); } });
@@ -973,7 +999,7 @@ function foglioGiorno(d) {
     foglio(function () {
         var r = righe(), usati = r.reduce(function (n, x) { return n + x.m; }, 0), lib = minDi(d), occ = S.d.occ[d] || 0, proprio = S.d.tempo.giorni[d] !== undefined;
         var date = S.d.eventi.filter(function (e) { return e.da <= d && e.a >= d; }), scad = S.d.nodi.filter(function (n) { return n.due === d || n.target === d; });
-        return capo(maiu(scritta(d, { weekday: 'long', day: 'numeric' })), passato ? (usati ? esc(t('fatte', { h: hm(usati) })) : '') : riposa(d) ? esc(t('giorno_riposo')) : esc(t('di_liberi', { a: hm(Math.max(0, lib - usati)), b: hm(lib) })), t('fatto'), 'x')
+        return capo(maiu(scritta(d, { weekday: 'long', day: 'numeric' })), passato ? (usati ? esc(t('fatte', { h: hm(usati) })) : '') : riposa(d) ? esc(t('giorno_riposo')) : esc(t('di_liberi', { a: hm(Math.max(0, lib - usati)), b: hm(lib) }) + (leggero(d) ? ', ' + t('riposo_rip') : '')), t('fatto'), 'x')
             + '<div class="cl-righe">'
             + date.map(function (e) { return rigaData('ev', e.id, e.alta, e.nome, S.n[e.p], e.ora); }).join('')
             + scad.map(function (n) { return rigaData('sc', n.id + (n.due === d ? '|due' : '|target'), n.due === d, n.nome, n, '', dove(n.id) || t(n.due === d ? 'scadenza' : 'obiettivo')); }).join('')
@@ -1178,7 +1204,7 @@ function foglioFino(torna) {
 
 /* ---------------- il mio tempo ---------------- */
 /* tutto il tempo com'e' scritto nel database, con una modifica */
-function tempoScritto() { var x = S.d.tempo; return JSON.parse(JSON.stringify({ a: x.a, m: x.m, w: x.w, until: S.d.scelto ? I(S.d.fino) : undefined })); }
+function tempoScritto() { var x = S.d.tempo; return JSON.parse(JSON.stringify({ a: x.a, m: x.m, w: x.w, until: S.d.scelto ? I(S.d.fino) : undefined, r: Array.from(x.r).map(I) })); }
 var primaTempo = null, attesaTempo = null;
 function salvaTempo(cambia, aspetta) {
     if (!S.d.tempo.sql) { toast(t('sql')); return false; }
@@ -1201,7 +1227,7 @@ function luna(z) { return '<svg aria-hidden="true" class="l" width="' + z + '" h
 /* i minuti cambiati a mano di piu' giorni, salvati insieme quando ci si ferma */
 var inSospeso = null, attesaGiorni = null, inMano = false;   // inMano = il dito e' su un giorno: niente si ridisegna da solo
 function metteGiorno(d, m) {
-    var g = S.d.tempo.giorni, r = inSospeso = inSospeso || { prima: {}, dopo: {} }; if (d < S.d.oggi) return;
+    var g = S.d.tempo.giorni, r = inSospeso = inSospeso || nuovoRiposo(); if (d < S.d.oggi) return;
     if (!(d in r.prima)) r.prima[d] = g[d] === undefined ? null : g[d];
     if (m !== null && m === solito(d) && !S.d.tempo.w[I(d - dow(d))]) m = null;   // come al solito: non e' piu' un giorno a parte
     r.dopo[d] = m; if (m === null) delete g[d]; else g[d] = m; S.giro++;

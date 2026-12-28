@@ -6691,7 +6691,12 @@
     "ogni_di": "every day",
     "per_ripeti": "for what you repeat",
     "vedi_ore": "{h} highlighted, show the hours of each day",
-    "di_cui_ogni": "{h} daily"
+    "di_cui_ogni": "{h} daily",
+    "riposo_tutto": "Everything",
+    "riposo_ogni": "Every day ones",
+    "m_riposo_ogni": "Drag over the days without the every day ones: their time goes to the others.",
+    "riposo_da": "What rests",
+    "riposo_rip": "the every day ones rest"
   },
   "prima": {
     "ogni_g": "Do it every day",

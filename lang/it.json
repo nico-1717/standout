@@ -6691,7 +6691,12 @@
     "ogni_di": "ogni giorno",
     "per_ripeti": "per quello che ripeti",
     "vedi_ore": "{h} evidenziate, mostra le ore di ogni giorno",
-    "di_cui_ogni": "{h} ogni dì"
+    "di_cui_ogni": "{h} ogni dì",
+    "riposo_tutto": "Tutto",
+    "riposo_ogni": "Quelli di ogni giorno",
+    "m_riposo_ogni": "Trascina sui giorni senza quelli di ogni giorno: il loro tempo va agli altri.",
+    "riposo_da": "Cosa riposa",
+    "riposo_rip": "quelli di ogni giorno riposano"
   },
   "prima": {
     "ogni_g": "Fallo ogni giorno",
