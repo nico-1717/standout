@@ -6571,7 +6571,6 @@
     "ink_di": "{n} has {h} to give",
     "ink_di_zero": "{n} gave everything",
     "ink_di_sub": "Now {n} is the bottle: share its {h} between its parts.",
-    "ink_ripete": "{h} go to what you repeat.",
     "tuo_tempo": "Your time",
     "in_tutto": "{h} in all",
     "sue_parti": "its parts",
@@ -6688,7 +6687,8 @@
     "ore_e_il": "the day of {n}",
     "tutti_i": "Select every {d}",
     "un_g": "1 day",
-    "n_g": "{n} days"
+    "n_g": "{n} days",
+    "ogni_di": "every day"
   },
   "prima": {
     "ogni_g": "Do it every day",

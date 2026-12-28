@@ -687,8 +687,23 @@ function pn_incastra(array &$righe, array &$avanza, array &$info): void {
    cambia; si chiama dopo ogni modifica e quando si apre il calendario
    (ogni mattina quello che ieri non e' stato fatto va sui giorni dopo).
    --------------------------------------------------------------------- */
+/* Gli avanzi della vecchia pagina Piano, che segnava mesi interi su un sotto-progetto senza segnare chi lo contiene: il calendario
+   nuovo segna sempre anche i padri, quindi un giorno senza il padre non l'ha evidenziato nessuno e si toglie. Solo in questi giorni:
+   dopo, un progetto spostato sotto un altro deve tenersi i suoi. */
+function pn_togli_avanzi(int $uid, array $p): void {
+    if (pn_oggi() > '2026-12-31') return;
+    $dip = []; foreach (sec_all("SELECT project_id, day FROM plan_paint WHERE user_id = ?", [$uid], 'i') as $r) $dip[(int)$r['project_id']][(string)$r['day']] = true;
+    foreach ($dip as $id => $gg) foreach ($gg as $d => $_)
+        for ($a = $p[$id]['parent'] ?? null, $n = 0; $a !== null && isset($p[$a]) && $n++ < 30; $a = $p[$a]['parent'])
+            if (empty($dip[$a][$d])) {
+                sec_q("DELETE FROM plan_paint WHERE user_id = ? AND project_id = ? AND day = ?", [$uid, $id, $d], 'iis');
+                sec_q("DELETE FROM plan_days WHERE user_id = ? AND day = ? AND project_id = ? AND day >= ?", [$uid, $d, $id, pn_oggi()], 'isis');
+                break;
+            }
+}
 function pn_ridistribuisci(int $uid): array {
     $oggi = pn_oggi(); $p = pn_progetti($uid); $g = pn_obiettivi($uid);
+    pn_togli_avanzi($uid, $p);
     $dipinti = [];
     foreach (sec_all("SELECT project_id, day FROM plan_paint WHERE user_id = ? AND day >= ?", [$uid, $oggi], 'is') as $r)
         $dipinti[(int)$r['project_id']][(string)$r['day']] = true;

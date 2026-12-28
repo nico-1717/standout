@@ -6571,7 +6571,6 @@
     "ink_di": "{n} ha {h} da dare",
     "ink_di_zero": "{n} ha dato tutto",
     "ink_di_sub": "Ora {n} è la boccetta: dividi le sue {h} fra le sue parti.",
-    "ink_ripete": "{h} vanno a quello che ripeti.",
     "tuo_tempo": "Il tuo tempo",
     "in_tutto": "{h} in tutto",
     "sue_parti": "le sue parti",
@@ -6688,7 +6687,8 @@
     "ore_e_il": "il giorno di {n}",
     "tutti_i": "Seleziona ogni {d}",
     "un_g": "1 giorno",
-    "n_g": "{n} giorni"
+    "n_g": "{n} giorni",
+    "ogni_di": "ogni giorno"
   },
   "prima": {
     "ogni_g": "Fallo ogni giorno",
