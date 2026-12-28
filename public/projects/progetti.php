@@ -1716,6 +1716,11 @@ if ($deckProprio) {
     unset($ps_id, $ps_title, $ps_allow_create, $ps_render_trigger, $ps_hidden_name);
 ?>
 
+<?php if ($viewCal || !$viewAll) {   // il calendario (calendario.js, scegliProgetto): di chi e' una data, cosa mettere in un giorno
+    $ps_id = 'cal'; $ps_title = t('cal.quale_progetto'); $ps_show_all_option = true; $ps_all_option_label = t('cal.senza_progetto'); $ps_render_trigger = false; $ps_hidden_name = 'cl_progetto';
+    include __DIR__ . '/project_selector.php';
+    unset($ps_id, $ps_title, $ps_show_all_option, $ps_all_option_label, $ps_render_trigger, $ps_hidden_name);
+} ?>
 <?php if ($viewAll && !$viewCal) {   // la finestra della stella: qui i progetti non si scelgono, si accende la loro stella
     $ps_id = 'stelle'; $ps_modo = 'stelle'; $ps_title = t('prima.aggiungi_pref'); $ps_render_trigger = false; $ps_hidden_name = 'pf_stelle';
     include __DIR__ . '/project_selector.php';

@@ -1022,7 +1022,7 @@ if ($ajax === 'skip_fix') {
 
 /* ---------------------------------------------------------------------
    kd_update: cambia una data importante già nel planner (titolo, giorno,
-   importanza) senza toccare il resto (orari, ripetizione, notifiche): il
+   importanza, e il progetto se c'è project_id: 0 = nessuno) senza toccare il resto (orari, ripetizione, notifiche): il
    salvataggio completo del planner riscrive ogni campo. Il giorno cambia solo
    per gli eventi che non si ripetono; uno su più giorni si sposta intero.
    --------------------------------------------------------------------- */
@@ -1040,8 +1040,11 @@ if ($ajax === 'kd_update') {
         if ($fine !== null) $fine = pn_piu($dat, pn_diff($giorno, $fine));
         $giorno = $dat;
     }
+    $prog = sec_in('project_id') === null ? null : sec_int(sec_in('project_id'), 0, PHP_INT_MAX, 0);
+    if ($prog && !sec_owns('projects', $prog, $uid)) sec_die_json(t('piano.api_dati_non_validi'), 400, 'bad_request');
     sec_q("UPDATE planner_events SET title = ?, importance = ?, event_date = ?, end_date = ? WHERE id = ? AND user_id = ?",
           [$tit, $imp, $giorno, $fine, $id, $uid], 'ssssii');
+    if ($prog !== null) sec_q("UPDATE planner_events SET project_id = ? WHERE id = ? AND user_id = ?", [$prog ?: null, $id, $uid], 'iii');
     sec_json(['ok' => true]);
 }
 
