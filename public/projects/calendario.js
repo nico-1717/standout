@@ -187,10 +187,13 @@ function misura(W, vista, mese, stanza, fissa) {
    quanto basta perche' il primo mese si veda intero sotto quello che c'e' in cima alla pagina. */
 var ROTOLO = 60, CAPO = 58;
 function rotolo(W, stanza) {
-    var v = S.vista, k = [W, v, S.primo, Math.round(stanza)].join(); if (S.rot && S.rot.k === k) return S.rot;
-    var quad = [], file = [], capi = [], y = 0, h = v === 1 ? Math.max(40, Math.min(62, stanza / Math.max(5, righeDi(S.primo)))) : v === 2 ? misura(W, 2, S.primo, stanza)[0].h : 0;
+    var v = S.vista, date = v === 1 ? titoli(S.radice) : {}, k = [W, v, S.primo, Math.round(stanza), Object.keys(date).join('.')].join(); if (S.rot && S.rot.k === k) return S.rot;
+    var righe = function (m) { var o = [], p = primo(m), i; for (i = 0; i < lungo(m); i++) if (date[p + i]) { var x = Math.floor((i + dow(p)) / 7); if (o.indexOf(x) < 0) o.push(x); } return o; };   // quelle con una data
+    var quad = [], file = [], capi = [], y = 0, h = v === 1 ? Math.max(40, Math.min(62, (stanza - 18 * righe(S.primo).length) / Math.max(5, righeDi(S.primo)))) : v === 2 ? misura(W, 2, S.primo, stanza)[0].h : 0;
     for (var m = S.primo; m < S.primo + ROTOLO; m += v) {
-        var b = misura(W, v, m, stanza, h), alto = altezza(b);
+        var b = misura(W, v, m, stanza, h);
+        if (v === 1) { var con = righe(m), giu = 0, q1 = b[0]; q1.giu = []; for (var r = 0; r < q1.r; r++) { if (con.indexOf(r) >= 0) giu += 24 - sporge(q1); q1.giu.push(giu); } }
+        var alto = altezza(b);
         if (m > S.primo && (v === 1 || v === 12)) { capi.push({ y: y + 12, m: m }); y += CAPO; }
         b.forEach(function (q, i) {
             var su = v === 1 ? 0 : v === 2 ? 25 : v === 4 ? 22 : 17, cima = y + q.y - su, f = file[file.length - 1];
@@ -202,7 +205,15 @@ function rotolo(W, stanza) {
     return S.rot = { k: k, quad: quad, file: file, capi: capi, alt: y };
 }
 function alta(q) { return Math.round(q.h * 0.64); }
-function altezza(quad) { return Math.max.apply(null, quad.map(function (q) { return q.y + q.r * q.h; })); }
+/* con un mese alla volta le date sono bandiere vere, col titolo: la loro riga scende per farle posto. q.giu[r] = di quanto */
+function riga(q, r) { return q.y + r * q.h + (q.giu ? q.giu[r] : 0); }
+function finisce(q) { return riga(q, q.r - 1) + q.h; }
+function rigaDi(q, y) {   // la riga sotto un punto; il posto della bandiera e' del suo giorno
+    for (var r = 0; r < q.r; r++) if (y < riga(q, r) + q.h) return y >= q.y ? r : -1;
+    return -1;
+}
+function sporge(q) { return Math.min(6, (alta(q) - 16) / 2 - 1); }   // quanto la bandiera entra nella riga
+function altezza(quad) { return Math.max.apply(null, quad.map(finisce)); }
 /* i tratti di giorni di fila, riga per riga: [riga, colonna, quanti] */
 function tratti(s, q) {
     var o = [], p = primo(q.m), off = dow(p), L = lungo(q.m);
@@ -221,13 +232,13 @@ function grossa(quad, s, col, op) {
     return quad.map(function (q) {
         return tratti(s, q).map(function (x) {
             var g = q.w > 30 ? 2.5 : 1.2, W = x[2] * q.w - 2 * g, h = alta(q);
-            return '<svg class="cl-st" aria-hidden="true" style="left:' + (q.x + x[1] * q.w + g).toFixed(1) + 'px;top:' + (q.y + x[0] * q.h + 1).toFixed(1) + 'px' + (op ? ';opacity:' + op : '') + '" width="' + W.toFixed(1) + '" height="' + h + '">' + striscia(W, h, col, x[0] * 7 + x[1] + x[2] * 31 + q.m) + '</svg>';
+            return '<svg class="cl-st" aria-hidden="true" style="left:' + (q.x + x[1] * q.w + g).toFixed(1) + 'px;top:' + (riga(q, x[0]) + 1).toFixed(1) + 'px' + (op ? ';opacity:' + op : '') + '" width="' + W.toFixed(1) + '" height="' + h + '">' + striscia(W, h, col, x[0] * 7 + x[1] + x[2] * 31 + q.m) + '</svg>';
         }).join('');
     }).join('');
 }
 /* i giorni di riposo: righe in diagonale, e una luna piccola dove finiscono (dove c'e' una bandierina si sposta) */
 var LUNA = 'M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z';
-function riposi(quad, vista, a, b, flag) {
+function riposi(quad, vista, a, b, flag, nomi) {
     var s = new Set(), g; for (g in S.d.tempo.giorni) if (S.d.tempo.giorni[g] === 0 && +g >= a && +g <= b) s.add(+g);
     if (!s.size) return { html: '', giorni: s };
     var fondo = SCURO ? '#232327' : '#ECECF1', righe = SCURO ? '#55555C' : '#C6C6CF', passo_ = vista === 12 ? 4 : vista === 4 ? 5 : 7, id = 'clr' + (++uno);
@@ -235,8 +246,8 @@ function riposi(quad, vista, a, b, flag) {
     h += quad.map(function (q) {
         return tratti(s, q).map(function (x) {
             var m = q.w > 30 ? 2.5 : 1.2, W = x[2] * q.w - 2 * m, k = alta(q), z = vista === 1 ? 15 : vista === 2 ? 13 : vista === 4 ? 8 : 0, fine = primo(q.m) + x[0] * 7 + x[1] + x[2] - 1 - dow(primo(q.m));
-            return '<svg class="cl-st" aria-hidden="true" style="left:' + (q.x + x[1] * q.w + m).toFixed(1) + 'px;top:' + (q.y + x[0] * q.h + 1).toFixed(1) + 'px" width="' + W.toFixed(1) + '" height="' + k + '">' + striscia(W, k, 'url(#' + id + ')', x[0] * 7 + x[1] + x[2] * 31 + q.m).replace(/stroke="[^"]*" stroke-width="[^"]*"/, 'stroke="' + (SCURO ? '#3A3A40' : '#D6D6DD') + '" stroke-width="1.2"')
-                + (z ? '<g transform="translate(' + (W - z - (flag[fine] ? z + 2 : 0)).toFixed(1) + ',' + -z * 0.36 + ') scale(' + (z / 24).toFixed(3) + ')"><path d="' + LUNA + '" fill="' + (SCURO ? '#FFE9A8' : '#4A4B63') + '" stroke="var(--bg)" stroke-width="5" paint-order="stroke" stroke-linejoin="round"/></g>' : '') + '</svg>';
+            return '<svg class="cl-st" aria-hidden="true" style="left:' + (q.x + x[1] * q.w + m).toFixed(1) + 'px;top:' + (riga(q, x[0]) + 1).toFixed(1) + 'px" width="' + W.toFixed(1) + '" height="' + k + '">' + striscia(W, k, 'url(#' + id + ')', x[0] * 7 + x[1] + x[2] * 31 + q.m).replace(/stroke="[^"]*" stroke-width="[^"]*"/, 'stroke="' + (SCURO ? '#3A3A40' : '#D6D6DD') + '" stroke-width="1.2"')
+                + (z ? '<g transform="translate(' + (W - z - (flag[fine] && !(nomi && nomi[fine]) ? z + 2 : 0)).toFixed(1) + ',' + (nomi && nomi[fine] ? k - z * 0.8 : -z * 0.36).toFixed(1) + ') scale(' + (z / 24).toFixed(3) + ')"><path d="' + LUNA + '" fill="' + (SCURO ? '#FFE9A8' : '#4A4B63') + '" stroke="var(--bg)" stroke-width="5" paint-order="stroke" stroke-linejoin="round"/></g>' : '') + '</svg>';
         }).join('');
     }).join('');
     return { html: h, giorni: s };
@@ -251,21 +262,22 @@ function sottili(quad, lista) {
                 var k = 0; while (usati.some(function (u) { return u[0] === x[0] && u[1] === k && !(x[1] + x[2] <= u[2] || x[1] >= u[2] + u[3]); })) k++;
                 usati.push([x[0], k, x[1], x[2]]);
                 var top = alta(q) + 3 + k * (sp + 1.5);
-                return top + sp > q.h ? '' : '<i class="cl-fil" style="left:' + (q.x + x[1] * q.w + g).toFixed(1) + 'px;width:' + (x[2] * q.w - 2 * g).toFixed(1) + 'px;height:' + sp.toFixed(1) + 'px;top:' + (q.y + x[0] * q.h + top).toFixed(1) + 'px;background:' + l[0] + '"></i>';
+                return top + sp > q.h ? '' : '<i class="cl-fil" style="left:' + (q.x + x[1] * q.w + g).toFixed(1) + 'px;width:' + (x[2] * q.w - 2 * g).toFixed(1) + 'px;height:' + sp.toFixed(1) + 'px;top:' + (riga(q, x[0]) + top).toFixed(1) + 'px;background:' + l[0] + '"></i>';
             }).join('');
         }).join('');
     }).join('');
 }
 /* i numeri, i nomi dei mesi, le bandierine. accesi = giorni sotto una striscia piena */
-function numeri(quad, vista, accesi, flag, cursore, riposo) {
+function numeri(quad, vista, accesi, flag, cursore, riposo, nomi) {
     var corpoT = vista === 1 ? 16 : vista === 2 ? 14.5 : vista === 4 ? 11.5 : 7.5, h = '';
     quad.forEach(function (q) {
         var p = primo(q.m), off = dow(p), L = lungo(q.m);
         if (q.t) h += '<span class="cl-mt" style="left:' + (q.x + 3).toFixed(1) + 'px;top:' + (q.y - q.t - (vista === 12 ? 3 : 6)).toFixed(1) + 'px;font-size:' + q.t + 'px">' + esc(nomeMese(q.m)) + '</span>';
         for (var i = vista === 1 && !q.dopo ? -off : 0; i < L; i++) {
-            var c = (i + off) % 7, r = Math.floor((i + off) / 7), d = p + i, x = q.x + c * q.w, y = q.y + r * q.h;
-            h += '<span class="cl-d' + (i < 0 ? ' fuori' : riposo && riposo.has(d) ? ' rip' : accesi.has(d) ? ' on' : '') + (d === S.d.oggi && i >= 0 ? ' oggi' : '') + (d === cursore ? ' cur' : '') + '" style="left:' + x.toFixed(1) + 'px;top:' + y.toFixed(1) + 'px;width:' + q.w.toFixed(1) + 'px;height:' + (alta(q) + 2) + 'px;font-size:' + corpoT + 'px">' + (i < 0 ? D(d).getUTCDate() : i + 1) + '</span>';
-            if (i >= 0 && flag[d]) { var z = (vista === 1 ? 19 : vista === 2 ? 16 : vista === 4 ? 9 : 6) + (flag[d] < 0 && vista < 4 ? 3 : 0); h += '<span class="cl-fl' + (Math.abs(flag[d]) === 2 ? '' : ' gialla') + (flag[d] < 0 ? ' vuota' : '') + '" style="left:' + (x + q.w - z).toFixed(1) + 'px;top:' + (y - 3).toFixed(1) + 'px;width:' + z + 'px;height:' + z + 'px">' + (z > 12 ? ic('flag', z - 7, 2.8) : '') + '</span>'; }
+            var c = (i + off) % 7, r = Math.floor((i + off) / 7), d = p + i, x = q.x + c * q.w, y = riga(q, r), b = i >= 0 && q.giu && nomi && nomi[d];
+            h += '<span class="cl-d' + (i < 0 ? ' fuori' : riposo && riposo.has(d) ? ' rip' : accesi.has(d) ? ' on' : '') + (d === S.d.oggi && i >= 0 ? ' oggi' : '') + (d === cursore ? ' cur' : '') + '" style="left:' + x.toFixed(1) + 'px;top:' + (y + (b ? 2 : 0)).toFixed(1) + 'px;width:' + q.w.toFixed(1) + 'px;height:' + (alta(q) + 2) + 'px;font-size:' + corpoT + 'px">' + (i < 0 ? D(d).getUTCDate() : i + 1) + '</span>';
+            if (b) h += bandiera(b, x, y + sporge(q) - 27, q.w);
+            else if (i >= 0 && flag[d]) { var z = (vista === 1 ? 19 : vista === 2 ? 16 : vista === 4 ? 9 : 6) + (flag[d] < 0 && vista < 4 ? 3 : 0); h += '<span class="cl-fl' + (Math.abs(flag[d]) === 2 ? '' : ' gialla') + (flag[d] < 0 ? ' vuota' : '') + '" style="left:' + (x + q.w - z).toFixed(1) + 'px;top:' + (y - 3).toFixed(1) + 'px;width:' + z + 'px;height:' + z + 'px">' + (z > 12 ? ic('flag', z - 7, 2.8) : '') + '</span>'; }
         }
     });
     return h;
@@ -278,6 +290,29 @@ function bandierine(id) {
     S.d.nodi.forEach(function (n) { if (mie && !mie.has(n.id)) return; if (n.due !== null) metti(n.due, 2); if (n.target !== null) metti(n.target, 1); });
     S.d.eventi.forEach(function (e) { if (mie ? !mie.has(e.p) : false) return; for (var d = e.da; d <= e.a && d < e.da + 60; d++) metti(d, e.alta ? 2 : 1, senzaP(e) && d >= S.d.oggi); });
     return out;
+}
+/* i titoli scritti sulle bandiere: per ogni giorno la data piu' importante, e quante sono. Quella di piu' giorni, solo sul primo */
+function titoli(id) {
+    var out = {}, mie = id ? new Set(ramo(id)) : null;
+    var metti = function (d, f, nome, sola) { var c = out[d]; if (!c) out[d] = { f: f, nome: nome, sola: sola, n: 1 }; else { c.n++; if (f > c.f) { c.f = f; c.nome = nome; c.sola = sola; } } };
+    S.d.eventi.forEach(function (e) { if (!mie || mie.has(e.p)) metti(e.da, e.alta ? 2 : 1, e.nome, senzaP(e) && e.a >= S.d.oggi); });
+    S.d.nodi.forEach(function (n) { if (mie && !mie.has(n.id)) return; if (n.due !== null) metti(n.due, 2, n.nome); if (n.target !== null) metti(n.target, 1, n.nome); });
+    return out;
+}
+/* quanto e' larga una scritta in grassetto, circa, in parti del corpo */
+function larga(x) { return Array.from(x).reduce(function (n, c) { return n + (/[iIlj.,:;'|! ]/.test(c) ? 0.31 : /[ftr\-()\/1]/.test(c) ? 0.43 : /[mwMW@%]/.test(c) ? 0.9 : /[A-Z0-9]/.test(c) ? 0.68 : 0.59); }, 0); }
+/* un titolo in due righe al massimo: la parola troppo lunga si taglia da sola, cosi' quella dopo si legge («Comuni…», «EXAM») */
+function inDue(nome, spazio) {
+    var p = String(nome).trim().split(/\s+/), taglia = function (x, forza) { if (!forza && larga(x) <= spazio) return x; while (x.length > 1 && larga(x) + 0.75 > spazio) x = x.slice(0, -1); return x.replace(/[\s,.:;-]+$/, '') + '…'; };
+    var a = p.shift(); while (p.length && larga(a + ' ' + p[0]) <= spazio) a += ' ' + p.shift();
+    if (p.length && !/[^\s\-–—:,.]/.test(p[0])) p.shift();   // un trattino da solo non apre la seconda riga
+    return [taglia(a)].concat(p.length ? [taglia(p.join(' '))] : []);
+}
+/* la bandiera: l'asta a sinistra del suo giorno, il titolo sul telo. Piu' date lo stesso giorno: ne spunta un'altra dietro */
+function bandiera(b, x, y, w) {
+    var W = Math.min(w - 2, 104), c = W > 74 ? 11 : 9, z = b.n > 1 ? 3 : 0, r = inDue(b.nome, (W - 6 - z) / c), f = W - 2 - z;
+    var telo = function (dx, dy) { return 'M' + (3.5 + dx) + ' ' + (4.5 + dy) + 'C' + (f * 0.36 + dx).toFixed(1) + ' ' + (1 + dy) + ' ' + (f * 0.66 + dx).toFixed(1) + ' ' + (9 + dy) + ' ' + (f + dx).toFixed(1) + ' ' + (4.5 + dy) + 'V' + (26 + dy) + 'C' + (f * 0.66 + dx).toFixed(1) + ' ' + (30.5 + dy) + ' ' + (f * 0.36 + dx).toFixed(1) + ' ' + (22.5 + dy) + ' ' + (3.5 + dx) + ' ' + (26 + dy) + 'Z'; };
+    return '<span class="cl-ban' + (b.f === 2 ? '' : ' gialla') + (b.sola ? ' vuota' : '') + '" style="left:' + (x + 1).toFixed(1) + 'px;top:' + (y - 3).toFixed(1) + 'px;width:' + W.toFixed(1) + 'px"><svg aria-hidden="true" width="' + W.toFixed(1) + '" height="36">' + (z ? '<path class="d" d="' + telo(3, -3) + '"/>' : '') + '<path class="a" d="M2 4V35"/><path class="t" d="' + telo(0, 0) + '"/></svg><b style="width:' + (f - 4).toFixed(1) + 'px;font-size:' + c + 'px">' + r.map(esc).join('<br>') + '</b></span>';
 }
 function senzaP(e) { return !(e.p && S.n[e.p]); }
 /* chi si vede grosso per primo quando nessuna penna e' scelta: gli obblighi, chi ha piu' ore, in fondo chi si ripete e basta */
@@ -383,7 +418,7 @@ function scorso() {
 }
 /* i mesi da disegnare: quelli sullo schermo e un po' piu' in la' */
 function vicini() {
-    var o = window.scrollY - cima(), a = o - 320, b = o + window.innerHeight + 260, q = S.rot.quad.filter(function (x) { return x.y + x.r * x.h > a && x.y - 60 < b; });
+    var o = window.scrollY - cima(), a = o - 320, b = o + window.innerHeight + 260, q = S.rot.quad.filter(function (x) { return finisce(x) > a && x.y - 60 < b; });
     if (!q.length) q = S.rot.quad.slice(0, S.vista);
     S.quadN = q; return q[0].m + '-' + q[q.length - 1].m;
 }
@@ -415,9 +450,9 @@ function scrive() { return S.vista !== 12 && ((S.arnese === 'penna' && !!S.sel) 
 function griglia() {
     S.vicini = vicini(); var quad = S.quad = S.quadN;
     var a = primo(quad[0].m), b = primo(quad[quad.length - 1].m + 1) - 1, memo = {}, di = function (id) { return memo[id] || (memo[id] = giorniDi(id, a, b)); };
-    var s = strati(quad, S.sel, di), flag = bandierine(S.sel), rip = riposi(quad, S.vista, a, b, flag);
+    var s = strati(quad, S.sel, di), flag = bandierine(S.sel), nomi = S.vista === 1 ? titoli(S.sel) : null, rip = riposi(quad, S.vista, a, b, flag, nomi);
     el.gr.innerHTML = S.rot.capi.filter(function (c) { return c.m >= quad[0].m && c.m <= quad[quad.length - 1].m; }).map(function (c) { return '<b class="cl-capom" style="top:' + c.y.toFixed(1) + 'px">' + (S.vista === 12 ? Math.floor(c.m / 12) : esc(nomeMese(c.m)) + (c.m % 12 ? '' : ' <small>' + Math.floor(c.m / 12) + '</small>')) + '</b>'; }).join('')
-        + s.html + rip.html + numeri(quad, S.vista, s.accesi, flag, S.cursore, rip.giorni);
+        + s.html + rip.html + numeri(quad, S.vista, s.accesi, flag, S.cursore, rip.giorni, nomi);
 }
 function testa() {
     var m = S.mese, anno = Math.floor(m / 12), z = m + S.vista - 1;
@@ -521,7 +556,7 @@ function prendiPenna(k) {
 function inVista() {
     if (!S.rot || S.vista === 12) return;
     var q = S.rot.quad.filter(function (x) { return x.m >= S.mese && x.m < S.mese + S.vista; }).pop(); if (!q) return;
-    var g = el.gr.getBoundingClientRect().top, su = Math.min(g + q.y + q.r * q.h - fondo(), el.su.getBoundingClientRect().top - (parseFloat(getComputedStyle(el.su).top) || 0));
+    var g = el.gr.getBoundingClientRect().top, su = Math.min(g + finisce(q) - fondo(), el.su.getBoundingClientRect().top - (parseFloat(getComputedStyle(el.su).top) || 0));
     if (su > 4) window.scrollBy({ top: su, behavior: 'smooth' });
 }
 
@@ -529,7 +564,7 @@ function inVista() {
 function giornoSotto(e) {
     if (e.clientY > fondo() || e.clientY < el.su.getBoundingClientRect().bottom) return null;   // li' i mesi passano sotto
     var b = el.gr.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
-    for (var i = 0; i < S.quad.length; i++) { var q = S.quad[i], c = Math.floor((x - q.x) / q.w), r = Math.floor((y - q.y) / q.h), p = primo(q.m), d = r * 7 + c - dow(p); if (c >= 0 && c < 7 && r >= 0 && r < q.r && d >= 0 && d < lungo(q.m)) return p + d; }
+    for (var i = 0; i < S.quad.length; i++) { var q = S.quad[i], c = Math.floor((x - q.x) / q.w), r = rigaDi(q, y), p = primo(q.m), d = r * 7 + c - dow(p); if (c >= 0 && c < 7 && r >= 0 && r < q.r && d >= 0 && d < lungo(q.m)) return p + d; }
     return null;
 }
 /* chi cambia con un giorno: evidenziare un figlio evidenzia i suoi padri; cancellare un padre cancella i suoi figli */
@@ -631,7 +666,7 @@ function griglia_(g) {
         if (m) {
             e.preventDefault(); S.cursore = S.cursore === undefined ? Math.max(primo(S.mese), Math.min(S.d.oggi, primo(S.mese + S.vista) - 1)) : S.cursore + m;
             var mm = meseDi(S.cursore); if (mm < S.primo || mm >= S.primo + ROTOLO) porta(mm); else disegna();
-            var q0 = S.rot.quad.filter(function (x) { return x.m === mm; })[0], y0 = el.gr.getBoundingClientRect().top + q0.y + Math.floor((S.cursore - primo(mm) + dow(primo(mm))) / 7) * q0.h, sotto = y0 + q0.h - fondo(), sopra = y0 - fermo() - 4;
+            var q0 = S.rot.quad.filter(function (x) { return x.m === mm; })[0], y0 = el.gr.getBoundingClientRect().top + riga(q0, Math.floor((S.cursore - primo(mm) + dow(primo(mm))) / 7)), sotto = y0 + q0.h - fondo(), sopra = y0 - fermo() - 4;
             if (sotto > 0) window.scrollBy({ top: sotto, behavior: 'instant' }); else if (sopra < 0) window.scrollBy({ top: sopra, behavior: 'instant' });
             return;
         }

@@ -60,6 +60,15 @@ html.pomo-bar-attiva .cl-su{ top:var(--pomo-bar-h, 20px); }
 .cl-d.oggi{ font-weight:800; }
 .cl-d.oggi::after{ content:""; position:absolute; bottom:2px; width:16px; height:2.5px; max-width:60%; border-radius:2px; background:currentColor; }
 .cl-d.cur{ box-shadow:inset 0 0 0 2px var(--cl-lk); border-radius:8px; }
+/* una data col suo titolo, su una bandiera vera: rossa = molto importante, gialla = importante, solo il bordo = di nessun progetto */
+.cl-ban{ --f:#C9302C; --c:#fff; position:absolute; height:36px; pointer-events:none; color:var(--c); }
+.cl-ban.gialla{ --f:#966C00; }
+.cl-ban svg{ position:absolute; inset:0; overflow:visible; }
+.cl-ban path{ stroke:var(--bg); stroke-width:1.6; } .cl-ban .t, .cl-ban .d{ fill:var(--f); }
+.cl-ban .d{ opacity:.6; } .cl-ban .a{ stroke:#3A3A42; stroke-width:2.4; stroke-linecap:round; }
+.cl-ban b{ position:absolute; left:5px; top:4px; height:22.5px; display:grid; place-content:center; overflow:hidden; text-align:center; font-weight:800; line-height:1; letter-spacing:-.02em; white-space:nowrap; }
+.cl-ban.vuota .t{ fill:var(--bg); stroke:var(--f); stroke-dasharray:3.2 2.4; } .cl-ban.vuota{ --c:var(--f); }
+@media (prefers-color-scheme:dark){ .cl-ban .a{ stroke:#fff; } .cl-ban.vuota{ --f:#FF7A6B; } .cl-ban.vuota.gialla{ --f:#FFCC33; } }
 .cl-fl{ --f:#FF453A; display:grid; place-items:center; border-radius:50%; background:var(--f); color:#fff; box-shadow:0 0 0 2px var(--bg); }
 .cl-fl.gialla{ --f:#C98F00; }
 .cl-fl.vuota{ background:var(--bg); color:var(--f); border:1.6px dashed var(--f); }   /* non e' ancora di un progetto */
