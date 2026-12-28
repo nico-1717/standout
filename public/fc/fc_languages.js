@@ -290,21 +290,31 @@
         $('moreDecks').href = 'fc_decks.php?course=' + id;
         $('moreHistory').href = 'fc_history.php?course=' + id;
         $('moreVariant').style.display = corrente.getAttribute('data-variants') === '1' ? '' : 'none';
-        $('moreProjectTxt').textContent = T(corrente.getAttribute('data-project') !== '0' ? 'fchub.progetto_collegato' : 'fchub.collega_progetto');
-        $('moreProject').disabled = corrente.getAttribute('data-project') !== '0';
+        var prog = corrente.getAttribute('data-project-name');
+        $('moreProjectTxt').textContent = prog ? T('fchub.progetto_di', { nome: prog }) : T('fchub.collega_progetto');
         apri($('sheetMore'));
         buzz(8);
     });
 
     var mp = $('moreProject');
     if (mp) mp.addEventListener('click', function () {
-        if (!corrente || mp.disabled) return;
-        post({ action: 'project', course: corrente.getAttribute('data-id') }).then(function (j) {
+        var ov = $('ps-modal-fclingua');
+        if (!corrente || !ov || !window.psOpen) return;
+        ov.setAttribute('data-ps-current', corrente.getAttribute('data-project') || '0');
+        chiudi($('sheetMore'));
+        setTimeout(function () { window.psOpen(ov); }, 230);
+    });
+    /* il progetto scelto (0 = nessuno): il tempo gia' giocato in questa lingua viene con lei */
+    document.addEventListener('projectselected', function (e) {
+        if (!e.detail || e.detail.uid !== 'fclingua' || !corrente) return;
+        var c = corrente;
+        if (String(e.detail.id || 0) === c.getAttribute('data-project')) return;
+        post({ action: 'project', course: c.getAttribute('data-id'), project_id: e.detail.id || 0 }).then(function (j) {
             if (j && j.ok) {
-                corrente.setAttribute('data-project', String(j.project_id));
-                chiudi($('sheetMore'));
-                toast(T('fchub.progetto_ok'));
-            } else toast((j && j.message) || T('fchub.err_rete'));
+                c.setAttribute('data-project', String(j.project_id));
+                c.setAttribute('data-project-name', j.name || '');
+                toast(T(j.project_id ? 'fchub.progetto_ok' : 'fchub.progetto_tolto'));
+            } else toast((j && (j.message || j.error)) || T('fchub.err_rete'));
         });
     });
 

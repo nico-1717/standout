@@ -178,6 +178,9 @@ if (!isset($cs_all_option_label)) $cs_all_option_label = t('fc.cs_tutte_materie'
 
 if (!isset($cs_allow_create)) $cs_allow_create = true;
 
+/* Le lingue da scegliere insieme ai mazzi [['id', 'nome', 'flag']]: hanno per id quello del corso, negativo (progetti.php). */
+if (!isset($cs_lingue)) $cs_lingue = [];
+
 if (!isset($cs_hidden_name)) $cs_hidden_name = 'category_id';
 
 
@@ -547,9 +550,19 @@ if ($cs_selected_color === null) $cs_selected_color = '#007AFF';
 
                     <?php else: ?>
 
-                        <p style="color:var(--text-2); text-align:center; font-size:14px; padding:20px 0;"><?php te('fc.cs_nessuna_trovata'); ?></p>
+                        <?php if (!$cs_lingue): ?><p style="color:var(--text-2); text-align:center; font-size:14px; padding:20px 0;"><?php te('fc.cs_nessuna_trovata'); ?></p><?php endif; ?>
 
                     <?php endif; ?>
+
+                    <?php foreach ($cs_lingue as $cs_l): ?>
+                    <div class="cs-row-wrap">
+                        <div class="cs-row">
+                            <span class="cs-spacer"></span>
+                            <span class="cs-icon cs-flag"><img src="<?php echo sec_h($cs_l['flag']); ?>" alt="" width="22" height="22"></span>
+                            <span class="cs-name" data-cs-select="-<?php echo (int)$cs_l['id']; ?>" data-cs-name="<?php echo sec_h($cs_l['nome']); ?>" data-cs-color="#A0A0A0" data-cs-search="<?php echo sec_h(cs_lower($cs_l['nome'])); ?>"><?php echo sec_h($cs_l['nome']); ?></span>
+                        </div>
+                    </div>
+                    <?php endforeach; ?>
 
                 </div>
 
@@ -1516,6 +1529,9 @@ if (!window.nsScrollLock) {
     };
 
 
+
+    /* per chi lo apre da un suo tasto (il menu di un progetto, la pagina «Nuovo progetto») */
+    window.csOpen = csOpen;
 
     /* Alias retrocompatibili con la vecchia versione del componente */
 

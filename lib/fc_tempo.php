@@ -301,6 +301,30 @@ function fc_tempo_collega(int $uid, int $mazzo, int $progetto): ?array {
     return ['id' => (int)$uso['id'], 'name' => $uso['name'], 'created' => $creato, 'color' => fc_tempo_colore($uid, (int)$uso['id'])];
 }
 
+/**
+ * Collega una lingua (un corso) a un progetto scelto, o la scollega ($progetto = 0). Il tempo gia' giocato in quella lingua
+ * viene con lei: era nel progetto di prima solo perche' il corso stava li'. Quello spostato a mano nello storico resta.
+ * Un progetto ha una lingua sola: con $scambia l'altra lo lascia, senza si torna ['altro' => corso].
+ */
+function fc_tempo_collega_corso(int $uid, int $corso, int $progetto, bool $scambia = false): ?array {
+    $k = sec_one("SELECT id, project_id FROM fc_vocab_courses WHERE id = ? AND user_id = ?", [$corso, $uid], 'ii');
+    $p = $progetto > 0 ? sec_one("SELECT id, name FROM projects WHERE id = ? AND user_id = ?", [$progetto, $uid], 'ii') : null;
+    if (!$k || ($progetto > 0 && !$p)) return null;
+    if ($p && ($altro = sec_one("SELECT * FROM fc_vocab_courses WHERE project_id = ? AND user_id = ? AND id <> ?", [$progetto, $uid, $corso], 'iii'))) {
+        if (!$scambia) return ['altro' => $altro];
+        sec_q("UPDATE fc_vocab_courses SET project_id = NULL WHERE project_id = ? AND user_id = ? AND id <> ?", [$progetto, $uid, $corso], 'iii');
+    }
+    $prima = (int)($k['project_id'] ?? 0);
+    if ($prima !== $progetto) sec_q("UPDATE fc_vocab_courses SET project_id = ? WHERE id = ? AND user_id = ?", [$progetto ?: null, $corso, $uid], 'iii');
+    if (!$p) return ['id' => 0, 'name' => '', 'color' => ''];
+    $sessioni = array_map(fn($d) => fc_tempo_uuid((string)$d['uuid']),
+        sec_all("SELECT d.uuid FROM fc_game_durations d JOIN fc_games g ON g.id = d.game_id WHERE g.user_id = ? AND g.kind = 'vocab' AND g.course_id = ? AND d.duration_seconds >= " . FC_TEMPO_MINIMO, [$uid, $corso], 'ii'));
+    foreach (array_chunk($sessioni, 200) as $b)
+        sec_q("UPDATE pomodoro_sessions SET project_id = ? WHERE user_id = ? AND `mode` = " . FC_TEMPO_MODO . " AND is_manual = 0 AND (project_id IS NULL OR project_id = ?) AND uuid IN (" . implode(',', array_fill(0, count($b), '?')) . ")",
+              array_merge([$progetto, $uid, $prima], $b), 'iii' . str_repeat('s', count($b)));
+    return ['id' => (int)$p['id'], 'name' => $p['name'], 'color' => fc_tempo_colore($uid, (int)$p['id'])];
+}
+
 /** Il colore di un progetto: il suo se scelto a mano, se no quello del primo antenato che ne ha uno; in mancanza, quello che mostra. */
 function fc_tempo_colore(int $uid, int $id): string {
     $visto = null;

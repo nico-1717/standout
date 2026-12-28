@@ -218,6 +218,8 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'collega_deck') {
        invece di aggiornare, perché la riga può non esistere ancora e due
        strade (INSERT o UPDATE, a seconda) sono due posti dove sbagliare. */
     sec_q("DELETE FROM fc_study_deck_projects WHERE project_id = ?", [$pid], 'i');
+    /* le flashcard di un progetto sono un mazzo O una lingua: scegliendo l'uno (o nessuno) l'altra si scollega */
+    sec_q("UPDATE fc_vocab_courses SET project_id = NULL WHERE project_id = ? AND user_id = ?", [$pid, $uid], 'ii');
     if ($cat > 0) {
         $ok = sec_one("SELECT id FROM fc_study_decks WHERE id = ? AND user_id = ?", [$cat, $uid], 'ii');
         if ($ok) {
@@ -227,6 +229,17 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'collega_deck') {
         }
     }
     die(json_encode(['ok' => true]));
+}
+
+/* Una lingua scelta nello stesso selettore dei mazzi: lascia il progetto dov'era e viene qui, col tempo gia' giocato. */
+if (isset($_GET['ajax']) && $_GET['ajax'] === 'collega_lingua') {
+    require_once __DIR__ . '/../../lib/fc_tempo.php';
+    $uid = (int)$utente_corrente['id'];
+    $pid = sec_int($_POST['project_id'] ?? 0, 1);
+    $lk = fc_tempo_collega_corso($uid, sec_int($_POST['course_id'] ?? 0, 0), $pid, true);
+    if (!$lk || !$lk['id']) sec_die_json(t('fc.vis_progetto_non_valido'), 404, 'project');
+    sec_q("DELETE FROM fc_study_deck_projects WHERE project_id = ?", [$pid], 'i');
+    sec_json(['ok' => true]);
 }
 
 if (isset($_GET['ajax']) && $_GET['ajax'] === 'salva_data') {
@@ -280,7 +293,8 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'toggle_favorite') {
 /* Quante carte ha il mazzo collegato e quante sono da ripassare: lo chiede il menu del progetto. */
 if (isset($_GET['ajax']) && $_GET['ajax'] === 'mazzo_conta') {
     header('Content-Type: application/json');
-    echo json_encode(['ok' => true] + prog_mazzo_conta((int)$utente_corrente['id'], sec_int($_POST['id'] ?? 0, 0)));
+    $corso = sec_int($_POST['corso'] ?? 0, 0);
+    echo json_encode(['ok' => true] + ($corso > 0 ? prog_lingua_conta((int)$utente_corrente['id'], $corso) : prog_mazzo_conta((int)$utente_corrente['id'], sec_int($_POST['id'] ?? 0, 0))));
     exit;
 }
 
@@ -783,6 +797,7 @@ foreach (sec_all("SELECT k.id, k.learn_lang, k.project_id
     $corsoLinks[(int)$kRow['project_id']] = [
         'id'   => (int)$kRow['id'],
         'nome' => fc_lingua_nome((string)$kRow['learn_lang']),
+        'breve' => fc_lingua_nome((string)$kRow['learn_lang'], false),
         'flag' => fc_lingua_bandiera((string)$kRow['learn_lang']),
     ];
 }
@@ -1549,6 +1564,9 @@ if ($deckProprio) {
     $cs_title = t('progetti.collega_materia');
     $cs_show_all_option = true; $cs_all_option_label = t('progetti.nessuna_materia');
     $cs_allow_create = false; $cs_render_trigger = false; $cs_hidden_name = 'fc_category_id';
+    /* anche le lingue: nel selettore hanno l'id negativo del corso */
+    $cs_lingue = array_map(fn($k) => ['id' => (int)$k['id'], 'nome' => fc_lingua_nome((string)$k['learn_lang'], false), 'flag' => fc_lingua_bandiera((string)$k['learn_lang'])],
+        sec_all("SELECT id, learn_lang FROM fc_vocab_courses WHERE user_id = ? ORDER BY custom_order, id", [(int)$current_user_id], 'i'));
     include __DIR__ . '/../fc/fc_deck_selector.php';
 ?>
 
@@ -3823,17 +3841,18 @@ window.prColorePick = function (valore) {
 };
 
 /* -------- il deck -------- */
-window.prScegliDeck = function (id, attuale) {
+window.prScegliDeck = function (id, attuale, soloLingua) {
     var modale = document.getElementById('cs-modal-category') || document.getElementById('cat-selector-modal');
-    if (!modale || !window.csOpen) { toast(T('comune.errore_generico')); return; }
+    if (!modale || !window.csOpen) { window.prToast(T('comune.errore_generico')); return; }
     if (window.prScegliDeck.ascolta) document.removeEventListener('categoryselected', window.prScegliDeck.ascolta);   // una scelta lasciata a meta'
     var ascolta = window.prScegliDeck.ascolta = function (e) {
         document.removeEventListener('categoryselected', ascolta);
         var cat = (e.detail && e.detail.id) ? e.detail.id : 0;
+        if (soloLingua && cat >= 0) { if (cat) window.prToast(T('progetti.deck_nei_figli')); return; }   // i suoi sotto-progetti hanno gia' dei mazzi: qui puo' stare solo una lingua
         var body = new URLSearchParams();
         body.set('project_id', id);
-        body.set('fc_category_id', cat);
-        fetch('progetti.php?ajax=collega_deck', {
+        body.set(cat < 0 ? 'course_id' : 'fc_category_id', Math.abs(cat));   // negativo = una lingua
+        fetch('progetti.php?ajax=' + (cat < 0 ? 'collega_lingua' : 'collega_deck'), {
             method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString()
         }).then(function () { location.reload(); });
     };
@@ -4004,7 +4023,7 @@ window.prScegliData = function (id, campo, btn) {
         }).then(function (r) {
             if (!r.ok) throw new Error('http ' + r.status);
             location.reload();
-        }).catch(function () { toast(T('progetti.non_salvato')); });
+        }).catch(function () { window.prToast(T('progetti.non_salvato')); });
     });
     inp.focus({ preventScroll: true });
     if (inp.showPicker) { try { inp.showPicker(); return; } catch (err) {} }

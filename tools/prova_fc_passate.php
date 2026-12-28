@@ -85,6 +85,25 @@ ok(($r = riga($sola)) && (int)$r['project_id'] === $p1 && (int)$r['duration_seco
 sec_q("UPDATE pomodoro_sessions SET project_id = NULL WHERE uuid = ?", [$gonfia]); fc_tempo_orfane($u);
 ok(($r = riga($gonfia)) && (int)$r['project_id'] === $figlio && (int)$r['duration_seconds'] === 900, 'e il tempo corretto resta corretto');
 
+echo "Le lingue\n";
+$u = utente(); $casa = progetto($u, 'Inglese'); $eng = progetto($u, 'English'); $ted = progetto($u, 'Tedesco');
+$corso = function (string $l, int $p) use ($u): int { sec_q("INSERT INTO fc_vocab_courses (user_id, known_lang, learn_lang, project_id) VALUES (?, 'it', ?, ?)", [$u, $l, $p]); return (int)sec_insert_id(); };
+$en = $corso('en-GB', $casa); $de = $corso('de', $ted);
+$gv = function (int $c, string $da, int $sec) use ($u): string { sec_q("INSERT INTO fc_games (user_id, game_date, type, kind, course_id) VALUES (?, ?, 'x', 'vocab', ?)", [$u, $da, $c]); return durata((int)sec_insert_id(), $da, $sec); };
+$x1 = $gv($en, '2026-11-02 10:00:00', 600); $x2 = $gv($en, '2026-11-02 11:00:00', 300); $x3 = $gv($de, '2026-11-02 12:00:00', 300);
+fc_tempo_passate($u);
+$dove = fn(string $q): int => (int)(riga($q)['project_id'] ?? 0); $di = fn(int $c): int => (int)(sec_one("SELECT project_id FROM fc_vocab_courses WHERE id = ?", [$c])['project_id'] ?? 0);
+ok($dove($x1) === $casa && $dove($x3) === $ted, 'le vecchie partite di una lingua vanno al progetto della lingua');
+sec_q("UPDATE pomodoro_sessions SET is_manual = 2 WHERE uuid = ?", [$x2]);
+$r = fc_tempo_collega_corso($u, $en, $eng);
+ok(($r['id'] ?? 0) === $eng && $di($en) === $eng && $dove($x1) === $eng && $dove($x2) === $casa && $dove($x3) === $ted, 'cambiando progetto il tempo viene con la lingua; quello corretto a mano resta');
+$r = fc_tempo_collega_corso($u, $de, $eng);
+ok(isset($r['altro']) && $di($de) === $ted, 'un progetto con gia\' una lingua: si dice quale');
+$r = fc_tempo_collega_corso($u, $de, $eng, true);
+ok(($r['id'] ?? 0) === $eng && $di($de) === $eng && $di($en) === 0 && $dove($x3) === $eng && $dove($x1) === $eng, 'dal progetto si puo\' scambiare');
+ok(($r = fc_tempo_collega_corso($u, $de, 0)) && $r['id'] === 0 && $di($de) === 0 && $dove($x3) === $eng, 'scollegata: il tempo gia\' fatto resta');
+ok(fc_tempo_collega_corso($u, $en, 999999999) === null && fc_tempo_collega_corso($u, 999999999, $eng) === null, 'niente di chi non c\'e\'');
+
 echo "A caso, secondo per secondo\n";
 for ($giro = 0; $giro < 40; $giro++) {
     mt_srand(1000 + $giro); $u = utente(); $m = mazzo($u, 'M'); $c = [carta($m)]; $t0 = strtotime('2026-12-01 08:00:00 UTC'); $z = fn($x) => gmdate('Y-m-d H:i:s', $x);

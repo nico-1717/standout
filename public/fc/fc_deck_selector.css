@@ -560,3 +560,7 @@
 .cs-name.cs-row-disabled.cs-name-corrente:active{
     background:color-mix(in srgb, var(--row-color, var(--blue)) 10%, transparent);
 }
+
+/* una lingua fra i mazzi: la sua bandiera al posto dell'icona */
+.cs-icon.cs-flag{ background:none; overflow:hidden; }
+.cs-icon.cs-flag img{ width:100%; height:100%; border-radius:50%; object-fit:cover; display:block; }

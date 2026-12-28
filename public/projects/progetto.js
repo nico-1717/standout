@@ -140,9 +140,9 @@ function pagColore() {
 }
 function pagMazzo() {
     var z = D.mazzo, c = C.nome(D.colore, S);
-    if (!info) { info = {}; manda('mazzo_conta', { id: z.id }).then(function (d) { if (d && d.ok) { info = d; if (m && vista === 'mazzo') menu('mazzo'); } }).catch(function () {}); }
-    return testata(t('mazzi')) + '<div class="pg-mz"><div><b style="color:' + c + '">' + esc(z.nome) + '</b><small>' + esc(info.carte !== undefined ? t(info.ripasso ? 'mazzo_n' : 'mazzo_n0', { n: info.carte, r: info.ripasso }) : z.su ? t('mazzo_su') : ' ') + '</small></div><a class="pf-via" href="../fc/fc_game_setup.php?preselect_category=' + z.id + '" style="background:' + C.tinta(D.colore).pieno + '" aria-label="' + esc(t('avvia', { n: z.nome })) + '"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg></a></div>'
-        + '<div class="pg-vv"><a class="pg-v" href="../fc/fc_view.php?category_id=' + z.id + '">' + ic('cartella', 20) + '<b>' + esc(t('apri_mazzo')) + '</b></a>' + (z.su ? '' : voce('mazzo2', 'sposta', t('altro_mazzo')) + voce('nomazzo', 'via', t('togli_mazzo'), '', 'rosso')) + '</div>';
+    if (!info) { info = {}; manda('mazzo_conta', z.corso ? { corso: z.corso } : { id: z.id }).then(function (d) { if (d && d.ok) { info = d; if (m && vista === 'mazzo') menu('mazzo'); } }).catch(function () {}); }
+    return testata(t('mazzi')) + '<div class="pg-mz"><div><b style="color:' + c + '">' + esc(z.nome) + '</b><small>' + esc(info.carte !== undefined ? t((z.corso ? 'parole_n' : 'mazzo_n') + (info.ripasso ? '' : '0'), { n: info.carte, r: info.ripasso }) : z.su ? t('mazzo_su') : ' ') + '</small></div><a class="pf-via" href="../fc/' + (z.corso ? 'fc_decks.php?course=' + z.corso + '&new=1' : 'fc_game_setup.php?preselect_category=' + z.id) + '" style="background:' + C.tinta(D.colore).pieno + '" aria-label="' + esc(t('avvia', { n: z.nome })) + '"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg></a></div>'
+        + '<div class="pg-vv"><a class="pg-v" href="../fc/' + (z.corso ? 'fc_decks.php?course=' + z.corso : 'fc_view.php?category_id=' + z.id) + '">' + ic('cartella', 20) + '<b>' + esc(t(z.corso ? 'apri_parole' : 'apri_mazzo')) + '</b></a>' + (z.su ? '' : voce('mazzo2', 'sposta', t('altro_mazzo')) + voce('nomazzo', 'via', t('togli_mazzo'), '', 'rosso')) + '</div>';
 }
 function salvaColore(v) {
     var f = new FormData(); f.set('action', 'bulk_set_color'); f.set('project_ids', D.id); f.set('color', v); f.set('redirect_id', D.id);
@@ -162,7 +162,7 @@ var AZ = {
     col: function (v) { D.colore = v; D.suo = true; testa(); menu('colore'); salvaColore(v); },
     come: function () { if (!D.suo) return; D.suo = false; D.colore = /^#[0-9a-f]{6}$/i.test(D.padre.colore || '') ? D.padre.colore : D.colore; testa(); menu('colore'); salvaColore('auto'); },
     pref: pref, att: function () { var c = cambiato; cambiato = false; menuChiudi(); cambiato = c; apri('att'); }, nota: function () { var c = cambiato; cambiato = false; menuChiudi(); cambiato = c; apri('nota'); },
-    mazzo: function () { var z = D.mazzo; if (z && z.figli) { toast(window.T('progetti.deck_nei_figli')); return; } if (z && z.corso) { location.href = '../fc/fc_decks.php?course=' + z.corso; return; } if (z) { menu('mazzo'); return; } cambiato = false; menuChiudi(); window.prScegliDeck(D.id, 0); },
+    mazzo: function () { var z = D.mazzo; var fg = !!(z && z.figli); if (fg && !document.querySelector('#cs-modal-category .cs-flag')) { toast(window.T('progetti.deck_nei_figli')); return; } if (z && !fg) { menu('mazzo'); return; } cambiato = false; menuChiudi(); window.prScegliDeck(D.id, 0, fg); },
     mazzo2: function () { cambiato = false; menuChiudi(); window.prScegliDeck(D.id, D.mazzo.id); },
     nomazzo: function () { manda('collega_deck', { project_id: D.id, fc_category_id: 0 }).then(function () { location.reload(); }).catch(function () { toast(t('errore')); }); },
     nodata: function (v) { salvaData(v, ''); },

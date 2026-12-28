@@ -95,8 +95,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $azione !== '') {
     if (!$corso && $azione !== 'order') sec_die_json(t('fchub.err_non_trovato'), 404, 'not_found');
 
     if ($azione === 'project') {
-        $pid = fcl_progetto_per_corso($current_user_id, $corso);
-        sec_json(['ok' => $pid !== null, 'project_id' => $pid]);
+        /* Il progetto scelto nel selettore (0 = nessuno). Un progetto ha una lingua sola. */
+        require_once __DIR__ . '/../../lib/fc_tempo.php';
+        $lk = fc_tempo_collega_corso($current_user_id, (int)$corso['id'], sec_int($_POST['project_id'] ?? 0, 0));
+        if (!$lk) sec_die_json(t('fc.vis_progetto_non_valido'), 404, 'project');
+        if (isset($lk['altro'])) sec_die_json(t('fchub.err_progetto_altro', ['lingua' => fc_lingua_nome((string)$lk['altro']['learn_lang'], false)]), 409, 'taken');
+        sec_json(['ok' => true, 'project_id' => $lk['id'], 'name' => $lk['name']]);
     }
 
     if ($azione === 'variant') {

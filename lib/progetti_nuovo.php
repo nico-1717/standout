@@ -21,7 +21,7 @@ function prog_nuovo_tempi(int $uid, int $id, int $giorno, int $tutto): void {
 
 /**
  * Crea il progetto e le sue parti. $d: nome, colore (#rrggbb o vuoto = come il padre), padre, data, giorno (minuti al giorno),
- * tutto (minuti in tutto), mazzo ('nuovo' | id | 0), parti [{nome, liv (1…), colore, data, giorno, tutto, nota}].
+ * tutto (minuti in tutto), mazzo ('nuovo' | id | -corso di lingua | 0), parti [{nome, liv (1…), colore, data, giorno, tutto, nota}].
  * Ritorna l'id, o 0 se non c'e' un nome.
  */
 function prog_crea_albero(int $uid, array $d): int {
@@ -55,6 +55,9 @@ function prog_crea_albero(int $uid, array $d): int {
         if ($mazzo === 'nuovo') {
             sec_q("INSERT INTO fc_study_decks (name, parent_id, color, color_edited, user_id, exam_date) VALUES (?, 0, ?, 1, ?, ?)", [mb_substr($nome, 0, 120), $base, $uid, !empty($d['esame']) ? sec_date($d['data'] ?? null, null) : null], 'ssis');
             $mazzo = (int)sec_insert_id();
+        } elseif (sec_int($mazzo) < 0) {   // una lingua: l'id del corso, negativo
+            require_once __DIR__ . '/fc_tempo.php';
+            fc_tempo_collega_corso($uid, -sec_int($mazzo), $id, true); $mazzo = 0;
         } else {
             $mazzo = sec_int($mazzo, 0);
             if ($mazzo > 0 && (!sec_one("SELECT id FROM fc_study_decks WHERE id = ? AND user_id = ?", [$mazzo, $uid], 'ii') || prog_category_link_blocked($uid, $mazzo, $id))) $mazzo = 0;

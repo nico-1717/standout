@@ -62,6 +62,9 @@ function fc_riga_dovute(int $n, string $href): string {
          . '<span>' . sec_h(t('fchub.gioca')) . '</span></span></a>';
 }
 $corsi = $R['vocab']['corsi'];
+/* il nome del progetto di ogni lingua, per il suo menu */
+$nomiProg = [];
+foreach (sec_all("SELECT p.id, p.name FROM projects p JOIN fc_vocab_courses k ON k.project_id = p.id AND k.user_id = p.user_id WHERE p.user_id = ?", [$current_user_id], 'i') as $r) $nomiProg[(int)$r['id']] = (string)$r['name'];
 
 /* PER IL FOGLIO "AGGIUNGI UNA LINGUA". La lingua di partenza proposta e' quella
    dei corsi che hai gia', se e' sempre la stessa (un italiano che impara anche
@@ -245,7 +248,7 @@ $impLingue = (int)$R['vocab']['imparate'];   $unitaLingue = (int)$R['vocab']['pa
                 <div class="course-big" data-course-card data-id="<?php echo $cid; ?>"
                      data-learn="<?php echo sec_h($c['learn_lang']); ?>" data-known="<?php echo sec_h($c['known_lang']); ?>"
                      data-name="<?php echo sec_h($nomeCorso); ?>" data-words="<?php echo (int)$c['parole']; ?>"
-                     data-project="<?php echo (int)($c['project_id'] ?? 0); ?>" data-variants="<?php echo $haVarianti ? 1 : 0; ?>">
+                     data-project="<?php echo (int)($c['project_id'] ?? 0); ?>" data-project-name="<?php echo sec_h($nomiProg[(int)($c['project_id'] ?? 0)] ?? ''); ?>" data-variants="<?php echo $haVarianti ? 1 : 0; ?>">
                     <div class="course-big-top">
                         <a class="course-big-main" href="<?php echo sec_h('fc_decks.php?course=' . $cid); ?>">
                             <span class="lng-flags" aria-hidden="true">
@@ -653,6 +656,14 @@ $impLingue = (int)$R['vocab']['imparate'];   $unitaLingue = (int)$R['vocab']['pa
     });
 })();
 </script>
+<?php
+    /* il selettore di progetto per «Progetto» nel menu di una lingua: lo apre fc_languages.js */
+    $ps_id = 'fclingua'; $ps_selected_id = 0; $ps_selected_name = ''; $ps_selected_color = null;
+    $ps_placeholder = t('progetti.seleziona_progetto'); $ps_title = t('fchub.collega_progetto');
+    $ps_show_all_option = true; $ps_all_option_label = t('progetti.ps_nessuno'); $ps_allow_create = true; $ps_render_trigger = false;
+    $ps_hidden_name = 'fc_lingua_project_id'; $ps_exclude_id = 0;
+    if ($corsi) include __DIR__ . '/../projects/project_selector.php';
+?>
 <script src="<?php echo PWA_BASE; ?>fc/fc_languages.js?v=<?php echo @filemtime(__DIR__ . '/fc_languages.js') ?: 1; ?>"></script>
 </body>
 </html>

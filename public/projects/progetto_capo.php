@@ -14,8 +14,10 @@ $pgDati = [
     'w' => $pgOnda, 'n' => $selTot, 'f' => $selFatti, 'pref' => $heroFav, 'figli' => !empty($selectedTree['children']),
     'padre' => $pgPadre > 0 && isset($byId[$pgPadre]) ? ['id' => $pgPadre, 'nome' => (string)$byId[$pgPadre]['name'], 'colore' => (string)$byId[$pgPadre]['color']] : null,
     'scadenza' => $selectedProject['data_scadenza'], 'obiettivo' => $selectedProject['data_obiettivo'], 'att' => $pgAttN, 'attiva' => $heroTodo,
-    'mazzo' => $deckStato === 'proprio' || $deckStato === 'ereditato' ? ['id' => (int)$deckDati['id'], 'nome' => (string)$deckDati['name'], 'su' => $deckStato === 'ereditato']
-             : ($deckStato === 'figli' ? ['figli' => true] : ($corsoHero ? ['corso' => (int)$corsoHero['id'], 'nome' => (string)$corsoHero['nome']] : null)),
+    // il suo mazzo, la sua lingua, il mazzo di chi sta sopra, quelli di chi sta sotto
+    'mazzo' => $corsoHero && $deckStato !== 'proprio' ? ['corso' => (int)$corsoHero['id'], 'nome' => (string)$corsoHero['breve']]
+             : ($deckStato === 'proprio' || $deckStato === 'ereditato' ? ['id' => (int)$deckDati['id'], 'nome' => (string)$deckDati['name'], 'su' => $deckStato === 'ereditato']
+             : ($deckStato === 'figli' ? ['figli' => true] : null)),
 ];
 /* 28 January, con l'anno solo se non e' questo o quello dopo da vicino */
 $pgData = function (string $d): string {

@@ -99,3 +99,18 @@ function prog_mazzo_conta(int $uid, int $mazzo): array {
     }
     return ['carte' => $n, 'ripasso' => $rip];
 }
+
+/** Lo stesso per una lingua: le sue parole, e quante da ripassare. */
+function prog_lingua_conta(int $uid, int $corso): array {
+    require_once __DIR__ . '/fc/fc_type.php';
+    require_once __DIR__ . '/fc/fc_vocab_gioco.php';
+    $k = fc_leggi_corso($corso, $uid);
+    if (!$k) return ['carte' => 0, 'ripasso' => 0];
+    fc_usa_tipo('vocab', $k);
+    $padri = array_map(fn($r) => (int)$r['id'], sec_all("SELECT c.id FROM fc_vocab_cards c JOIN fc_vocab_decks d ON d.id = c.category_id WHERE d.user_id = ? AND d.course_id = ?", [$uid, $corso], 'ii'));
+    if (!$padri) return ['carte' => 0, 'ripasso' => 0];
+    $sotto = []; foreach (array_chunk($padri, 1000) as $b) foreach (sec_all("SELECT id_child AS id FROM fc_vocab_subcards WHERE parent_id IN (" . implode(',', array_fill(0, count($b), '?')) . ")", $b) as $r) $sotto[] = (int)$r['id'];
+    $n = 0; $rip = 0;
+    foreach (fcv_stats_carte($padri, $sotto) as $st) { $n++; if (fcv_da_ripassare(fcv_livello($st['c'], $st['w'], $st['u']))) $rip++; }
+    return ['carte' => $n, 'ripasso' => $rip];
+}

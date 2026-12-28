@@ -16,6 +16,7 @@
 
 require_once __DIR__ . '/fc/fc_type.php';
 require_once __DIR__ . '/fc/fc_vocab_gap.php';
+require_once __DIR__ . '/fc_tempo.php';
 
 const SYNC_LING_NOTE_MAX = 3000;
 
@@ -106,7 +107,7 @@ function sync_corsi_applica(int $uid, string $uuid, string $op, array $patch): a
                 return sync_rifiuto('forbidden', 'learn_lang', 'You already have this course');
             sec_q("UPDATE fc_vocab_courses SET learn_lang = ? WHERE id = ? AND user_id = ?", [$nuova, $id, $uid]);
         }
-        if ($vuoleProgetto) sec_q("UPDATE fc_vocab_courses SET project_id = ? WHERE id = ? AND user_id = ?", [$progetto, $id, $uid]);
+        if ($vuoleProgetto) fc_tempo_collega_corso($uid, $id, (int)$progetto);   // il tempo gia' giocato viene con la lingua
     }
     if (isset($patch['sort_key'])) sync_applica_sort_key('fc_vocab_courses', $uid, $id, $patch['sort_key']);
     return ['status' => 'applied'];

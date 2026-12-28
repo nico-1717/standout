@@ -117,9 +117,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     header('Content-Type: application/json');
     /* Solo per lo studio: un corso di lingua ha gia' il suo progetto, che
        nasce insieme al corso (fc_languages.php). */
-    if (fc_is_vocab()) { echo json_encode(['success' => false, 'error' => t('fc.vis_categoria_non_valida')]); exit(); }
         /* Token di sessione, origine e limite di frequenza. */
     sec_guard_write($current_user_id, 'fc_vis', 0, 120, 60);
+    /* Una lingua ha un progetto solo, per tutti i suoi mazzi: si collega quella (lib/fc_tempo.php). */
+    if (fc_is_vocab()) {
+        require_once __DIR__ . '/../../lib/fc_tempo.php';
+        $lk = fc_tempo_collega_corso((int)$current_user_id, fc_corso_id(), sec_int($_POST['project_id'] ?? 0, 1));
+        if (!$lk) { echo json_encode(['success' => false, 'error' => t('fc.vis_progetto_non_valido')]); exit(); }
+        if (isset($lk['altro'])) { echo json_encode(['success' => false, 'error' => t('fchub.err_progetto_altro', ['lingua' => fc_lingua_nome((string)$lk['altro']['learn_lang'], false)])]); exit(); }
+        echo json_encode(['success' => true, 'project_id' => $lk['id'], 'name' => $lk['name'], 'color' => $lk['color'], 'created' => false]); exit();
+    }
 
     $catId = sec_int($_POST['category_id'] ?? 0, 1);
     $projectId = sec_int($_POST['project_id'] ?? 0, 1);
