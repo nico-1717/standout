@@ -16,12 +16,14 @@
      - sotto il minuto non e' una sessione;
      - una sessione corretta a mano nello storico (is_manual <> 0) non si tocca piu', e il progetto scelto
        a mano resta.
+     - le partite giocate prima che esistesse questa regola si contano una volta sola (fc_tempo_passate).
    ===================================================================== */
 
 require_once __DIR__ . '/sync_manifest.php';
 
 const FC_TEMPO_MODO = 2;
 const FC_TEMPO_MINIMO = 60;
+const FC_TEMPO_DAL = '2026-12-27 21:00:00';   // da qui in poi ogni partita segna il suo tempo mentre si gioca
 
 /** L'identita' della sessione che nasce da una durata. */
 function fc_tempo_uuid(string $durataUuid): string { return sync_uuid5('fc_focus|' . strtolower($durataUuid)); }
@@ -37,24 +39,26 @@ function fc_tempo_mazzi_progetti(int $uid): array {
     return $out;
 }
 
-/** mazzo => quante carte della partita (di studio); se l'ordine non c'e', i mazzi scelti. */
+/** mazzo => quante carte della partita (di studio); se l'ordine non c'e', i mazzi scelti, e se no quelli delle risposte. */
 function fc_tempo_mazzi_partita(int $gameId): array {
     $n = [];
     foreach (sec_all("SELECT c.category_id AS m, COUNT(*) AS n FROM fc_study_sequence s JOIN fc_study_cards c ON c.id = s.fc_image_id
                       WHERE s.game_id = ? GROUP BY c.category_id", [$gameId], 'i') as $r) $n[(int)$r['m']] = (int)$r['n'];
     if (!$n) foreach (sec_all("SELECT fc_category_id AS m FROM fc_study_game_decks WHERE game_id = ?", [$gameId], 'i') as $r) $n[(int)$r['m']] = 1;
+    if (!$n) foreach (sec_all("SELECT c.category_id AS m, COUNT(*) AS n FROM fc_study_plays s JOIN fc_study_cards c ON c.id = s.fc_image_id
+                               WHERE s.game_id = ? GROUP BY c.category_id", [$gameId], 'i') as $r) $n[(int)$r['m']] = (int)$r['n'];
     return $n;
 }
 
-/** Il progetto di una partita, o null. */
-function fc_tempo_progetto(int $uid, array $gioco): ?int {
+/** Il progetto di una partita, o null. $di = fc_tempo_mazzi_progetti(), se chi chiama l'ha gia' letta. */
+function fc_tempo_progetto(int $uid, array $gioco, ?array $di = null): ?int {
     if (($gioco['kind'] ?? 'study') === 'vocab') {
         $k = sec_one("SELECT k.project_id FROM fc_vocab_courses k JOIN projects p ON p.id = k.project_id AND p.user_id = k.user_id WHERE k.id = ? AND k.user_id = ?", [(int)$gioco['course_id'], $uid], 'ii');
         return $k ? (int)$k['project_id'] : null;
     }
-    $di = fc_tempo_mazzi_progetti($uid); $peso = [];
+    $di = $di ?? fc_tempo_mazzi_progetti($uid); $peso = [];
     foreach (fc_tempo_mazzi_partita((int)$gioco['id']) as $m => $n) if (isset($di[$m])) $peso[$di[$m]] = ($peso[$di[$m]] ?? 0) + $n;
-    if (!$peso) return null;
+    if (count($peso) < 2) return array_key_first($peso);
     $uuid = [];
     foreach (sec_all("SELECT id, uuid FROM projects WHERE id IN (" . implode(',', array_fill(0, count($peso), '?')) . ")", array_keys($peso)) as $r) $uuid[(int)$r['id']] = (string)$r['uuid'];
     $id = array_keys($peso);
@@ -127,13 +131,127 @@ function fc_tempo_partita(int $uid, int $gameId): void {
     if ($d) fc_tempo_segna($uid, (int)$d['id']);
 }
 
-/** Dopo aver collegato un mazzo: le sessioni di gioco rimaste senza progetto prendono il loro. */
+/** Dopo aver collegato un mazzo: le sessioni di gioco rimaste senza progetto prendono il loro. Il tempo non si tocca. */
 function fc_tempo_orfane(int $uid): void {
     $orfane = [];
-    foreach (sec_all("SELECT uuid FROM pomodoro_sessions WHERE user_id = ? AND `mode` = " . FC_TEMPO_MODO . " AND project_id IS NULL AND is_manual = 0", [$uid], 'i') as $r) $orfane[$r['uuid']] = true;
+    foreach (sec_all("SELECT id, uuid FROM pomodoro_sessions WHERE user_id = ? AND `mode` = " . FC_TEMPO_MODO . " AND project_id IS NULL AND is_manual = 0", [$uid], 'i') as $r) $orfane[$r['uuid']] = (int)$r['id'];
     if (!$orfane) return;
-    foreach (sec_all("SELECT d.id, d.uuid FROM fc_game_durations d JOIN fc_games g ON g.id = d.game_id WHERE g.user_id = ? AND d.duration_seconds >= " . FC_TEMPO_MINIMO, [$uid], 'i') as $d)
-        if (isset($orfane[fc_tempo_uuid((string)$d['uuid'])])) fc_tempo_segna($uid, (int)$d['id']);
+    $di = fc_tempo_mazzi_progetti($uid); $di_partita = []; $prendono = [];
+    foreach (sec_all("SELECT d.uuid, g.id, g.kind, g.course_id FROM fc_game_durations d JOIN fc_games g ON g.id = d.game_id WHERE g.user_id = ? AND d.duration_seconds >= " . FC_TEMPO_MINIMO, [$uid], 'i') as $d) {
+        $s = $orfane[fc_tempo_uuid((string)$d['uuid'])] ?? 0;
+        if (!$s) continue;
+        $g = (int)$d['id'];
+        if (!array_key_exists($g, $di_partita)) $di_partita[$g] = fc_tempo_progetto($uid, $d, $di);
+        if ($di_partita[$g] !== null) $prendono[$di_partita[$g]][] = $s;
+    }
+    foreach ($prendono as $prog => $ids) foreach (array_chunk($ids, 200) as $b)
+        sec_q("UPDATE pomodoro_sessions SET project_id = ? WHERE user_id = ? AND id IN (" . implode(',', array_fill(0, count($b), '?')) . ")", array_merge([$prog, $uid], $b));
+}
+
+/* ---------------------------------------------------------------------
+   LE PARTITE DI PRIMA (28/12/2026): anche il loro tempo entra nei totali dei progetti
+   --------------------------------------------------------------------- */
+
+/**
+ * Quanto credere a una vecchia durata. Una volta il cronometro contava anche le ore fra una ripresa e l'altra: se i secondi
+ * scritti sono molti di piu' di quelli che si vedono dalle risposte (una pausa vale al massimo 5 minuti), valgono questi.
+ * $risposte = le ore delle risposte date in quella sessione, in ordine.
+ */
+function fc_tempo_creduto(int $sec, int $inizio, array $risposte): int {
+    $visti = 0; $x = $inizio;
+    foreach ($risposte as $r) { $visti += min(300, max(0, $r - $x)); $x = max($x, $r); }
+    return $sec <= $visti * 1.5 + 600 ? $sec : max($visti, min($sec, 600));
+}
+
+/** Intervalli [inizio, fine) uniti, in ordine e senza sovrapposizioni. */
+function fc_tempo_unisci(array $v): array {
+    sort($v); $out = [];
+    foreach ($v as [$a, $b]) {
+        if ($b <= $a) continue;
+        $n = count($out);
+        if ($n && $a <= $out[$n - 1][1]) $out[$n - 1][1] = max($out[$n - 1][1], $b);
+        else $out[] = [$a, $b];
+    }
+    return $out;
+}
+
+/**
+ * Le sessioni di concentrazione delle partite giocate prima di FC_TEMPO_DAL. Si fa UNA volta per utente, tutta insieme o
+ * niente (il segno e' in sync_meta): cosi' una sessione tolta poi a mano dallo storico non ritorna. Il telefono le riceve
+ * con la sincronizzazione. Non fa mai fallire la pagina che la chiama.
+ */
+function fc_tempo_passate(int $uid): void {
+    if ($uid <= 0 || !function_exists('sync_attivo') || !sync_attivo()) return;
+    $segno = 'fc_passate:' . $uid; $lancia = $GLOBALS['SEC_Q_LANCIA'] ?? null; $chiuso = false; $dentro = false;
+    $GLOBALS['SEC_Q_LANCIA'] = true;   // un errore qui si lancia e si scrive nel log, non ferma la pagina
+    try {
+        if (sec_one("SELECT v FROM sync_meta WHERE k = ?", [$segno], 's')) return;
+        $chiuso = (int)(sec_one("SELECT GET_LOCK(?, 0) AS l", ['standout_' . $segno], 's')['l'] ?? 0) === 1;
+        if (!$chiuso || sec_one("SELECT v FROM sync_meta WHERE k = ?", [$segno], 's')) return;   // lo sta facendo (o l'ha appena fatto) un'altra richiesta
+        $righe = fc_tempo_passate_righe($uid);
+        mysqli_begin_transaction(sec_db()); $dentro = true;
+        foreach (array_chunk($righe, 150) as $b) {
+            $p = [];
+            foreach ($b as $r) array_push($p, $uid, FC_TEMPO_MODO, $r['da'], $r['a'], 'archiviato', $r['sec'], $r['prog'], 0, $r['uuid']);
+            sec_q("INSERT INTO pomodoro_sessions (user_id, `mode`, start_time, end_time, status, duration_seconds, project_id, is_manual, uuid) VALUES "
+                  . implode(',', array_fill(0, count($b), '(?,?,?,?,?,?,?,?,?)')), $p, str_repeat('iisssiiis', count($b)));
+        }
+        sec_q("INSERT INTO sync_meta (k, v) VALUES (?, ?)", [$segno, count($righe)], 'si');
+        mysqli_commit(sec_db()); $dentro = false;
+    } catch (Throwable $e) {
+        if ($dentro) mysqli_rollback(sec_db());
+        sec_log_error('fc_tempo_passate', $e->getMessage());
+    } finally {
+        if ($chiuso) { try { sec_one("SELECT RELEASE_LOCK(?) AS l", ['standout_' . $segno], 's'); } catch (Throwable $e) {} }
+        if ($lancia === null) unset($GLOBALS['SEC_Q_LANCIA']); else $GLOBALS['SEC_Q_LANCIA'] = $lancia;
+    }
+}
+
+/** Le righe da scrivere: [['uuid', 'da', 'a', 'sec', 'prog'], ...], in ordine di inizio. Non scrive niente. */
+function fc_tempo_passate_righe(int $uid): array {
+    $t = fn(string $s): int => (int)strtotime($s . ' UTC');   // ore «da orologio», come in fc_tempo_segna
+    $dur = sec_all("SELECT d.uuid, d.start_time, d.duration_seconds AS sec, g.id, g.kind, g.course_id FROM fc_game_durations d
+                    JOIN fc_games g ON g.id = d.game_id WHERE g.user_id = ? ORDER BY d.start_time, d.id", [$uid], 'i');
+    $fine = $t(FC_TEMPO_DAL); $dopo = []; $prese = [];   // $dopo: quando la stessa partita ricomincia
+    for ($i = count($dur) - 1; $i >= 0; $i--) {
+        $dur[$i]['x'] = $t((string)$dur[$i]['start_time']);
+        $dur[$i]['dopo'] = $dopo[$dur[$i]['id']] ?? PHP_INT_MAX;
+        $dopo[$dur[$i]['id']] = $dur[$i]['x'];
+    }
+    $occ = [];
+    foreach (sec_all("SELECT uuid, `mode` AS m, start_time, end_time, duration_seconds AS sec FROM pomodoro_sessions WHERE user_id = ?", [$uid], 'i') as $s) {
+        if ((int)$s['m'] === FC_TEMPO_MODO) $prese[$s['uuid']] = true;
+        // una sessione mai chiusa copre solo i suoi secondi, non tutto quello che viene dopo
+        $a = $t((string)$s['start_time']);
+        $occ[] = [$a, $s['end_time'] !== null ? $t($s['end_time']) : $a + (int)$s['sec']];
+    }
+    $occ = fc_tempo_unisci($occ);
+    $dur = array_values(array_filter($dur, fn($d) => $d['uuid'] && $d['x'] > 0 && $d['x'] < $fine && (int)$d['sec'] >= FC_TEMPO_MINIMO && !isset($prese[fc_tempo_uuid((string)$d['uuid'])])));
+
+    /* le ore delle risposte, solo delle partite con una durata lunga: le altre non possono sbagliare di molto */
+    $lunghe = ['study' => [], 'vocab' => []]; $ore = [];
+    foreach ($dur as $d) if ((int)$d['sec'] > 900) $lunghe[$d['kind'] === 'vocab' ? 'vocab' : 'study'][(int)$d['id']] = true;
+    foreach ($lunghe as $tipo => $ids) foreach (array_chunk(array_keys($ids), 100) as $b)
+        foreach (sec_all("SELECT game_id AS g, play_date AS q FROM fc_{$tipo}_plays WHERE play_date IS NOT NULL AND game_id IN (" . implode(',', array_fill(0, count($b), '?')) . ") ORDER BY play_date", $b) as $r)
+            $ore[(int)$r['g']][] = $t((string)$r['q']);
+
+    $di = fc_tempo_mazzi_progetti($uid); $di_partita = []; $out = []; $k = 0; $mio = 0;
+    foreach ($dur as $d) {
+        $g = (int)$d['id']; $sec = (int)$d['sec'];
+        if ($sec > 900) $sec = fc_tempo_creduto($sec, $d['x'], array_values(array_filter($ore[$g] ?? [], fn($o) => $o >= $d['x'] && $o < $d['dopo'])));
+        $da = max($d['x'], $mio); $a = $d['x'] + $sec;   // due partite aperte insieme: lo stesso minuto si conta una volta
+        if ($a - $da < FC_TEMPO_MINIMO) continue;
+        while (isset($occ[$k]) && $occ[$k][1] <= $da) $k++;
+        $qui = [];
+        for ($j = $k; isset($occ[$j]) && $occ[$j][0] < $a; $j++) $qui[] = $occ[$j];
+        $liberi = fc_tempo_liberi($da, $a, $qui);
+        $netti = array_sum(array_map(fn($p) => $p[1] - $p[0], $liberi));
+        if ($netti < FC_TEMPO_MINIMO) continue;
+        if (!array_key_exists($g, $di_partita)) $di_partita[$g] = fc_tempo_progetto($uid, $d, $di);
+        $mio = end($liberi)[1];
+        $out[] = ['uuid' => fc_tempo_uuid((string)$d['uuid']), 'da' => gmdate('Y-m-d H:i:s', $liberi[0][0]), 'a' => gmdate('Y-m-d H:i:s', $mio), 'sec' => $netti, 'prog' => $di_partita[$g]];
+    }
+    return $out;
 }
 
 /**

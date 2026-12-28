@@ -5,6 +5,10 @@ $conn = mysqli_connect(DB_HOST, DB_USER, DB_PASSWORD, DB_NAME);
 if (!$conn) { error_log('[standout:db] ' . mysqli_connect_error()); die(t('comune.errore_generico')); } /* il motivo nel log, non a schermo */
 require_once __DIR__ . '/../../lib/auth_check.php';
 $current_user_id = $utente_corrente['id'];
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_GET['ajax'])) {
+    require_once __DIR__ . '/../../lib/fc_tempo.php';
+    fc_tempo_passate((int)$current_user_id);   // una volta sola: il tempo delle partite di flashcard giocate prima
+}
 
 /* ==========================================================================
    EREDITARIETÀ COLORE — identica a fc_decks.php, tabella progetti

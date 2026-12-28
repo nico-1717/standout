@@ -7,6 +7,10 @@ require_once __DIR__ . '/../../lib/auth_check.php';
 require_once __DIR__ . '/../../lib/pomodoro_prefs.php';
 require_once __DIR__ . '/pomodoro_stato.php';   // il tetto delle 10 ore, pomo_color() e pomo_leggi_stato()
 $current_user_id = $utente_corrente['id'];
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_GET['ajax'])) {
+    require_once __DIR__ . '/../../lib/fc_tempo.php';
+    fc_tempo_passate((int)$current_user_id);   // una volta sola: il tempo delle partite di flashcard giocate prima
+}
 
 /* La barra del pomodoro serve sulle ALTRE pagine: qui ci sarebbe il doppione
    di quello che si sta gia' guardando. La costante la legge config.php quando

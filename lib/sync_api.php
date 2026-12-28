@@ -157,6 +157,7 @@ function api_h_sync_pull(array $ctx): void {
     if (!sync_attivo()) api_errore('server_error', 'Sync is not set up on this server (run the sync migrations)', 503);
 
     @ini_set('memory_limit', '256M');
+    fc_tempo_passate($uid);   // una volta sola: il tempo delle partite giocate prima (lib/fc_tempo.php, caricata con sync_flashcard2.php)
     $limite = max(1, min(SYNC_PULL_MAX, (int)($_GET['limit'] ?? 500)));
     // «snapshot» (o niente) = copia completa; un numero = «dopo questa voce del registro» (0 e' un cursore valido: registro ancora vuoto)
     $cursore = isset($_GET['cursor']) ? trim((string)$_GET['cursor']) : 'snapshot';
