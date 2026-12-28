@@ -162,7 +162,11 @@ function settDi(d, senza) {   // i sette minuti che valgono in un giorno; senza:
 function sempreDiPrima() { var x = S.d.tempo, l = [0, 1, 2, 3, 4, 5, 6].map(function (i) { return i < 5 ? x.feriali : x.festivi; }); if (x.riposo) l[x.riposo - 1] = 0; return l; }
 function minDi(d) { var x = S.d.tempo.giorni[d]; return x !== undefined ? x : Math.max(0, settDi(d)[dow(d)] - (S.d.occ[d] || 0)); }
 function fattiIl(d) { var f = S.d.fatti[d] || {}, n = 0; for (var k in f) n += f[k]; return n; }
-function tempoTutto() { var n = 0; for (var d = S.d.oggi; d <= S.d.fino; d++) n += d === S.d.oggi ? Math.max(0, minDi(d) - fattiIl(d)) : minDi(d); return n; }
+/* quello che oggi si ripete e non e' ancora fatto */
+function oggiRipete() { var d = S.d.oggi; return S.d.nodi.reduce(function (a, n) { return a + (n.sett ? Math.max(0, bloccoIl(n.id, d) - fattiDi(n.id, d)) : 0); }, 0); }
+/* il tempo che resta oggi. Aver fatto piu' del previsto non rende il giorno troppo corto per quello che si ripete. (todayLeft nell'app) */
+function oggiResta() { var l = minDi(S.d.oggi); return Math.max(0, l - fattiIl(S.d.oggi), Math.min(l, oggiRipete())); }
+function tempoTutto() { var n = oggiResta(); for (var d = S.d.oggi + 1; d <= S.d.fino; d++) n += minDi(d); return n; }
 /* quanto resta a un progetto: il suo, o la somma dei figli se loro ne hanno di piu' */
 function suo(id) { var n = S.n[id]; return n.ore ? Math.max(0, n.ore - n.fatto) : 0; }
 function resta(id) { return Math.max(suo(id), figli(id).reduce(function (a, k) { return a + resta(k); }, 0)); }
@@ -191,8 +195,13 @@ function dentroPenna(id) { return resta(id) + ripeteDentro(id) + daGiorni(id); }
 /* I giorni evidenziati riempiono una penna: la sua parte del tempo di ognuno, fino al giorno scelto; di oggi, quello che resta. S.parti =
    i conti gia' fatti con questi dati. (fromDays nell'app) */
 function daGiorni(id) {
-    if (S.parti[id] === undefined) S.parti[id] = futuriDi(id).reduce(function (a, d) { return d > S.d.fino ? a : a + Math.max(0, parteIl(id, d, id) - (d === S.d.oggi ? fattiSuoi(id, d) : 0)); }, 0);
+    if (S.parti[id] === undefined) S.parti[id] = futuriDi(id).reduce(function (a, d) { return d > S.d.fino ? a : a + (d === S.d.oggi ? parteOggi(id) : parteIl(id, d, id)); }, 0);
     return S.parti[id];
+}
+/* quello che resta oggi della sua parte: se un altro ha fatto piu' della sua, ce n'e' di meno. (partToday nell'app) */
+function parteOggi(id) {
+    var d = S.d.oggi, resta_ = function (x) { return divide(x, d) ? Math.max(0, parteIl(x, d, x) - fattiSuoi(x, d)) : 0; }, mia = resta_(id);
+    return !mia || padre(id) ? mia : mia * Math.min(1, Math.max(0, oggiResta() - oggiRipete()) / radici().reduce(function (a, x) { return a + resta_(x); }, 0));
 }
 /* quello che dentro un progetto e' ancora da dare; sotto zero = si e' dato troppo */
 function daDare(su) {
@@ -480,8 +489,8 @@ function vuoleParte(id, d, io) {
 function pozzo(su, d, io) {
     if (su) return parteIl(su, d, io) + bloccoIl(su, d);
     var tot = minDi(d) - S.d.nodi.reduce(function (a, n) { return a + bloccoIl(n.id, d); }, 0);
-    // anche quello che oggi ha fatto chi non doveva si e' preso il suo tempo
-    if (d === S.d.oggi) radici().forEach(function (x) { if (!vuoleParte(x, d, io)) tot -= Math.max(0, fattiDi(x, d) - ramo(x).reduce(function (a, y) { return a + bloccoIl(y, d); }, 0)); });
+    // di oggi, quello che c'e' ancora dopo quello che si e' fatto, e quello che loro hanno gia' fatto
+    if (d === S.d.oggi) return Math.max(0, oggiResta() - oggiRipete()) + radici().reduce(function (a, x) { return a + (vuoleParte(x, d, io) ? fattiSuoi(x, d) : 0); }, 0);
     return Math.max(0, tot);
 }
 /* il suo tempo di quel giorno e' una parte di quello del padre (o del tempo libero), non ore sue */
