@@ -321,8 +321,8 @@ body.pr-in-mano .pr-add-line, body.pr-in-mano .pr-add-in{ display:none !importan
 .pr-row-wrap.dragging.tanti.su{ box-shadow:0 7px 0 -4px color-mix(in srgb, var(--pg-pop, var(--surface)) 82%, var(--text)), 0 20px 44px -12px rgba(0,0,0,.5); }
 /* il posto dove la riga andrà a posarsi */
 .pr-drag-ph{ position:relative; border-radius:16px; }
-/* i rami si chiudono di colpo all'inizio del trascinamento (la pagina viene
-   riallineata nello stesso istante): qui niente transizioni */
+/* all'inizio e alla fine del trascinamento la pagina viene riallineata nello
+   stesso istante: qui niente transizioni */
 body.pr-senza-transizioni .pr-children{ transition:none !important; }
 /* Mentre si trascina, niente selezione del testo e niente lente di
    ingrandimento: tenendo premuto, il telefono cercava di selezionare il nome

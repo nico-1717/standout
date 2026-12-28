@@ -99,10 +99,8 @@ function parti() {
     d.tutti = Array.prototype.filter.call(L.querySelectorAll('.pr-row-wrap'), function (x) { return x === w || d.altri.indexOf(x) >= 0; });   // nell'ordine della lista
     d.liv0 = 0; for (var u = w.parentElement; u !== L; u = u.parentElement) if (u.classList.contains('pr-children')) d.liv0++;
     d.da = { box: w.parentElement, dopo: w.nextElementSibling };
-    /* I rami che non c'entrano si chiudono: con i figli aperti, per salire di un posto bisognava attraversarne venti. La pagina
-       viene riallineata, la riga resta sotto il dito. */
-    var prima = riga(w).getBoundingClientRect().top; document.body.classList.add('pr-senza-transizioni', 'pr-in-mano'); d.riaprire = [];
-    L.querySelectorAll('.pr-children').forEach(function (k) { if (k.contains(w) || k.classList.contains('collapsed')) return; ramo(k, false); d.riaprire.push(k); });
+    /* le righe «Aggiungi a...» spariscono: la pagina viene riallineata, la riga resta sotto il dito */
+    var prima = riga(w).getBoundingClientRect().top; document.body.classList.add('pr-senza-transizioni', 'pr-in-mano');
     scrollBy({ top: riga(w).getBoundingClientRect().top - prima, behavior: 'instant' });
     var r = riga(w).getBoundingClientRect();
     var c = w.cloneNode(true), k = figli(c); if (k) k.remove(); c.classList.remove('pr-sub-selected', 'pr-sub-locked', 'pr-nuovo'); c.classList.add('dragging'); c.removeAttribute('data-id');
@@ -175,7 +173,7 @@ function dentro(b) {
     document.body.classList.toggle('pr-va-dentro', !!b); prende(b ? 0 : d.fine.padre);
     if (!b) return;
     b.el.classList.add('pr-drop-dentro'); d.c.style.setProperty('--in', getComputedStyle(b.el).getPropertyValue('--row-color') || ''); buzz(10);
-    var k = b.w && figli(b.w); if (k && k.classList.contains('collapsed')) d.molla = setTimeout(function () { if (!d || d.finita || d.dentro !== b) return; scivola(function () { ramo(k, true); }); d.riaprire = d.riaprire.filter(function (x) { return x !== k; }); dentro(null); misura(); d.vuoto.i = d.i = d.R.filter(function (x) { return x.su < d.vuoto.su; }).length; buzz(8); }, MOLLA);
+    var k = b.w && figli(b.w); if (k && k.classList.contains('collapsed')) d.molla = setTimeout(function () { if (!d || d.finita || d.dentro !== b) return; scivola(function () { ramo(k, true); }); dentro(null); misura(); d.vuoto.i = d.i = d.R.filter(function (x) { return x.su < d.vuoto.su; }).length; buzz(8); }, MOLLA);
 }
 
 /* ---------------- il movimento ---------------- */
@@ -246,7 +244,6 @@ function posa(D, b, mosse, testo) {
     D.ph.remove(); D.w.classList.remove('pr-via'); D.altri.forEach(function (w) { w.classList.remove('pr-attesa'); }); D.c.remove();
     L.querySelectorAll('.pr-provvisorio').forEach(function (k) { if (!k.children.length) k.remove(); else k.classList.remove('pr-provvisorio'); });
     document.body.classList.remove('pr-dragging-now', 'pr-in-mano', 'pr-va-dentro'); prende(0);
-    D.riaprire.forEach(function (k) { if (k.isConnected) ramo(k, true); });
     if (guarda.isConnected) scrollBy({ top: guarda.getBoundingClientRect().top - prima, behavior: 'instant' });
     void L.offsetHeight; document.body.classList.remove('pr-senza-transizioni'); d = null;
     if (!mosse) return;
