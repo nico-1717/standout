@@ -6,6 +6,8 @@
      - evidenziare basta: le ore del progetto si dividono da sole sui giorni (lo fa il server, piano_api.php).
      - Riposo: un giorno con zero minuti messi apposta; non si chiede niente, le ore vanno sugli altri. Quello che c'era sotto
        (giorni evidenziati, minuti a mano) resta segnato e torna se il riposo si toglie.
+     - i mesi stanno uno sotto l'altro: si scorre, quello che sta sopra se ne va e il nome del mese resta in cima. Con una penna
+       in mano un dito evidenzia, due dita scorrono, e tenendo il dito vicino al bordo la pagina va avanti da sola.
      - l'inchiostro: la boccetta e' il tempo che ho, le penne le ore che restano ai progetti.
    La stessa vista serve a tutti i progetti (StandoutCalendario.tutti) e dentro un progetto (StandoutCalendario.progetto),
    dove la sua penna e' gia' la prima. I giorni qui dentro sono numeri (giorni dal 1970), le date col server 'AAAA-MM-GG'.
@@ -78,7 +80,7 @@ var VIA = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fi
 var S = null;
 /* Modo 'tutti' o 'progetto' (radice = il progetto aperto: le penne partono da lui) */
 function nuovo(host, radice) {
-    return { host: host, radice: radice || 0, d: null, n: {}, k: {}, dip: {}, vista: +leggi('mesi') || 1, mese: 0, sel: radice || 0, arnese: null, annulla: [], coda: Promise.resolve(), giro: 0, penne: {}, ultimaSel: -1 };
+    return { host: host, radice: radice || 0, d: null, n: {}, k: {}, dip: {}, vista: +leggi('mesi') || 1, mese: 0, primo: null, rot: null, meta: null, quad: [], sel: radice || 0, arnese: null, annulla: [], coda: Promise.resolve(), giro: 0, penne: {}, ultimaSel: -1 };
 }
 function leggi(k) { try { return localStorage.getItem('cal_' + k); } catch (e) { return null; } }
 function scrivi(k, v) { try { localStorage.setItem('cal_' + k, v); } catch (e) {} }
@@ -88,7 +90,7 @@ function chiama(url, corpo) {
     if (corpo !== undefined) { o.method = 'POST'; o.headers = { 'Content-Type': 'application/json' }; o.body = JSON.stringify(corpo); }
     return fetch(url, o).then(function (r) { return r.json(); }).then(function (d) { if (!d || d.ok === false) { var e = new Error((d && (d.message || d.error)) || ''); e.dalServer = true; throw e; } return d; });
 }
-function finestra() { return { from: I(primo(S.mese) - 40), to: I(primo(S.mese + 12) + 40) }; }
+function finestra() { var anno = S.vista === 12; return { from: I(primo(S.mese) - (anno ? 10 : 40)), to: I(primo(S.mese + (anno ? 24 : 12)) + (anno ? 10 : 40)) }; }
 function guasto(e) { if (!e || !e.dalServer) try { console.error(e); } catch (x) {} toast(e && e.dalServer && e.message.length > 6 ? e.message : t('errore')); }
 /* Una modifica: la pagina l'ha gia' fatta vedere, il server rifa' il conto. In fila, e vale solo l'ultima risposta. */
 function manda(azione, corpo) {
@@ -165,16 +167,35 @@ function avanzo() { return tempoTutto() - usate() - ripetute(); }
    ===================================================================== */
 /* dove sta ogni mese: m, x, y, larghezza e altezza di una casella, righe, altezza del titolo */
 function righeDi(m) { return Math.ceil((dow(primo(m)) + lungo(m)) / 7); }
-function misura(W, vista, mese, stanza) {
+function misura(W, vista, mese, stanza, fissa) {
     var q = [], r, h, ms = []; for (var i = 0; i < vista; i++) ms.push(mese + i);
-    if (vista === 1) { r = righeDi(mese); q = [{ m: mese, x: 0, y: 0, w: W / 7, h: Math.max(40, Math.min(62, stanza / r)), r: r, t: 0 }]; }
-    else if (vista === 2) { r = righeDi(ms[0]) + righeDi(ms[1]); h = Math.max(25, Math.min(48, (stanza - 58) / r)); var y = 0; ms.forEach(function (m) { q.push({ m: m, x: 0, y: y + 25, w: W / 7, h: h, r: righeDi(m), t: 17 }); y += 25 + righeDi(m) * h + 4; }); }
+    if (vista === 1) { r = righeDi(mese); q = [{ m: mese, x: 0, y: 0, w: W / 7, h: fissa || Math.max(40, Math.min(62, stanza / r)), r: r, t: 0 }]; }
+    else if (vista === 2) { r = righeDi(ms[0]) + righeDi(ms[1]); h = fissa || Math.max(25, Math.min(48, (stanza - 58) / r)); var y = 0; ms.forEach(function (m) { q.push({ m: m, x: 0, y: y + 25, w: W / 7, h: h, r: righeDi(m), t: 17 }); y += 25 + righeDi(m) * h + 4; }); }
     else {
         var c = vista === 4 ? 2 : (W > 640 ? 4 : 3), file = Math.ceil(vista / c), gap = vista === 4 ? 18 : 14, cw = (W - gap * (c - 1)) / c, th = vista === 4 ? 22 : 17;
         h = Math.max(vista === 4 ? 21 : 14, Math.min(vista === 4 ? 34 : 22, (stanza / file - th - 4) / 6));
         ms.forEach(function (m, i) { q.push({ m: m, x: (i % c) * (cw + gap), y: Math.floor(i / c) * (th + 6 * h + 4) + th, w: cw / 7, h: h, r: 6, t: vista === 4 ? 15 : 12.5 }); });
     }
     return q;
+}
+/* Il rotolo: cinque anni di mesi uno sotto l'altro, dal mese S.primo. quad = dove sta ogni mese; file = le righe di mesi, con
+   l'altezza a cui portarle in cima; capi = i nomi grandi fra un mese (o un anno) e l'altro. Le righe sono alte uguali per tutti:
+   quanto basta perche' il primo mese si veda intero sotto quello che c'e' in cima alla pagina. */
+var ROTOLO = 60, CAPO = 58;
+function rotolo(W, stanza) {
+    var v = S.vista, k = [W, v, S.primo, Math.round(stanza)].join(); if (S.rot && S.rot.k === k) return S.rot;
+    var quad = [], file = [], capi = [], y = 0, h = v === 1 ? Math.max(40, Math.min(62, stanza / Math.max(5, righeDi(S.primo)))) : v === 2 ? misura(W, 2, S.primo, stanza)[0].h : 0;
+    for (var m = S.primo; m < S.primo + ROTOLO; m += v) {
+        var b = misura(W, v, m, stanza, h), alto = altezza(b);
+        if (m > S.primo && (v === 1 || v === 12)) { capi.push({ y: y + 12, m: m }); y += CAPO; }
+        b.forEach(function (q, i) {
+            var su = v === 1 ? 0 : v === 2 ? 25 : v === 4 ? 22 : 17, cima = y + q.y - su, f = file[file.length - 1];
+            if (v === 12 ? !i : !f || f.y !== cima) file.push({ m: q.m, y: cima });
+            q.y += y; q.dopo = m > S.primo; quad.push(q);
+        });
+        y += alto + (v === 1 ? 0 : 4);
+    }
+    return S.rot = { k: k, quad: quad, file: file, capi: capi, alt: y };
 }
 function alta(q) { return Math.round(q.h * 0.64); }
 function altezza(quad) { return Math.max.apply(null, quad.map(function (q) { return q.y + q.r * q.h; })); }
@@ -237,7 +258,7 @@ function numeri(quad, vista, accesi, flag, cursore, riposo) {
     quad.forEach(function (q) {
         var p = primo(q.m), off = dow(p), L = lungo(q.m);
         if (q.t) h += '<span class="cl-mt" style="left:' + (q.x + 3).toFixed(1) + 'px;top:' + (q.y - q.t - (vista === 12 ? 3 : 6)).toFixed(1) + 'px;font-size:' + q.t + 'px">' + esc(nomeMese(q.m)) + '</span>';
-        for (var i = vista === 1 ? -off : 0; i < L; i++) {
+        for (var i = vista === 1 && !q.dopo ? -off : 0; i < L; i++) {
             var c = (i + off) % 7, r = Math.floor((i + off) / 7), d = p + i, x = q.x + c * q.w, y = q.y + r * q.h;
             h += '<span class="cl-d' + (i < 0 ? ' fuori' : riposo && riposo.has(d) ? ' rip' : accesi.has(d) ? ' on' : '') + (d === S.d.oggi && i >= 0 ? ' oggi' : '') + (d === cursore ? ' cur' : '') + '" style="left:' + x.toFixed(1) + 'px;top:' + y.toFixed(1) + 'px;width:' + q.w.toFixed(1) + 'px;height:' + (alta(q) + 2) + 'px;font-size:' + corpoT + 'px">' + (i < 0 ? D(d).getUTCDate() : i + 1) + '</span>';
             if (i >= 0 && flag[d]) { var z = vista === 1 ? 19 : vista === 2 ? 16 : vista === 4 ? 9 : 6; h += '<span class="cl-fl' + (flag[d] === 2 ? '' : ' gialla') + '" style="left:' + (x + q.w - z).toFixed(1) + 'px;top:' + (y - 3).toFixed(1) + 'px;width:' + z + 'px;height:' + z + 'px">' + (z > 12 ? ic('flag', z - 7, 2.8, '#fff') : '') + '</span>'; }
@@ -287,15 +308,15 @@ var el = {};
 function impianto() {
     var h = S.host; h.textContent = ''; h.className = 'cl' + (S.radice ? ' dentro' : '');
     h.innerHTML = (S.radice ? '' : '<div class="cl-capo"><a href="progetti.php?view=all">' + esc(t('elenco')) + '</a><b aria-current="page">' + esc(t('calendario')) + '</b><span></span><button type="button" data-a="pan">' + esc(t('panoramica')) + '</button><button type="button" data-a="lin">' + esc(t('linea')) + '</button></div><button type="button" class="cl-rec" data-a="oggi"></button>')
-        + '<div class="cl-testa"><h2></h2><div class="cl-n" role="group" aria-label="' + esc(t('mesi')) + '"></div>'
+        + '<div class="cl-su"><div class="cl-testa"><h2></h2><div class="cl-n" role="group" aria-label="' + esc(t('mesi')) + '"></div>'
         + '<button type="button" class="cl-fr" data-a="prima" aria-label="' + esc(t('prima')) + '">' + ic('sx') + '</button><button type="button" class="cl-fr" data-a="dopo" aria-label="' + esc(t('dopo')) + '">' + ic('dx') + '</button></div>'
-        + '<div class="cl-wd" aria-hidden="true">' + [0, 1, 2, 3, 4, 5, 6].map(function (i) { return '<span>' + esc(nomeGiorno(i)) + '</span>'; }).join('') + '</div>'
-        + '<div class="cl-griglia" tabindex="0" role="application" aria-label="' + esc(t('calendario')) + '"></div><div class="cl-info"></div>';
+        + '<div class="cl-wd" aria-hidden="true">' + [0, 1, 2, 3, 4, 5, 6].map(function (i) { return '<span>' + esc(nomeGiorno(i)) + '</span>'; }).join('') + '</div></div>'
+        + '<div class="cl-griglia" tabindex="0" role="application" aria-label="' + esc(t('calendario')) + '"></div>';
     var v = document.querySelector('.cl-tav'); if (v) v.remove();
     var tav = document.createElement('div'); tav.className = 'cl-tav';
-    tav.innerHTML = '<div class="cl-vass"><div class="cl-scorre"><div class="cl-dentro"></div></div><i class="cl-sep"></i></div><div class="cl-barra"><p aria-live="polite"></p><button type="button" class="cl-tondo" aria-label="' + esc(t('disfa')) + '">' + ic('disfa', 19, 2) + '</button></div>';
+    tav.innerHTML = '<i class="cl-fondo"></i><div class="cl-info"></div><div class="cl-vass"><div class="cl-scorre"><div class="cl-dentro"></div></div><i class="cl-sep"></i></div><div class="cl-barra"><p aria-live="polite"></p><button type="button" class="cl-tondo" aria-label="' + esc(t('disfa')) + '">' + ic('disfa', 19, 2) + '</button></div>';
     document.body.appendChild(tav);
-    el = { capo: h.querySelector('.cl-capo'), rec: h.querySelector('.cl-rec'), tit: h.querySelector('h2'), n: h.querySelector('.cl-n'), wd: h.querySelector('.cl-wd'), gr: h.querySelector('.cl-griglia'), info: h.querySelector('.cl-info'), tav: tav, scorre: tav.querySelector('.cl-scorre'), dentro: tav.querySelector('.cl-dentro'), vass: tav.querySelector('.cl-vass'), sep: tav.querySelector('.cl-sep'), barra: tav.querySelector('.cl-barra p'), disfa: tav.querySelector('.cl-barra button') };
+    el = { capo: h.querySelector('.cl-capo'), rec: h.querySelector('.cl-rec'), tit: h.querySelector('h2'), n: h.querySelector('.cl-n'), wd: h.querySelector('.cl-wd'), gr: h.querySelector('.cl-griglia'), info: tav.querySelector('.cl-info'), su: h.querySelector('.cl-su'), tav: tav, scorre: tav.querySelector('.cl-scorre'), dentro: tav.querySelector('.cl-dentro'), vass: tav.querySelector('.cl-vass'), sep: tav.querySelector('.cl-sep'), barra: tav.querySelector('.cl-barra p'), disfa: tav.querySelector('.cl-barra button') };
     el.disfa.addEventListener('click', disfa);
     /* dentro un progetto Panoramica e Linea del tempo stanno in fondo alla riga Elenco · Calendario · Tracker */
     var schede = S.radice && document.getElementById('ppViews');
@@ -306,44 +327,98 @@ function impianto() {
     }
     S.penne = {}; tema();
     ['*gomma', '*data', '*riposo', '*ai'].forEach(function (k) { penna(k); });
-    h.addEventListener('click', tocchi); griglia_(el.gr);
+    h.addEventListener('click', tocchi); el.info.addEventListener('click', tocchi); griglia_(el.gr);
 }
 var AZIONI = {
     pan: function () { foglioPanoramica(); }, lin: function () { foglioLinea('date'); }, oggi: function () { foglioOggi(); },
     prima: function () { vai(-1); }, dopo: function () { vai(1); }, disfa: disfa, ink: function () { foglioInchiostro(0); },
     mesi: function (v) {
         // dall'anno si torna al mese che si guardava (o a quello di oggi), non a gennaio
+        var a = S.mese;
         if (+v === 12 && S.vista !== 12) S.daMese = S.mese;
-        else if (+v !== 12 && S.vista === 12) { var m = S.daMese || meseDi(S.d.oggi); if (Math.floor(m / 12) === Math.floor(S.mese / 12)) S.mese = m; }
-        S.vista = +v; scrivi('mesi', v); vai(0);
+        else if (+v !== 12 && S.vista === 12) { var m = S.daMese || meseDi(S.d.oggi); if (Math.floor(m / 12) === Math.floor(S.mese / 12)) a = m; }
+        cambiaVista(+v, a);
     }
 };
 function tocchi(e) {
-    var b = e.target.closest('[data-a]'); if (!b || !S.host.contains(b)) return;
+    var b = e.target.closest('[data-a]'); if (!b || !(S.host.contains(b) || el.info.contains(b))) return;
     if (e.target.closest('a')) return;
     var f = AZIONI[b.getAttribute('data-a')]; if (f) f(b.getAttribute('data-v'));
 }
-function vai(verso) {
-    S.mese = S.vista === 12 ? Math.floor(S.mese / 12) * 12 + verso * 12 : S.mese + verso * S.vista;
-    disegna(); var f = finestra();
-    if (G(f.from) + 39 < S.d.da || primo(S.mese + S.vista) > S.d.a) { var st = S, mio = ++S.giro; chiama(API + '?ajax=cal', f).then(function (d) { if (S === st && mio === st.giro) { prendi(d); disegna(); } }).catch(guasto); }
+/* ---------------- andare a un mese ---------------- */
+function vai(verso) { var da = S.meta ? S.meta.m : S.mese; porta(S.vista === 12 ? Math.floor(da / 12) * 12 + verso * 12 : da + verso * S.vista, true); }
+/* la vista cambia: il rotolo riparte, da oggi (o dal mese che si guardava, se e' prima) */
+function cambiaVista(v, m) { S.vista = v; scrivi('mesi', v); S.primo = null; porta(m); }
+/* Il mese m in cima. Se e' il primo del rotolo si torna su, dove si vede anche quello che sta sopra; prima del primo il rotolo
+   ricomincia da li'. */
+function porta(m, piano) {
+    var v = S.vista, lontano = Math.abs(m - S.mese) > 3 * v; if (v === 12) m = Math.floor(m / 12) * 12;
+    if (S.primo === null || m < S.primo || m >= S.primo + ROTOLO - 2 * v) {
+        S.primo = m < S.primo && S.primo !== null ? m : Math.min(meseDi(S.d.oggi), m); if (m >= S.primo + ROTOLO - 2 * v) S.primo = m;
+        if (v === 12) S.primo = Math.floor(S.primo / 12) * 12; else if (v === 4 && (m - S.primo) % 2) S.primo--;
+        lontano = true;
+    }
+    S.mese = m; S.meta = null; disegna(); if (!S.rot) return;
+    var f = S.rot.file.filter(function (x) { return x.m <= m; }).pop(), y = f === S.rot.file[0] ? 0 : Math.max(0, Math.round(cima() + f.y));
+    piano = piano && !lontano && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (Math.abs(y - window.scrollY) > 1) { S.meta = { m: m, y: y, t: Date.now() }; window.scrollTo({ top: y, behavior: piano ? 'smooth' : 'instant' }); }
+    if (!piano) scorso();
+    carica();
+}
+/* a che punto della pagina il rotolo comincia a passare sotto il nome del mese (che resta fermo in cima) */
+function cima() { return el.gr.getBoundingClientRect().top + window.scrollY - fermo(); }
+function fermo() { return (parseFloat(getComputedStyle(el.su).top) || 0) + el.su.offsetHeight; }
+/* fin dove si vedono i mesi: sotto ci sono la riga della penna scelta e le penne */
+function fondo() { return S.vista === 1 ? el.info.getBoundingClientRect().top : el.tav.getBoundingClientRect().top + 30; }
+/* La pagina scorre: il nome in cima e' quello del mese che c'e' sotto, e si disegnano solo i mesi vicini */
+function scorso() {
+    if (!S || !S.d || !S.rot || !S.host.offsetParent) return;
+    var y = window.scrollY, c = cima(), o = y - c;
+    el.su.classList.toggle('fermo', o > -2);
+    if (S.meta && (Math.abs(S.meta.y - y) < 2 || Date.now() - S.meta.t > 1500)) S.meta = null;
+    if (!S.meta) {
+        var soglia = S.vista === 1 ? 30 : 14, f = S.rot.file[0]; S.rot.file.forEach(function (x) { if (x.y <= o + soglia) f = x; });
+        if (f.m !== S.mese) { S.mese = f.m; testa(); carica(); }
+    }
+    var v = vicini(); if (v !== S.vicini) griglia();
+}
+/* i mesi da disegnare: quelli sullo schermo e un po' piu' in la' */
+function vicini() {
+    var o = window.scrollY - cima(), a = o - 320, b = o + window.innerHeight + 260, q = S.rot.quad.filter(function (x) { return x.y + x.r * x.h > a && x.y - 60 < b; });
+    if (!q.length) q = S.rot.quad.slice(0, S.vista);
+    S.quadN = q; return q[0].m + '-' + q[q.length - 1].m;
+}
+/* i giorni arrivano dal server un anno per volta: quando si va piu' in la' si chiedono gli altri (in fila con le modifiche) */
+function carica() {
+    if (S.carico || !S.quad.length) return; var a = Math.min(S.quad[0].m, S.mese), b = Math.max(S.quad[S.quad.length - 1].m + 1, S.mese + S.vista);
+    if (S.vista === 12) a = S.mese;
+    if (primo(a) >= S.d.da && primo(b) <= S.d.a + 1) return;
+    var st = S; S.carico = true; manda('cal').then(function () { st.carico = false; });
 }
 
 function disegna() {
     if (!S || !S.d) return;
+    if (S.primo === null) S.primo = S.vista === 12 ? Math.floor(S.mese / 12) * 12 : S.mese;
     tema(); testa(); if (el.rec) recap();   // prima cio' che sta sopra: da li' si misura il posto
     var W = el.gr.clientWidth || S.host.clientWidth, alto = window.innerHeight, sopra = el.gr.getBoundingClientRect().top + window.scrollY;
     var giu = Math.max(0, Math.min(44, Math.max(756, Math.min(sopra, 380) + 506) - alto));   // schermo basso: le penne escono di meno
     S.giu = giu; el.tav.style.setProperty('--giu', giu + 'px');
-    S.quad = misura(W, S.vista, S.mese, Math.max(S.vista === 12 ? 420 : giu || S.radice ? 205 : 250, alto - Math.min(sopra, 380) - (S.vista === 1 ? 332 : 262) + giu));
-    var a = primo(S.mese), b = primo(S.mese + S.vista) - 1, memo = {}, di = function (id) { return memo[id] || (memo[id] = giorniDi(id, a, b)); };
-    var s = strati(S.quad, S.sel, di);
-    el.gr.style.height = altezza(S.quad) + 'px';
-    var flag = bandierine(S.sel), rip = riposi(S.quad, S.vista, a, b, flag);
-    el.gr.innerHTML = s.html + rip.html + numeri(S.quad, S.vista, s.accesi, flag, S.cursore, rip.giorni);
-    el.gr.classList.toggle('presa', !!S.arnese && S.vista !== 12);
-    info(); vassoio(); suggerimento();
+    var r = rotolo(W, Math.max(S.vista === 12 ? 420 : giu || S.radice ? 205 : 250, alto - Math.min(sopra, 380) - (S.vista === 1 ? 332 : 262) + giu));
+    el.gr.style.height = r.alt + 'px';
     el.info.hidden = S.vista > 1; el.disfa.hidden = S.vista === 1 || !S.annulla.length;   // con piu' mesi la riga sotto lascia il posto: annulla sta nella barra
+    el.tav.classList.toggle('uno', S.vista === 1);
+    griglia();
+    el.gr.classList.toggle('presa', scrive());
+    info(); vassoio(); suggerimento();
+}
+/* c'e' in mano qualcosa che lascia il segno: il dito non scorre, evidenzia */
+function scrive() { return S.vista !== 12 && ((S.arnese === 'penna' && !!S.sel) || S.arnese === 'gomma' || S.arnese === 'riposo'); }
+function griglia() {
+    S.vicini = vicini(); var quad = S.quad = S.quadN;
+    var a = primo(quad[0].m), b = primo(quad[quad.length - 1].m + 1) - 1, memo = {}, di = function (id) { return memo[id] || (memo[id] = giorniDi(id, a, b)); };
+    var s = strati(quad, S.sel, di), flag = bandierine(S.sel), rip = riposi(quad, S.vista, a, b, flag);
+    el.gr.innerHTML = S.rot.capi.filter(function (c) { return c.m >= quad[0].m && c.m <= quad[quad.length - 1].m; }).map(function (c) { return '<b class="cl-capom" style="top:' + c.y.toFixed(1) + 'px">' + (S.vista === 12 ? Math.floor(c.m / 12) : esc(nomeMese(c.m)) + (c.m % 12 ? '' : ' <small>' + Math.floor(c.m / 12) + '</small>')) + '</b>'; }).join('')
+        + s.html + rip.html + numeri(quad, S.vista, s.accesi, flag, S.cursore, rip.giorni);
 }
 function testa() {
     var m = S.mese, anno = Math.floor(m / 12), z = m + S.vista - 1;
@@ -411,7 +486,7 @@ function posa(k, x, y, w, fs, dietro, nome) {
 }
 function vassoio() {
     var r0 = S.host.getBoundingClientRect(), W = Math.min(r0.width + (window.innerWidth < 700 ? 24 : 0), window.innerWidth), left = Math.max(0, r0.left + r0.width / 2 - W / 2);
-    el.tav.style.left = left + 'px'; el.tav.style.width = W + 'px';
+    el.tav.style.left = left + 'px'; el.tav.style.width = W + 'px'; el.info.style.left = (r0.left - left) + 'px'; el.info.style.width = r0.width + 'px';
     var destra = W - 10 - 133, x = 10, x0 = 0, x1 = 0, k;
     for (k in S.penne) S.penne[k].dataset.on = '';
     if (!S.sel) radici().forEach(function (id) { posa(id, x, 34, 43, 12.5, 0, S.n[id].nome); x += 48; });
@@ -445,13 +520,15 @@ function prendiPenna(k) {
 }
 /* con uno strumento in mano il mese deve vedersi tutto: se le penne ne coprono un pezzo (schermi bassi), la pagina sale */
 function inVista() {
-    var sotto = (S.vista === 1 ? el.info : el.gr).getBoundingClientRect().bottom, penne_ = window.innerHeight - 252 + S.giu, capo_ = document.querySelector('header, .app-header, .hdr');
-    var cima = capo_ && getComputedStyle(capo_).position !== 'static' ? Math.max(0, capo_.getBoundingClientRect().bottom) : 0, su = Math.min(sotto - penne_, el.tit.parentNode.getBoundingClientRect().top - cima - 2);
+    if (!S.rot || S.vista === 12) return;
+    var q = S.rot.quad.filter(function (x) { return x.m >= S.mese && x.m < S.mese + S.vista; }).pop(); if (!q) return;
+    var g = el.gr.getBoundingClientRect().top, su = Math.min(g + q.y + q.r * q.h - fondo(), el.su.getBoundingClientRect().top - (parseFloat(getComputedStyle(el.su).top) || 0));
     if (su > 4) window.scrollBy({ top: su, behavior: 'smooth' });
 }
 
 /* ---------------- evidenziare, cancellare, toccare un giorno ---------------- */
 function giornoSotto(e) {
+    if (e.clientY > fondo() || e.clientY < el.su.getBoundingClientRect().bottom) return null;   // li' i mesi passano sotto
     var b = el.gr.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
     for (var i = 0; i < S.quad.length; i++) { var q = S.quad[i], c = Math.floor((x - q.x) / q.w), r = Math.floor((y - q.y) / q.h), p = primo(q.m), d = r * 7 + c - dow(p); if (c >= 0 && c < 7 && r >= 0 && r < q.r && d >= 0 && d < lungo(q.m)) return p + d; }
     return null;
@@ -498,25 +575,48 @@ function passa(q, d) {
     else if (riposa(d)) { if (!q.piu) mettiRiposo(d, false, q.r); }
     else segna(d, q.piu, q.c);
 }
-var tratto = null;
+var tratto = null, dita = {}, due = null;
+/* un secondo dito: non si evidenzia piu', si scorre. Quello che il primo aveva segnato torna com'era */
+function lascia() {
+    var q = tratto; tratto = null; if (!q || q.tocco) return;
+    applica(impacchetta(q.c, true)); Object.keys(q.r.prima).forEach(function (d) { if (q.r.prima[d] === null) delete S.d.tempo.giorni[d]; else S.d.tempo.giorni[d] = q.r.prima[d]; }); disegna();
+}
+function mezzo() { var k = Object.keys(dita); return k.reduce(function (n, i) { return n + dita[i]; }, 0) / k.length; }
+/* alzate le dita la pagina continua un po' da sola, sempre piu' piano */
+function scivola(v) { if (Math.abs(v) < 0.02 || due || tratto) return; var t0 = performance.now(); requestAnimationFrame(function (t1) { var dt = Math.min(40, Math.max(1, t1 - t0)); window.scrollBy({ top: v * dt, behavior: 'instant' }); scivola(v * Math.pow(0.996, dt)); }); }
+/* il dito tenuto vicino al bordo: la pagina va avanti da sola e i giorni che gli passano sotto si segnano */
+function bordo() {
+    var q = tratto; if (!q || q.tocco) return;
+    var giu_ = fondo() - 42, su_ = el.su.getBoundingClientRect().bottom + 30, y = q.ora.clientY, v = y > giu_ && y > q.y0 + 14 ? Math.min(1, (y - giu_) / 60) : y < su_ && y < q.y0 - 14 ? -Math.min(1, (su_ - y) / 60) : 0;
+    if (v) { window.scrollBy({ top: v * 9, behavior: 'instant' }); scorso(); sfiora(q.ora); }
+    requestAnimationFrame(bordo);
+}
+function sfiora(e) { var d = giornoSotto({ clientX: e.clientX, clientY: Math.max(el.su.getBoundingClientRect().bottom + 1, Math.min(fondo() - 1, e.clientY)) }); if (d === null || tratto.visti.has(d)) return; tratto.visti.add(d); passa(tratto, d); buzz(4); disegna(); }
 function griglia_(g) {
     g.addEventListener('pointerdown', function (e) {
-        if (e.button) return;
+        S.meta = null; if (e.button) return;
+        if (e.pointerType === 'touch' && scrive()) { dita[e.pointerId] = e.clientY; if (Object.keys(dita).length > 1) { lascia(); due = { y: mezzo(), v: 0, t: e.timeStamp }; return; } }
         if (S.vista === 12 || !S.arnese) { tratto = { tocco: true, x: e.clientX, y: e.clientY }; return; }
         var d = giornoSotto(e); if (d === null) return;
-        if (S.arnese === 'data' || (S.arnese === 'penna' && !S.sel)) { tratto = { tocco: true, x: e.clientX, y: e.clientY }; return; }
+        if (!scrive()) { tratto = { tocco: true, x: e.clientX, y: e.clientY }; return; }
         e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (x) {}
         /* Riposo: se si parte da un giorno che lo e' gia' lo si toglie, se no lo si mette */
-        tratto = { piu: S.arnese === 'penna', riposo: S.arnese === 'riposo', si: !riposa(d), r: { prima: {}, dopo: {} }, c: {}, visti: new Set([d]), era: S.arnese === 'penna' && dip(S.sel).has(d), d: d };
-        passa(tratto, d); buzz(4); disegna();
+        tratto = { piu: S.arnese === 'penna', riposo: S.arnese === 'riposo', si: !riposa(d), r: { prima: {}, dopo: {} }, c: {}, visti: new Set([d]), era: S.arnese === 'penna' && dip(S.sel).has(d), d: d, y0: e.clientY, ora: { clientX: e.clientX, clientY: e.clientY } };
+        passa(tratto, d); buzz(4); disegna(); requestAnimationFrame(bordo);
     });
     g.addEventListener('pointermove', function (e) {
+        if (due && e.pointerId in dita) {
+            dita[e.pointerId] = e.clientY; var m = mezzo(), dt = Math.max(1, e.timeStamp - due.t); window.scrollBy({ top: due.y - m, behavior: 'instant' });
+            due.v = 0.7 * due.v + 0.3 * (due.y - m) / dt; due.y = m; due.t = e.timeStamp; return;
+        }
         if (!tratto) return;
         if (tratto.tocco) { if (Math.abs(e.clientX - tratto.x) + Math.abs(e.clientY - tratto.y) > 12) tratto = null; return; }
-        var d = giornoSotto(e); if (d === null || tratto.visti.has(d)) return;
-        tratto.visti.add(d); passa(tratto, d); buzz(4); disegna();
+        tratto.ora = { clientX: e.clientX, clientY: e.clientY }; sfiora(e);
     });
+    /* si alza un dito dei due: da li' in poi l'altro non evidenzia, finche' non si alzano tutti */
+    var via_ = function (e) { if (!(e.pointerId in dita)) return false; delete dita[e.pointerId]; if (!due) return false; if (Object.keys(dita).length) due.y = mezzo(); else { var v = due.v; if (e.timeStamp - due.t > 60) v = 0; due = null; scivola(v); } return true; };
     g.addEventListener('pointerup', function (e) {
+        if (via_(e)) return;
         var q = tratto; tratto = null; if (!q) return;
         if (q.tocco) { toccaGiorno(giornoSotto(e), e); return; }
         if (q.riposo) { salvaRiposo(q.r); disegna(); return; }
@@ -525,11 +625,17 @@ function griglia_(g) {
         if (!q.piu) { var rip = S.d.nodi.filter(function (n) { return n.sett && (!S.sel || ramo(S.sel).indexOf(n.id) >= 0); }).filter(function (n) { var s = new Set(); q.visti.forEach(function (d) { ripete(n.id, d, d, s); }); return s.size; })[0]; if (rip && !impacchetta(q.c).length) toast(t('si_ripete', { n: rip.nome })); }
         salvaRiposo(q.r); salvaSegni(q.c); disegna();
     });
-    g.addEventListener('pointercancel', function () { var q = tratto; tratto = null; if (q && !q.tocco) { salvaRiposo(q.r); salvaSegni(q.c); disegna(); } });
+    g.addEventListener('pointercancel', function (e) { if (via_(e)) return; var q = tratto; tratto = null; if (q && !q.tocco) { salvaRiposo(q.r); salvaSegni(q.c); disegna(); } });
     /* con la tastiera: frecce per muoversi, Invio per toccare o evidenziare */
     g.addEventListener('keydown', function (e) {
         var m = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
-        if (m) { e.preventDefault(); S.cursore = S.cursore === undefined ? Math.max(primo(S.mese), Math.min(S.d.oggi, primo(S.mese + S.vista) - 1)) : S.cursore + m; if (S.cursore < primo(S.mese)) vai(-1); else if (S.cursore >= primo(S.mese + S.vista)) vai(1); else disegna(); return; }
+        if (m) {
+            e.preventDefault(); S.cursore = S.cursore === undefined ? Math.max(primo(S.mese), Math.min(S.d.oggi, primo(S.mese + S.vista) - 1)) : S.cursore + m;
+            var mm = meseDi(S.cursore); if (mm < S.primo || mm >= S.primo + ROTOLO) porta(mm); else disegna();
+            var q0 = S.rot.quad.filter(function (x) { return x.m === mm; })[0], y0 = el.gr.getBoundingClientRect().top + q0.y + Math.floor((S.cursore - primo(mm) + dow(primo(mm))) / 7) * q0.h, sotto = y0 + q0.h - fondo(), sopra = y0 - fermo() - 4;
+            if (sotto > 0) window.scrollBy({ top: sotto, behavior: 'instant' }); else if (sopra < 0) window.scrollBy({ top: sopra, behavior: 'instant' });
+            return;
+        }
         if ((e.key === 'Enter' || e.key === ' ') && S.cursore !== undefined) {
             e.preventDefault();
             if ((S.arnese === 'penna' && S.sel) || S.arnese === 'gomma' || S.arnese === 'riposo') { var q = { riposo: S.arnese === 'riposo', si: !riposa(S.cursore), piu: S.arnese === 'penna' && !dip(S.sel).has(S.cursore), c: {}, r: { prima: {}, dopo: {} } }; passa(q, S.cursore); salvaRiposo(q.r); salvaSegni(q.c); disegna(); } else toccaGiorno(S.cursore);
@@ -541,7 +647,7 @@ function toccaGiorno(d, e) {
     if (S.vista === 12) {
         var m = d !== null ? meseDi(d) : null;
         if (m === null && e) { var b = el.gr.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; S.quad.forEach(function (q) { if (x >= q.x && x < q.x + 7 * q.w && y >= q.y - 18 && y < q.y + 6 * q.h) m = q.m; }); }
-        if (m !== null) { S.vista = 1; scrivi('mesi', 1); S.mese = m; vai(0); } return;
+        if (m !== null) cambiaVista(1, m); return;
     }
     if (d === null) return;
     if (S.arnese === 'data') foglioData({ giorno: d, p: S.sel }); else foglioGiorno(d);
@@ -613,7 +719,7 @@ function foglioOggi() {
                 return '<div class="cl-salto"><p>' + esc(t('saltato', { h: hm(s.manca) })) + ' <b>' + esc(n.nome) + '</b>. ' + (a === null ? '' : esc(t('c_posto', { d: g }))) + '</p>' + (a === null ? '' : tasto('sp', s.p + '|' + s.a, esc(t('sposta_a', { d: g })), 'cl-pil blu')) + tasto('la', s.p, esc(t('lascia')), 'cl-pil') + '</div>';
             }).join('');
     }, {
-        x: chiudi, ap: function (v) { S.sel = +v; S.arnese = null; S.mese = meseDi(S.d.oggi); chiudi(); },
+        x: chiudi, ap: function (v) { S.sel = +v; S.arnese = null; chiudi(); porta(meseDi(S.d.oggi)); },
         sp: function (v) { v = v.split('|'); salta(+v[0], 'move', v[1]); }, la: function (v) { salta(+v, 'leave'); }
     });
 }
@@ -892,7 +998,7 @@ function foglioLinea(che) {
         nuova: function () { foglioData({ giorno: S.d.oggi, p: S.sel, torna: function () { foglioLinea('date'); }, nuova: true }); }, ap: function (v) { S.sel = +v; S.arnese = null; S.mese = meseDi(lun + 3); chiudi(); }, giorno: function (v) { foglioGiorno(+v); },
         ev: function (v) { var e = S.d.eventi.filter(function (x) { return x.id === +v; })[0]; if (e) foglioData({ ev: e, torna: function () { foglioLinea('date'); } }); }, pr: function (v) { foglioScadenza(+v, campo, function () { foglioLinea('date'); }); }
     });
-    function vediSett() { foglioAperto.rifai(); if (lun < S.d.da || lun + 6 > S.d.a) { S.mese = meseDi(lun); vai(0); } }
+    function vediSett() { foglioAperto.rifai(); if (lun < S.d.da || lun + 6 > S.d.a) porta(meseDi(lun)); }
 }
 /* la scadenza o l'obiettivo di un progetto */
 function foglioScadenza(id, campo, torna) {
@@ -912,7 +1018,7 @@ function foglioPerMe() {
         /* i giorni nuovi, coi padri: quelli gia' evidenziati restano */
         var nuovi = {}; ids.forEach(function (id) { var gg = p.giorni[id].map(G); for (var a = +id, g = 0; a && g++ < 30; a = padre(a)) { nuovi[a] = nuovi[a] || new Set(); gg.forEach(function (d) { nuovi[a].add(d); }); } });
         var mese = p.primo ? meseDi(G(p.primo)) : meseDi(S.d.oggi), ultimo = p.ultimo ? meseDi(G(p.ultimo)) : mese;
-        var tieni = function () { var c = {}; Object.keys(nuovi).forEach(function (id) { c[id] = { piu: new Set(), meno: new Set() }; nuovi[id].forEach(function (d) { if (!dip(id).has(d)) { c[id].piu.add(d); dip(id).add(d); } }); }); if (p.primo) S.mese = Math.max(meseDi(S.d.oggi), Math.min(S.mese, ultimo)); salvaSegni(c); buzz(20); chiudi(); };
+        var tieni = function () { var c = {}; Object.keys(nuovi).forEach(function (id) { c[id] = { piu: new Set(), meno: new Set() }; nuovi[id].forEach(function (d) { if (!dip(id).has(d)) { c[id].piu.add(d); dip(id).add(d); } }); }); salvaSegni(c); buzz(20); chiudi(); if (p.primo && S.mese > ultimo) porta(ultimo); };
         var c0 = p.corti[0], n0 = c0 && S.n[c0.id], ricco = radici().filter(function (id) { return resta(id); }).sort(function (a, b) { return resta(b) - resta(a); })[0];
         if (p.manca >= 30 && c0) {
             foglio(function () {
@@ -946,6 +1052,8 @@ function apri(host, radice) {
     var st = S; impianto();
     return chiama(API + '?ajax=cal', finestra()).then(function (d) { if (S !== st) return; prendi(d); disegna(); }).catch(guasto);
 }
+window.addEventListener('scroll', function () { if (S && S.d && !S.attesa) { var st = S; S.attesa = true; requestAnimationFrame(function () { st.attesa = false; if (S === st) scorso(); }); } }, { passive: true });
+['wheel', 'touchstart'].forEach(function (n) { window.addEventListener(n, function () { if (S) S.meta = null; }, { passive: true }); });
 var ridis = null;
 window.addEventListener('resize', function () { clearTimeout(ridis); ridis = setTimeout(function () { if (S && S.d && S.host.offsetParent) { disegna(); if (foglioAperto && foglioAperto.rifai) foglioAperto.rifai(); } }, 80); });
 /* tornando sulla pagina dopo un po' (o il giorno dopo) i minuti possono essere cambiati */
