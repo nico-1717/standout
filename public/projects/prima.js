@@ -14,8 +14,7 @@ if (!D || !C) return;
 function t(k, v) { return window.T('prima.' + k, v); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms || 8); } catch (e) {} }
-/* 2468h 24m, come nel resto della pagina */
-function hm(s) { var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return s <= 0 ? '0m' : h ? h + 'h' + (m ? ' ' + m + 'm' : '') : m ? m + 'm' : '<1m'; }
+var hm = C.hm;
 
 /* ---------------- i progetti ---------------- */
 var N = {}, K = {};
@@ -33,19 +32,10 @@ var IC = { stella: '<path d="M12 3.4l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7
 function ic(n, s, w, pieno) { return '<svg aria-hidden="true" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="' + (pieno ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="' + (w || 2.4) + '" stroke-linecap="round" stroke-linejoin="round">' + IC[n] + '</svg>'; }
 function via(s) { return '<svg aria-hidden="true" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg>'; }
 
-/* ---------------- l'onda ---------------- */
-var S = true, uno = 0;
+var S = true;
 function f1(x) { return Math.round(x * 10) / 10; }
-/* v = le settimane; w, h = la misura; sotto = quanto resta pieno sotto l'onda; f = fin dove si e' arrivati (0…1) */
-function onda(v, w, h, sotto, f, c, tratto) {
-    var m = Math.max.apply(null, v), hh = h - sotto, n = v.length - 1, Y = function (x) { return hh - 4 - (m ? x / m : 0) * (hh - 8); };
-    var d = 'M0 ' + f1(Y(v[0])); for (var i = 1; i <= n; i++) { var xm = f1((i - 0.5) * w / n); d += 'C' + xm + ' ' + f1(Y(v[i - 1])) + ' ' + xm + ' ' + f1(Y(v[i])) + ' ' + f1(i * w / n) + ' ' + f1(Y(v[i])); }
-    var x = f * n, k = Math.min(Math.floor(x), n - 1), q = x - k, e = q * q * (3 - 2 * q), y = Y(v[k]) * (1 - e) + Y(v[k + 1]) * e, id = 'pfo' + (++uno), piena = d + 'L' + w + ' ' + h + 'L0 ' + h + 'Z', T_ = C.tinta(c);
-    return { y: y, svg: '<svg class="pf-onda" aria-hidden="true" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '"><path d="' + piena + '" fill="' + c + '" opacity="' + (S ? 0.2 : 0.22) + '"/><path d="' + d + '" fill="none" stroke="' + c + '" stroke-opacity=".6" stroke-width="' + tratto + '" stroke-linecap="round"/>'
-        + (f > 0 ? '<clipPath id="' + id + '"><rect width="' + f1(w * f) + '" height="' + h + '"/></clipPath><g clip-path="url(#' + id + ')"><path d="' + piena + '" fill="' + T_.pieno + '"/><path d="' + d + '" fill="none" stroke="' + (S ? C.mix(c, '#ffffff', 0.85) : T_.pieno) + '" stroke-width="' + (tratto + 0.4) + '"/></g>' : '') + '</svg>' };
-}
-/* le settimane ammorbidite con quelle accanto: chi studia a singhiozzo ha un'onda, non degli spilli */
-function settimane(id) { var v = D.w[id] || [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; return v.map(function (x, i) { return ((i ? v[i - 1] : x) + 2 * x + (i < 11 ? v[i + 1] : x)) / 4; }); }
+function onda(v, w, h, sotto, f, c, tratto) { return C.onda(v, w, h, sotto, f, c, tratto, S); }
+function settimane(id) { return D.w[id] || [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; }
 function questa(id) { return (D.w[id] || [])[11] || 0; }
 
 /* =====================================================================
@@ -72,14 +62,7 @@ function grande(id, W) {
         + '<div class="pf-campo" style="height:' + ALTA + 'px"><a class="pf-tutta" href="' + apri(id) + '" tabindex="-1" aria-hidden="true"></a>' + o.svg + pz
         + '<button type="button" class="pf-punto" data-f="punto" style="left:' + f1(Math.max(14, Math.min(W - 14, W * f))) + 'px;top:' + f1(o.y) + 'px;--c:' + n.colore + '" aria-label="' + esc(t('n_di_m', { n: fatti, m: F.length })) + '"' + (F.length ? '' : ' disabled') + '><i></i></button></div></section>';
 }
-/* un nome lungo si rimpicciolisce finche' sta su una riga; se non basta va a capo */
-function nomiGrandi() {
-    host.querySelectorAll('.pf-nome').forEach(function (r) {
-        var b = r.querySelector('b'), a = b.parentNode; b.classList.remove('lungo'); b.style.fontSize = '';
-        for (var z = 54; z >= 34 && b.scrollWidth > a.clientWidth; z -= 2) b.style.fontSize = z + 'px';
-        if (b.scrollWidth > a.clientWidth) b.classList.add('lungo');
-    });
-}
+function nomiGrandi() { host.querySelectorAll('.pf-nome').forEach(function (r) { var b = r.querySelector('b'); C.adatta(b, b.parentNode.clientWidth, 54, 34); }); }
 function punti() {
     var n = D.radici.length; if (n < 2) return '';
     var a = Math.max(0, Math.min(ora - 4, n - 9)), z = Math.min(n, a + 9), h = '';

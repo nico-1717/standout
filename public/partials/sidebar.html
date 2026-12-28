@@ -38,12 +38,14 @@
             background: var(--sb-bg);
             -webkit-backdrop-filter: blur(30px) saturate(1.7);
             backdrop-filter: blur(30px) saturate(1.7);
-            box-shadow: 14px 0 44px rgba(0, 0, 0, .38);
             display: flex; flex-direction: column;
             transform: translateX(-105%);
             -webkit-user-select: none; user-select: none;
             font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif;
         }
+
+        /* l'ombra c'e' solo mentre si vede: da chiuso macchiava di scuro il bordo sinistro delle pagine */
+        html:has(.sb-scrim.sb-visible) .sidebar { box-shadow: 14px 0 44px rgba(0, 0, 0, .38); }
 
         .sidebar *,
         .sidebar *::before,

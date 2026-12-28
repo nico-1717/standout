@@ -68,3 +68,34 @@ function prog_prima_dati(int $uid, array $byId, array $tot, array $radici, int $
     return ['nodi' => $nodi, 'radici' => array_values($radici), 'primo' => $primo, 'w' => (object)$w, 'pref' => $pref, 'd7' => (object)$d7,
             'oggi' => (object)$fare, 'ordina' => prog_ha_ordine_preferiti()];
 }
+
+/** L'onda di un progetto qualunque: i secondi delle ultime 12 settimane, sotto-progetti compresi. */
+function prog_onda(int $uid, array $byId, int $id): array {
+    $figli = []; foreach ($byId as $x => $p) $figli[(int)($p['parent_id'] ?? 0)][] = (int)$x;
+    $ramo = [$id]; for ($i = 0; $i < count($ramo) && $i < 5000; $i++) foreach ($figli[$ramo[$i]] ?? [] as $k) $ramo[] = $k;
+    $dentro = array_flip($ramo); $oggi = date('Y-m-d'); $w = array_fill(0, 12, 0);
+    $lun = date('Y-m-d', strtotime($oggi . ' 12:00:00 -' . ((int)date('N') - 1 + 77) . ' day'));
+    foreach (sec_all("SELECT project_id, FLOOR(DATEDIFF(DATE(start_time), ?) / 7) AS s, SUM(duration_seconds) AS n FROM pomodoro_sessions
+                       WHERE user_id = ? AND project_id IS NOT NULL AND start_time >= ? GROUP BY project_id, s", [$lun, $uid, $lun], 'sis') as $r)
+        if (isset($dentro[(int)$r['project_id']]) && isset($w[(int)$r['s']])) $w[(int)$r['s']] += (int)$r['n'];
+    return $w;
+}
+
+/** Le carte di un mazzo con quelli che ha dentro, e quante sono da ripassare: ['carte' => n, 'ripasso' => n]. */
+function prog_mazzo_conta(int $uid, int $mazzo): array {
+    require_once __DIR__ . '/fc/fc_type.php';
+    require_once __DIR__ . '/fc/fc_vocab_gioco.php';
+    $figli = []; $suoi = [];
+    foreach (sec_all("SELECT id, parent_id FROM fc_study_decks WHERE user_id = ?", [$uid], 'i') as $r) { $figli[(int)($r['parent_id'] ?? 0)][] = (int)$r['id']; $suoi[(int)$r['id']] = true; }
+    if (!isset($suoi[$mazzo])) return ['carte' => 0, 'ripasso' => 0];
+    $ramo = [$mazzo]; for ($i = 0; $i < count($ramo) && $i < 2000; $i++) foreach ($figli[$ramo[$i]] ?? [] as $k) $ramo[] = $k;
+    $padri = array_map(fn($r) => (int)$r['id'], sec_all("SELECT id FROM fc_study_cards WHERE category_id IN (" . implode(',', array_fill(0, count($ramo), '?')) . ")", $ramo));
+    if (!$padri) return ['carte' => 0, 'ripasso' => 0];
+    $sotto = array_map(fn($r) => (int)$r['id'], sec_all("SELECT id_child AS id FROM fc_study_subcards WHERE parent_id IN (" . implode(',', array_fill(0, count($padri), '?')) . ")", $padri));
+    $titoli = fcv_titoli_studio($uid); $n = 0; $rip = 0;
+    foreach (fcv_stats_carte($padri, $sotto) as $k => $st) {
+        if (isset($titoli[$k])) continue;
+        $n++; if (fcv_da_ripassare(fcv_livello($st['c'], $st['w'], $st['u']))) $rip++;
+    }
+    return ['carte' => $n, 'ripasso' => $rip];
+}

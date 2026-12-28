@@ -273,6 +273,13 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === 'toggle_favorite') {
     die(json_encode(['ok' => true, 'favorite' => $val === 1]));
 }
 
+/* Quante carte ha il mazzo collegato e quante sono da ripassare: lo chiede il menu del progetto. */
+if (isset($_GET['ajax']) && $_GET['ajax'] === 'mazzo_conta') {
+    header('Content-Type: application/json');
+    echo json_encode(['ok' => true] + prog_mazzo_conta((int)$utente_corrente['id'], sec_int($_POST['id'] ?? 0, 0)));
+    exit;
+}
+
 /* I preferiti trascinati nella finestra della stella: tutti, nell'ordine nuovo. */
 if (isset($_GET['ajax']) && $_GET['ajax'] === 'ordina_preferiti') {
     header('Content-Type: application/json');
@@ -1119,7 +1126,7 @@ function prog_render_row($node, &$childrenOf, &$totalMemo, $depth = 0, $pomoInCo
     ?>
     <div class="pr-row-wrap" data-id="<?php echo $id; ?>" data-parent="<?php echo (int)($node['parent_id'] ?? 0); ?>" style="--row-color:<?php echo sec_h($color); ?>;">
         <div class="pr-row" data-id="<?php echo $id; ?>">
-            <div class="pr-row-content">
+            <div class="pr-row-content<?php echo $haMeta ? ' ha-meta' : ''; ?>">
                 <?php if ($hasChildren): ?>
                 <button type="button" class="pr-arrow<?php echo $aperto ? ' open' : ''; ?>" data-on-click="event.stopPropagation(); prToggleChildren(<?php echo $id; ?>, this)" aria-label="<?php te('progetti.apri_chiudi_sotto'); ?>" aria-expanded="<?php echo $aperto ? 'true' : 'false'; ?>">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
@@ -1217,6 +1224,8 @@ function prog_render_row($node, &$childrenOf, &$totalMemo, $depth = 0, $pomoInCo
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/progetti.css?v=<?php echo @filemtime(__DIR__ . '/progetti.css') ?: 1; ?>">
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/piano.css?v=<?php echo @filemtime(__DIR__ . '/piano.css') ?: 1; ?>">
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/prima.css?v=<?php echo @filemtime(__DIR__ . '/prima.css') ?: 1; ?>">
+<?php if (!$viewAll): ?><link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/progetto.css?v=<?php echo @filemtime(__DIR__ . '/progetto.css') ?: 1; ?>"><?php endif; ?>
+
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/calendario.css?v=<?php echo @filemtime(__DIR__ . '/calendario.css') ?: 1; ?>">
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/tracker.css?v=<?php echo @filemtime(__DIR__ . '/tracker.css') ?: 1; ?>">
 <?php
@@ -1229,7 +1238,7 @@ echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tra
 ?>
 <script src="../fc/fc_parser.js?v=<?php echo time(); ?>"></script>
 </head>
-<body class="<?php echo ($viewAll ? 'pf-nuova ' : '') . ($viewCal ? 'pr-vista-cal' : ''); ?>">
+<body class="pf-nuova<?php echo ($viewAll ? '' : ' pg-nuova') . ($viewCal ? ' pr-vista-cal' : ''); ?>">
 
 <?php if ($viewAll): ?>
 <?php /* La prima pagina e il calendario: in cima si cerca un progetto; accanto le impostazioni e il profilo. */ ?>
@@ -1249,38 +1258,21 @@ echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tra
     </div>
 </div>
 <?php else: ?>
-<div class="app-header">
-    <!-- Sopra il nome della pagina e i due comandi che valgono per tutta la
-         pagina (scadenze e impostazioni), sotto le pastiglie: «Tutti» e poi i
-         progetti. Il tasto ☰ del cassetto non c'è più: «Tutti» fa la stessa
-         cosa, meglio, e due modi per arrivare allo stesso elenco facevano solo
-         esitare. -->
-    <div class="hdr-row1">
-        <div class="hdr-title"><?php te('progetti.progetti'); ?></div>
-        <div class="hdr-tools">
-            <button type="button" class="hdr-tool" data-on-click="prOpenDatesView()"
-                    aria-label="<?php te('progetti.scadenze_e_obiettivi'); ?>" title="<?php te('progetti.scadenze_e_obiettivi'); ?>">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8.5 3v4M15.5 3v4"/></svg>
-            </button>
-            <button type="button" class="hdr-tool" id="prOpzBtn" data-on-click="prOpenOpzioni()"
-                    aria-label="<?php te('progetti.impostazioni'); ?>" title="<?php te('progetti.impostazioni'); ?>">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></svg>
-            </button>
-            <?php /* pallino del profilo, in fila con i pulsanti dell'intestazione */ $fr_widget_inline = true; include __DIR__ . '/../partials/notifiche_widget.php'; ?>
-        </div>
+<?php /* Un progetto (e i preferiti): si torna indietro a sinistra, la stella e i tre puntini a destra. I progetti sopra sono
+         anche il posto dove lasciare una riga trascinata: finisce dentro di loro. */ ?>
+<div class="app-header pf-testa pg-testa">
+    <div class="pf-cima">
+        <nav class="pg-su" id="pgSu" aria-label="<?php te('prima.indietro'); ?>">
+            <a href="progetti.php?view=all"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><?php te('prima.progetti'); ?></a>
+            <?php if ($selectedProject) foreach ($ancestorChain as $anc): ?>
+            <i aria-hidden="true">/</i><a class="pr-crumb" href="progetti.php?id=<?php echo (int)$anc['id']; ?>" data-drop-id="<?php echo (int)$anc['id']; ?>"><?php echo sec_h($anc['name']); ?></a>
+            <?php endforeach; ?>
+        </nav>
+        <?php if ($selectedProject): ?>
+        <button type="button" class="hdr-tool pg-stella" id="pgStella" aria-pressed="<?php echo (int)($selectedProject['is_favorite'] ?? 0) === 1 ? 'true' : 'false'; ?>" aria-label="<?php te('prima.preferito'); ?>"></button>
+        <button type="button" class="hdr-tool" id="pgPiu" aria-haspopup="dialog" aria-label="<?php te('prima.altro'); ?>"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button>
+        <?php endif; ?>
     </div>
-    <?php if (!empty($rootProjects)): ?>
-    <nav class="hdr-root-pills" id="hdrRootPills">
-        <a class="hdr-root-pill hdr-pill-all<?php echo $viewAll ? ' active' : ''; ?>" href="progetti.php?view=all"><?php te('progetti.tutti'); ?></a>
-        <?php foreach ($rootProjects as $rp):
-            $rpColor = (!empty($rp['color']) && preg_match('/^#[0-9A-Fa-f]{6}$/', $rp['color'])) ? $rp['color'] : '#8E8E93';
-            $rpCls = ((int)$rp['id'] === $selectedId) ? ' active' : (((int)$rp['id'] === $selectedRootId && $selectedId) ? ' active-faded' : '');
-        ?>
-        <a class="hdr-root-pill<?php echo $rpCls; ?>" style="--pill-color:<?php echo sec_h($rpColor); ?>;" data-pill-id="<?php echo (int)$rp['id']; ?>"
-           href="progetti.php?id=<?php echo (int)$rp['id']; ?>"><span class="hdr-root-pill-dot"></span><span class="pill-name"><?php echo sec_h($rp['name']); ?></span></a>
-        <?php endforeach; ?>
-    </nav>
-    <?php endif; ?>
 </div>
 <?php endif; ?>
 
@@ -1362,18 +1354,6 @@ echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tra
     $selId = (int)$selectedProject['id'];
     $selTot = (int)($figliTot[$selId] ?? 0); $selFatti = (int)($figliFatti[$selId] ?? 0);
 ?>
-    <?php if (!empty($ancestorChain)): ?>
-    <div class="pr-crumbs">
-        <?php foreach ($ancestorChain as $anc):
-            $ancColor = (!empty($anc['color']) && preg_match('/^#[0-9A-Fa-f]{6}$/', $anc['color'])) ? $anc['color'] : '#8E8E93';
-        ?>
-        <a class="pr-crumb" style="--crumb-color:<?php echo sec_h($ancColor); ?>;" href="progetti.php?id=<?php echo (int)$anc['id']; ?>" data-drop-id="<?php echo (int)$anc['id']; ?>">
-            <span class="pr-crumb-dot"></span><?php echo sec_h($anc['name']); ?>
-        </a>
-        <span class="pr-crumb-sep">›</span>
-        <?php endforeach; ?>
-    </div>
-    <?php endif; ?>
 
     <?php
 /* ==========================================================================
@@ -1445,122 +1425,7 @@ if ($deckProprio) {
     foreach ($selectedTree['children'] ?? [] as $fc) { if (!empty($fc['children'])) { $vuoiFigliAperti = true; break; } }
 
 ?>
-    <?php
-    /* ======================================================================
-       LA SCHEDA DEL PROGETTO
-       Il nome, una riga grigia con quello che serve sapere, la barra di quanto
-       è fatto, la nota e due pulsanti: Concentrati (l'unica cosa colorata
-       della pagina) e Aggiungi. Tutto il resto — colore, preferito, date,
-       deck, attività, selezione, griglia, elimina — sta nel menu ⋯.
-       Prima c'erano tre etichette tratteggiate, quattro tondi, un riquadro
-       con l'orologio e una barra laterale colorata: ognuno a suo modo chiedeva
-       attenzione, e la pagina sembrava disordinata anche quando non lo era.
-       ====================================================================== */
-    ?>
-    <div class="pr-hero" style="--accent:<?php echo sec_h($accent); ?>; --accent-ink:<?php echo prog_inchiostro($accent); ?>;">
-        <div class="pr-hero-top">
-            <button type="button" class="pr-check pr-check-<?php echo sec_h($selectedProject['stato']); ?>" data-id="<?php echo $selId; ?>" aria-label="<?php te('progetti.cambia_stato'); ?>">
-                <svg class="pr-ic-empty" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9.5"/></svg>
-                <svg class="pr-ic-done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="currentColor"/><path d="M7.6 12.4l3 3 5.8-6.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <svg class="pr-ic-planned" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v4.8l3 2" stroke-linecap="round"/></svg>
-            </button>
-            <div class="pr-hero-title-wrap">
-                <span class="pr-hero-title<?php echo $selectedProject['stato'] === 'completed' ? ' pr-name-done' : ''; ?>"><?php
-                    /* Il nome si modifica scrivendoci sopra. */
-                    echo '<span class="pr-hero-name" id="prHeroName" contenteditable="true" spellcheck="false"'
-                       . ' data-id="' . $selId . '"'
-                       . ' data-prima="' . sec_h($selectedProject['name']) . '">'
-                       . sec_h($selectedProject['name']) . '</span>';
-                ?></span>
-                <svg class="pr-hero-star" id="prHeroStar" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"<?php echo $heroFav ? '' : ' hidden'; ?>><path d="M12 4.2l2.3 4.9 5.2.7-3.8 3.7 1 5.3-4.7-2.6-4.7 2.6 1-5.3-3.8-3.7 5.2-.7z"/></svg>
-            </div>
-            <?php /* Concentrati: un tondo del colore del progetto accanto al ⋯, come
-                     il play di un lettore. Quando il pomodoro di questo progetto è
-                     in corso diventa una pastiglia col tempo che scorre. */ ?>
-            <button type="button" class="pr-focus<?php echo isset($pomoRamo[$selId]) ? ' is-live' : ''; ?><?php echo $dailyMin > 0 ? ' is-daily' . ($dailyFatto ? ' is-done' : '') : ''; ?>"<?php
-                echo $dailyMin > 0
-                    ? ' data-daily-min="' . $dailyMin . '" data-daily-id="' . $selId . '" data-on-click="prDailyApri()"'
-                    : $statsHero; ?> aria-label="<?php te('progetti.concentrati'); ?>" title="<?php te('progetti.concentrati'); ?>">
-                <?php if (isset($pomoRamo[$selId])): ?>
-                <i class="pr-act-live"></i><span data-pomo-live><?php echo sec_h(prog_tempo_vivo($pomoAttivo)); ?></span>
-                <?php elseif ($dailyMin > 0 && $dailyFatto): ?>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
-                <?php else: ?>
-                <?php echo prog_timer_svg(); ?>
-                <?php endif; ?>
-            </button>
-            <button type="button" class="pr-more-btn" data-on-click="prApriAltro()" aria-label="<?php te('progetti.altro'); ?>" title="<?php te('progetti.altro'); ?>">
-                <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18.5" cy="12" r="1.8"/></svg>
-            </button>
-        </div>
-
-        <?php
-        /* La riga grigia: solo quello che c'è. Le date e il tempo si toccano
-           per cambiarli o vederli; quello che manca si aggiunge dal menu ⋯,
-           invece di stare qui come tre etichette tratteggiate vuote. */
-        $haMetaHero = $dTag || $totDur !== '' || $deckStato === 'proprio' || $deckStato === 'ereditato' || $corsoHero;
-        ?>
-        <?php if ($haMetaHero): ?>
-        <div class="pr-hero-meta">
-            <?php foreach ($dTag as $dt): ?>
-            <button type="button" class="pr-hm pr-hm-link pr-md-<?php echo sec_h($dt['status']); ?>"
-                    data-valore="<?php echo sec_h($selectedProject[$dt['campo'] === 'scadenza' ? 'data_scadenza' : 'data_obiettivo'] ?? ''); ?>"
-                    data-on-click="prScegliData(<?php echo $selId; ?>, '<?php echo $dt['campo']; ?>', this)"><?php
-                echo sec_h(t($dt['campo'] === 'scadenza' ? 'progetti.meta_scadenza' : 'progetti.meta_obiettivo', ['d' => $dt['label']]));
-            ?></button>
-            <?php endforeach; ?>
-            <?php if ($totDur !== ''): ?><button type="button" class="pr-hm pr-hm-link"<?php echo $statsHero; ?>><?php echo sec_h(t('progetti.tempo_concentrazione', ['t' => $totDur])); ?></button><?php endif; ?>
-            <?php if ($corsoHero && $deckStato === 'nessuno'): ?>
-            <a class="pr-hm pr-hm-link pr-hm-deck" href="../fc/fc_decks.php?course=<?php echo (int)$corsoHero['id']; ?>"><img src="<?php echo sec_h($corsoHero['flag']); ?>" alt="" width="13" height="13"><?php echo sec_h($corsoHero['nome']); ?></a>
-            <?php elseif ($deckStato === 'proprio'): ?>
-            <button type="button" class="pr-hm pr-hm-link pr-hm-deck" data-on-click="prScegliDeck(<?php echo $selId; ?>, <?php echo (int)$deckDati['id']; ?>)">
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg><?php echo sec_h($deckDati['name']); ?>
-            </button>
-            <?php elseif ($deckStato === 'ereditato'): ?>
-            <span class="pr-hm pr-hm-deck pr-hm-eredit" title="<?php te('progetti.deck_dal_padre'); ?>">
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg><?php echo sec_h($deckDati['name']); ?>
-            </span>
-            <?php endif; ?>
-        </div>
-        <?php endif; ?>
-        <?php if ($selTot > 0): ?>
-        <div class="pr-hero-bar" role="progressbar" aria-valuemin="0" aria-valuemax="<?php echo $selTot; ?>" aria-valuenow="<?php echo $selFatti; ?>"><i style="width:<?php echo (int)round($selFatti * 100 / $selTot); ?>%"></i></div>
-        <?php endif; ?>
-
-        <div class="pr-hero-todo<?php echo $heroTodo ? '' : ' pr-hidden'; ?>" id="prHeroTodo"></div>
-        <?php /* l'interruttore delle attività vive nel menu ⋯: qui resta il suo stato */ ?>
-        <button type="button" id="prTodoBtn" class="<?php echo $heroTodo ? 'is-on' : ''; ?>" data-project="<?php echo $selId; ?>" hidden></button>
-
-        <!-- La nota: piena si legge e si apre con un tocco lungo (un tocco
-             semplice a metà lettura aprirebbe la tastiera); vuota è una riga
-             chiara «Aggiungi una nota» che si apre con un tocco, perché lì non
-             c'è niente da leggere. -->
-        <div class="pr-hero-note<?php echo $heroNote === '' ? ' pr-nota-vuota' : ' raw-text-content'; ?>"
-             id="prNota" data-id="<?php echo $selId; ?>"
-             data-raw="<?php echo $heroNote; ?>"><?php
-            if ($heroNote === '') te('progetti.aggiungi_nota');
-        ?></div>
-        <div class="pr-nota-edit" id="prNotaEdit" hidden>
-            <?php
-                $ft_editor_id = 'prNotaEditor';
-                $ft_field = 'prNotaField';
-                $ft_raw = $selectedProject['note'] ?? '';
-                $ft_placeholder = t('progetti.scrivi_nota');
-                $ft_open = false;
-                include __DIR__ . '/../partials/format_toolbar.php';
-            ?>
-        </div>
-        <?php /* LE TRE VISTE DEL PROGETTO: Elenco (i sotto-progetti), Calendario e
-                 Tracker. Stanno dentro la scheda in alto, sotto la nota, in
-                 una riga quieta. Il Calendario lo disegna calendario.js dentro
-                 #ppHost; l'Elenco e' tutto il resto della pagina, che il CSS
-                 nasconde mentre se ne guarda un'altra. */ ?>
-        <nav class="pp-views" id="ppViews" aria-label="<?php te('piano.v_elenco'); ?>">
-            <button type="button" data-pp="list" class="on"><?php te('piano.v_elenco'); ?></button>
-            <button type="button" data-pp="cal"><?php te('piano.v_calendario'); ?></button>
-            <button type="button" data-pp="trk"><?php te('tracker.tab'); ?></button>
-        </nav>
-    </div>
+    <?php /* il nome, l'onda, la nota e le schede */ include __DIR__ . '/progetto_capo.php'; ?>
 
     <div id="ppHost" data-project="<?php echo $selId; ?>"></div>
     <div id="trkHost" data-project="<?php echo $selId; ?>"></div>
@@ -1578,12 +1443,14 @@ if ($deckProprio) {
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M7.8 12.2l2.9 2.9 5.6-6"/></svg>
             </button>
             <?php endif; ?>
-            <button type="button" class="pr-lab-btn" id="prVistaBtn" data-on-click="prAltroVista()"
-                    aria-label="<?php te('progetti.mostra_griglia'); ?>" title="<?php te('progetti.mostra_griglia'); ?>"></button>
             <?php if ($vuoiFigliAperti): ?>
             <button type="button" class="pr-lab-btn" id="prRamiBtn" data-on-click="prFoldAll()"
                     aria-label="<?php te('progetti.chiudi_tutto'); ?>" title="<?php te('progetti.chiudi_tutto'); ?>"></button>
             <?php endif; ?>
+            <span class="pg-pil" id="prVistaPil" role="group">
+                <button type="button" data-vista="list" data-on-click="prSetViewMode('list')" aria-label="<?php te('prima.elenco'); ?>" title="<?php te('prima.elenco'); ?>"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6.5h12M8 12h12M8 17.5h12M4 6.5h.01M4 12h.01M4 17.5h.01"/></svg></button>
+                <button type="button" data-vista="grid" data-on-click="prSetViewMode('grid')" aria-label="<?php te('prima.griglia'); ?>" title="<?php te('prima.griglia'); ?>"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></button>
+            </span>
         </span>
     </div>
     <?php endif; ?>
@@ -1645,92 +1512,8 @@ if ($deckProprio) {
         </a>
         <?php endforeach; ?>
     </div>
+    <button type="button" class="pr-add-line pg-giu" data-on-click="prAggiungi(<?php echo $selId; ?>)"><span class="pr-add-ic"><?php echo prog_piu_svg(); ?></span><span><?php te('progetti.aggiungi_un_sotto'); ?></span></button>
     <?php endif; ?>
-
-    <?php
-    /* ======================================================================
-       IL MENU ⋯
-       Tutto quello che si fa di rado, in un posto solo e con le parole: prima
-       erano tondi senza scritte e etichette tratteggiate sparse nella scheda.
-       ====================================================================== */
-    $altroVal = function ($campo) use ($selectedProject) {
-        $v = $selectedProject[$campo] ?? '';
-        return $v ? prog_data_breve($v) : t('progetti.aggiungi_valore');
-    };
-    ?>
-    <div class="pr-sheet-overlay" id="prAltroOv" data-on-click="if(event.target===this) prChiudiAltro();">
-        <div class="pr-sheet pr-altro" role="dialog" aria-modal="true" aria-label="<?php te('progetti.altro'); ?>">
-            <div class="pr-sheet-grabber"></div>
-            <div class="pr-altro-tit"><?php echo sec_h($selectedProject['name']); ?></div>
-            <div class="pr-altro-body">
-                <div class="pr-altro-grp">
-                    <button type="button" class="pr-altro-it" data-on-click="prChiudiAltro(); prScegliColore(<?php echo $selId; ?>)">
-                        <span class="pr-altro-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/></svg></span>
-                        <span class="pr-altro-n"><?php te('progetti.colore'); ?></span>
-                        <em><i class="pr-altro-dot" style="background:<?php echo sec_h($accent); ?>"></i></em>
-                    </button>
-                    <button type="button" class="pr-altro-it" id="prAltroFav" data-id="<?php echo $selId; ?>" data-on="<?php echo $heroFav ? '1' : '0'; ?>" data-on-click="prAltroPreferito(this)">
-                        <span class="pr-altro-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 4.2l2.3 4.9 5.2.7-3.8 3.7 1 5.3-4.7-2.6-4.7 2.6 1-5.3-3.8-3.7 5.2-.7z"/></svg></span>
-                        <span class="pr-altro-n"><?php te('progetti.preferito'); ?></span>
-                        <em class="pr-sw<?php echo $heroFav ? ' on' : ''; ?>"><i></i></em>
-                    </button>
-                    <button type="button" class="pr-altro-it" data-valore="<?php echo sec_h($selectedProject['data_scadenza'] ?? ''); ?>" data-on-click="prChiudiAltro(); prScegliData(<?php echo $selId; ?>, 'scadenza', this)">
-                        <span class="pr-altro-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span>
-                        <span class="pr-altro-n"><?php te('progetti.data_scadenza'); ?></span>
-                        <em><?php echo sec_h($altroVal('data_scadenza')); ?></em>
-                    </button>
-                    <button type="button" class="pr-altro-it" data-valore="<?php echo sec_h($selectedProject['data_obiettivo'] ?? ''); ?>" data-on-click="prChiudiAltro(); prScegliData(<?php echo $selId; ?>, 'obiettivo', this)">
-                        <span class="pr-altro-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/></svg></span>
-                        <span class="pr-altro-n"><?php te('progetti.data_obiettivo'); ?></span>
-                        <em><?php echo sec_h($altroVal('data_obiettivo')); ?></em>
-                    </button>
-                    <?php if ($corsoHero && $deckStato === 'nessuno'): ?>
-                    <a class="pr-altro-it" href="../fc/fc_decks.php?course=<?php echo (int)$corsoHero['id']; ?>">
-                        <span class="pr-altro-ic"><img src="<?php echo sec_h($corsoHero['flag']); ?>" alt="" width="18" height="18"></span>
-                        <span class="pr-altro-n"><?php te('progetti.flashcard'); ?></span>
-                        <em><?php echo sec_h($corsoHero['nome']); ?></em>
-                    </a>
-                    <?php elseif ($deckStato === 'ereditato' || $deckStato === 'figli'): ?>
-                    <div class="pr-altro-it is-off" title="<?php te($deckStato === 'ereditato' ? 'progetti.deck_dal_padre' : 'progetti.deck_nei_figli'); ?>">
-                        <span class="pr-altro-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg></span>
-                        <span class="pr-altro-n"><?php te('progetti.flashcard'); ?><small><?php te($deckStato === 'ereditato' ? 'progetti.deck_dal_padre' : 'progetti.deck_nei_figli'); ?></small></span>
-                        <em><?php echo $deckStato === 'ereditato' ? sec_h($deckDati['name']) : ''; ?></em>
-                    </div>
-                    <?php else: ?>
-                    <button type="button" class="pr-altro-it" data-on-click="prChiudiAltro(); prScegliDeck(<?php echo $selId; ?>, <?php echo $deckStato === 'proprio' ? (int)$deckDati['id'] : 0; ?>)">
-                        <span class="pr-altro-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg></span>
-                        <span class="pr-altro-n"><?php te('progetti.flashcard'); ?></span>
-                        <em><?php echo $deckStato === 'proprio' ? sec_h($deckDati['name']) : sec_h(t('progetti.collega')); ?></em>
-                    </button>
-                    <?php endif; ?>
-                    <button type="button" class="pr-altro-it" data-on-click="prChiudiAltro(); prNotaApri()">
-                        <span class="pr-altro-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10l6-6V5a2 2 0 0 0-2-2Z"/><path d="M15 21v-4a2 2 0 0 1 2-2h4"/></svg></span>
-                        <span class="pr-altro-n"><?php te('progetti.nota'); ?></span>
-                        <em id="prAltroNota"><?php echo $heroNote === '' ? sec_h(t('progetti.aggiungi_valore')) : sec_h(t('comune.modifica')); ?></em>
-                    </button>
-                    <button type="button" class="pr-altro-it" id="prAltroTodo" data-on-click="prAltroAttivita(this)">
-                        <span class="pr-altro-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l2.2 2.2L10 5.5M4 17l2.2 2.2L10 15.5M13 7.5h7M13 17.5h7"/></svg></span>
-                        <span class="pr-altro-n"><?php te('progetti.attivita'); ?></span>
-                        <em class="pr-sw<?php echo $heroTodo ? ' on' : ''; ?>"><i></i></em>
-                    </button>
-                    <?php /* Spostare il progetto sotto un altro (o in cima): era l'ultima
-                             cosa che si faceva solo dal popup «Modifica progetto». */
-                    $padreSel = (int)($selectedProject['parent_id'] ?? 0); ?>
-                    <button type="button" class="pr-altro-it" data-on-click="prChiudiAltro(); prSpostaIn(<?php echo $selId; ?>)">
-                        <span class="pr-altro-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M10 13h6M13.5 10.5 16 13l-2.5 2.5"/></svg></span>
-                        <span class="pr-altro-n"><?php te('progetti.sposta_in'); ?></span>
-                        <em><?php echo sec_h($padreSel > 0 && isset($byId[$padreSel]) ? $byId[$padreSel]['name'] : t('progetti.livello_principale')); ?></em>
-                    </button>
-                </div>
-                <div class="pr-altro-grp">
-                    <button type="button" class="pr-altro-it is-red" data-on-click="prChiudiAltro(); prConfirmDelete(<?php echo $selId; ?>, <?php echo !empty($selectedTree['children']) ? 'true' : 'false'; ?>)">
-                        <span class="pr-altro-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg></span>
-                        <span class="pr-altro-n"><?php te('progetti.elimina_progetto'); ?></span>
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
 
 <?php endif; ?>
 </div>
@@ -2001,9 +1784,6 @@ document.addEventListener('click', function(e){
     var next = states[((cur < 0 ? 0 : cur) + 1) % 3];
     states.forEach(function(s){ chk.classList.remove(s); });
     chk.classList.add(next);
-    // se è la checkbox dell'hero, aggiorna anche lo strikethrough del titolo
-    var heroTitle = document.querySelector('.pr-hero-title');
-    if (chk.closest('.pr-hero-top') && heroTitle) heroTitle.classList.toggle('pr-name-done', next === 'pr-check-completed');
     var rowName = chk.closest('.pr-row-content') ? chk.closest('.pr-row-content').querySelector('.pr-name') : null;
     if (rowName) rowName.classList.toggle('pr-name-done', next === 'pr-check-completed');
 
@@ -2594,23 +2374,6 @@ function prForseRicarica(){
 }
 
 /* ================================================================
-   IL MENU ⋯ DELLA SCHEDA
-   ================================================================ */
-var GRID_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
-var LIST_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>';
-window.prApriAltro = function(){
-    var ov = document.getElementById('prAltroOv');
-    if (!ov) return;
-    ov.classList.add('show');
-};
-window.prChiudiAltro = function(){
-    var ov = document.getElementById('prAltroOv');
-    if (ov) ov.classList.remove('show');
-};
-document.addEventListener('keydown', function(e){ if (e.key === 'Escape') window.prChiudiAltro(); });
-window.prAltroVista = function(){ window.prSetViewMode(prVista === 'grid' ? 'list' : 'grid'); };
-
-/* ================================================================
    GLI STRUMENTI NELL'ETICHETTA «SOTTO-PROGETTI»
    Griglia/elenco e chiudi/apri i rami mostrano l'icona di quello che
    faranno, e la scritta per chi legge lo schermo cambia con loro.
@@ -2623,11 +2386,7 @@ function prEtichetta(btn, chiave){
     btn.setAttribute('title', testo);
 }
 window.prAggiornaStrumenti = function(){
-    var vb = document.getElementById('prVistaBtn');
-    if (vb) {
-        vb.innerHTML = prVista === 'grid' ? LIST_SVG : GRID_SVG;
-        prEtichetta(vb, prVista === 'grid' ? 'progetti.mostra_elenco' : 'progetti.mostra_griglia');
-    }
+    document.querySelectorAll('#prVistaPil button').forEach(function(b){ b.setAttribute('aria-pressed', (b.dataset.vista === 'grid') === (prVista === 'grid')); });
     var rb = document.getElementById('prRamiBtn');
     if (rb) {
         var aperto = !!document.querySelector('#prList .pr-children:not(.collapsed)');
@@ -2735,36 +2494,6 @@ window.prNuovoProgetto = function(btn){
         }, 150);
     });
     inp.focus();
-};
-
-/* Preferito: cambia subito e salva dopo; se il salvataggio non riesce torna
-   com'era e lo dice. La stella accanto al nome c'è solo quando è acceso. */
-window.prAltroPreferito = function(btn){
-    var id = parseInt(btn.dataset.id, 10) || 0;
-    if (!id) return;
-    var next = btn.dataset.on !== '1';
-    function disegna(on){
-        btn.dataset.on = on ? '1' : '0';
-        var sw = btn.querySelector('.pr-sw'); if (sw) sw.classList.toggle('on', on);
-        var st = document.getElementById('prHeroStar'); if (st) st.toggleAttribute('hidden', !on);   // è un svg: .hidden lì non esiste
-        if (PROJ_LOOKUP[id]) PROJ_LOOKUP[id].is_favorite = on ? 1 : 0;
-    }
-    disegna(next);
-    buzz(8);
-    fetch('progetti.php?ajax=toggle_favorite', {
-        method: 'POST', credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ project_id: id, value: next ? 1 : 0 }).toString()
-    }).then(function(r){ return r.json(); }).then(function(r){
-        if (!r || !r.ok) { disegna(!next); toast(T('progetti.non_salvato')); }
-    }).catch(function(){ disegna(!next); toast(T('comune.errore_rete')); });
-};
-window.prAltroAttivita = function(btn){
-    var t = document.getElementById('prTodoBtn');
-    if (!t) return;
-    t.click();
-    var sw = btn.querySelector('.pr-sw');
-    if (sw) sw.classList.toggle('on', t.classList.contains('is-on'));
 };
 
 /* ================================================================
@@ -3276,6 +3005,7 @@ window.prSpostaSalva = function (ids, nuovoPadre, info) {
         var wrap = content.closest('.pr-row-wrap');
         if (!wrap || !wrap.parentElement || !wrap.parentElement.closest('#prList')) return;
         var mouse = e.pointerType === 'mouse';
+        if (!mouse && e.target.closest('.pg-tre')) { inizia(wrap, e.clientY, e.pointerId, e.clientX); return; }   // «Trascina per ordinare»
         dragArm = { pid: e.pointerId, startY: e.clientY, startX: e.clientX, wrap: wrap, mouse: mouse, timer: null };
         if (mouse) return;   // col mouse si parte muovendosi, vedi sotto
         /* un'anticipazione mentre si tiene premuto: la riga si abbassa appena,
@@ -3894,6 +3624,8 @@ window.prSpostaSalva = function (ids, nuovoPadre, info) {
 <script nonce="<?php echo sec_nonce(); ?>">window.PRIMA = <?php echo json_encode(prog_prima_dati((int)$current_user_id, $byId, $totalMemo, array_map('intval', array_column($rootProjects, 'id')), pr_id_ricordato()), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); ?>;</script>
 <script src="prima.js?v=<?php echo @filemtime(__DIR__ . '/prima.js') ?: 1; ?>"></script>
 <?php endif; ?>
+<?php if (!$viewAll && $selectedProject): ?><script src="progetto.js?v=<?php echo @filemtime(__DIR__ . '/progetto.js') ?: 1; ?>"></script><?php endif; ?>
+
 <script src="calendario.js?v=<?php echo @filemtime(__DIR__ . '/calendario.js') ?: 1; ?>"></script>
 <script src="tracker_core.js?v=<?php echo @filemtime(__DIR__ . '/tracker_core.js') ?: 1; ?>"></script>
 <script src="tracker.js?v=<?php echo @filemtime(__DIR__ . '/tracker.js') ?: 1; ?>"></script>
@@ -3912,6 +3644,7 @@ window.prSpostaSalva = function (ids, nuovoPadre, info) {
         if (v === 'plan') v = 'cal';   // il Piano di prima e' dentro il calendario
         if (v !== 'cal' && v !== 'trk') v = 'list';
         document.body.setAttribute('data-pp', v);
+        if (window.pgVista) window.pgVista();
         Array.prototype.forEach.call(bar.querySelectorAll('button'), function(b){ b.classList.toggle('on', b.getAttribute('data-pp') === v); });
         try {
             var u = new URL(window.location.href);
@@ -4203,8 +3936,7 @@ document.addEventListener('click', function () {
     /* La nota disegnata, o l'invito «Aggiungi una nota» se non c'e' niente. */
     function mostra(raw) {
         vista.dataset.raw = raw || '';
-        var etAltro = document.getElementById('prAltroNota');
-        if (etAltro) etAltro.textContent = T(vuota(raw) ? 'progetti.aggiungi_valore' : 'comune.modifica');
+        if (window.pgNotaCambiata) window.pgNotaCambiata(vuota(raw));
         if (vuota(raw)) {
             vista.classList.add('pr-nota-vuota');
             vista.classList.remove('raw-text-content');
@@ -4247,18 +3979,20 @@ document.addEventListener('click', function () {
     var q = PrNota.inCoda(id());
     if (q) mostra(q.note);
 
-    window.prNotaApri = function () {
+    /* La nota si scrive nella finestra Nota · Attivita' (progetto.js): chi apre la nota apre la finestra, che poi chiama qui
+       con daFinestra = true. Chiudere salva, come sempre. */
+    window.prNotaApri = function (daFinestra) {
+        if (!daFinestra && window.pgApri) { window.pgApri('nota'); return; }
         if (!box.hidden) return;
-        vista.hidden = true;
         box.hidden = false;
         ctl.apri();
     };
-    window.prNotaChiudi = function () {
+    window.prNotaChiudi = function (daFinestra) {
+        if (!daFinestra && window.pgChiudi) { window.pgChiudi(); return; }
         if (box.hidden) return;
         var v = ctl.valore();
         ctl.chiudi();
         box.hidden = true;
-        vista.hidden = false;
         mostra(v);
     };
 
