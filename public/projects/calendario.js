@@ -82,7 +82,7 @@ var VIA = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fi
 var S = null;
 /* Modo 'tutti' o 'progetto' (radice = il progetto aperto: le penne partono da lui) */
 function nuovo(host, radice) {
-    return { host: host, radice: radice || 0, d: null, n: {}, k: {}, dip: {}, vista: +leggi('mesi') || 1, mese: 0, primo: null, rot: null, meta: null, quad: [], sel: radice || 0, arnese: null, annulla: [], coda: Promise.resolve(), giro: 0, penne: {}, ultimaSel: -1 };
+    return { host: host, radice: radice || 0, d: null, n: {}, k: {}, dip: {}, vista: +leggi('mesi') || 1, mese: 0, primo: null, rot: null, meta: null, quad: [], sel: radice || 0, arnese: null, annulla: [], coda: Promise.resolve(), giro: 0, penne: {}, ultimaSel: -1, tempo: leggi('tempo') === '1' };
 }
 function leggi(k) { try { return localStorage.getItem('cal_' + k); } catch (e) { return null; } }
 function scrivi(k, v) { try { localStorage.setItem('cal_' + k, v); } catch (e) {} }
@@ -491,14 +491,52 @@ function oreIl(id, d) {
 }
 function futuriDi(id) { var n = S.n[id]; return Array.from(dip(id)).filter(function (d) { return d >= S.d.oggi && !riposa(d) && (!n.fine || d < n.fine); }); }
 /* il mese con le ore al posto dei giorni: ogni giorno evidenziato e' un gradino alto quanto il suo tempo */
+/* Tutto il tempo di un giorno e chi se lo prende: i progetti evidenziati (le parti piu' in fondo) e quello che si ripete; quello che
+   manca e' libero (id 0). Il piu' grande per primo. Di un giorno passato, quello che si e' fatto. (dayTime nell'app) */
+function tempoDi(d, di) {
+    var parti = [], tot, somma = function () { return parti.reduce(function (a, p) { return a + p[1]; }, 0); };
+    if (d < S.d.oggi) { var f = S.d.fatti[d] || {}; Object.keys(f).forEach(function (k) { if (S.n[k]) parti.push([+k, f[k]]); }); parti.sort(function (a, b) { return b[1] - a[1]; }); return { tot: somma(), parti: parti }; }
+    if (riposa(d)) return { tot: 0, parti: [] };
+    tot = Math.max(minDi(d), d === S.d.oggi ? fattiIl(d) : 0);
+    var visti = new Set();
+    radici().forEach(function (r) {
+        if (!di(r).has(d)) return; var sue = foglieIl(r, d, di), resto = oreIl(r, d);
+        sue.forEach(function (id) { var m = oreIl(id, d); ramo(id).forEach(function (x) { visti.add(x); }); for (var a = padre(id), g = 0; a && g++ < 30; a = padre(a)) if (!S.n[a].sett) visti.add(a); resto -= m; parti.push([id, m]); });
+        ramo(r).forEach(function (x) { if (!visti.has(x)) resto -= bloccoIl(x, d); });
+        if (resto >= 5 && sue.indexOf(r) < 0) parti.push([r, resto]);   // quello che il progetto non ha ancora dato alle sue parti
+    });
+    S.d.nodi.forEach(function (n) { if (!visti.has(n.id)) parti.push([n.id, bloccoIl(n.id, d)]); });
+    parti = parti.filter(function (p) { return p[1] >= 1; }); var s = somma(); if (s > tot) parti.forEach(function (p) { p[1] *= tot / s; }); else if (tot - s >= 1) parti.push([0, tot - s]);
+    return { tot: tot, parti: parti.sort(function (a, b) { return b[1] - a[1]; }) };
+}
+/* l'orologio accanto alla boccetta: il tempo di ogni giorno, finche' non si tocca di nuovo */
+function conTempo() { return S.tempo && S.vista === 1 && !conOre(); }
+/* un gradino in piu' colori, uno sopra l'altro, ognuno alto quanto il suo tempo; dall'alto in basso. (stepLayers nell'app) */
+function aStrati(W, h, seme, parti) {
+    var k = Math.max(3, Math.round(W / 26)), j = dado(seme), z = h / 34, sl = 7 * z, su = [], giu = [], i, bordo = h > 20 ? 3 : 1.6, tot = parti.reduce(function (a, p) { return a + p[1]; }, 0), y = 0, o = '';
+    for (i = 0; i <= k; i++) su.push([sl + (W - sl - 2) * i / k, 1.5 + (j() / 2 + 0.5) * z]);
+    for (i = 0; i <= k; i++) giu.push([(W - sl - 1) * (1 - i / k) + 1, h - 1.5 + (j() / 2 - 0.5) * z]);
+    var forma = function (p, c) { return '<path d="M' + p.map(function (e) { return e[0].toFixed(1) + ' ' + e[1].toFixed(1); }).join('L') + 'Z" fill="' + c + '" stroke="' + c + '" stroke-width="' + bordo + '" stroke-linejoin="round"/>'; };
+    var da = function (a) { var q = (h - 1.5 - a) / (h - 3); return [[1 + (sl - 1) * q, a], [W - sl + (sl - 2) * q, a]].concat(giu); };
+    o = forma(su.concat(giu), parti[0][0]);
+    for (i = 1; i < parti.length; i++) {
+        y += parti[i - 1][1] / tot * h;
+        if (y < 1.5) { o += forma(su.concat(giu), parti[i][0]); continue; }   // quello sopra e' troppo poco per vedersi
+        if (h - y < 1.5) break;
+        var a = Math.min(h - 2, y + bordo / 2); o += forma(da(Math.max(2, a - 1.4)), 'var(--bg)') + forma(da(a), parti[i][0]);
+    }
+    return o;
+}
+/* il numero piccolo del giorno sta sul colore piu' grande, se c'e' posto sopra alle ore; se no in cima */
+function suGrande(h, parti, su) { var g = h * parti[parti.length - 1][1] / parti.reduce(function (a, p) { return a + p[1]; }, 0); return g >= 28 ? Math.max(su, h - g + 2.5).toFixed(1) : su; }
 function conOre() { return S.ore && S.vista === 1 && S.sel; }
-function gradini(quad, ore_, date) {
-    var max = 180, h = ''; for (var d in ore_) max = Math.max(max, ore_[d]);
+function gradini(quad, ore_, date, tempi) {
+    var max = 180, h = ''; if (tempi) max = Math.max.apply(null, [180].concat(S.d.tempo.a || sempreDiPrima())); else for (var d in ore_) max = Math.max(max, ore_[d]);
     quad.forEach(function (q) {
-        var p = primo(q.m), off = dow(p), L = lungo(q.m), A = alta(q), basso = Math.max(29, A - 6), alto = Math.max(basso + 4, q.h - 2), c = corpo(S.n[S.sel].colore);
+        var p = primo(q.m), off = dow(p), L = lungo(q.m), A = alta(q), basso = Math.max(29, A - 6), alto = Math.max(basso + 4, q.h - 2), c = tempi ? '' : corpo(S.n[S.sel].colore);
         for (var i = 0; i < L; i++) { var m = ore_[p + i]; if (m === undefined) continue;
             var f = date[p + i] ? A : basso + Math.min(1, m / max) * (alto - basso), x = q.x + (i + off) % 7 * q.w, y = riga(q, Math.floor((i + off) / 7)) + 1 + A;
-            h += '<svg class="cl-st" aria-hidden="true" style="left:' + (x + 2).toFixed(1) + 'px;top:' + (y - f).toFixed(1) + 'px" width="' + (q.w - 4).toFixed(1) + '" height="' + f.toFixed(1) + '">' + striscia(q.w - 4, f, c, p + i) + '</svg><span class="cl-ora" style="left:' + x.toFixed(1) + 'px;top:' + (y - f).toFixed(1) + 'px;width:' + q.w.toFixed(1) + 'px;height:' + f.toFixed(1) + 'px"><i style="top:' + (date[p + i] ? 8 : 1.5) + 'px">' + (i + 1) + '</i><b' + (m >= 60 && Math.round(m / 5) % 12 ? ' class="l"' : '') + '>' + (m < 3 ? '0h' : hcorte(Math.round(m / 5) * 5)).replace(/h(\d*)$/, '<small>h$1</small>').replace(/m$/, '<small>m</small>') + '</b></span>';
+            h += '<svg class="cl-st" aria-hidden="true" style="left:' + (x + 2).toFixed(1) + 'px;top:' + (y - f).toFixed(1) + 'px" width="' + (q.w - 4).toFixed(1) + '" height="' + f.toFixed(1) + '">' + (tempi ? aStrati(q.w - 4, f, p + i, tempi[p + i]) : striscia(q.w - 4, f, c, p + i)) + '</svg><span class="cl-ora" style="left:' + x.toFixed(1) + 'px;top:' + (y - f).toFixed(1) + 'px;width:' + q.w.toFixed(1) + 'px;height:' + f.toFixed(1) + 'px"><i style="top:' + (tempi ? suGrande(f, tempi[p + i], date[p + i] ? 8 : 1.5) : date[p + i] ? 8 : 1.5) + 'px">' + (i + 1) + '</i><b' + (m >= 60 && Math.round(m / 5) % 12 ? ' class="l"' : '') + '>' + (m < 3 ? '0h' : hcorte(Math.round(m / 5) * 5)).replace(/h(\d*)$/, '<small>h$1</small>').replace(/m$/, '<small>m</small>') + '</b></span>';
         }
     });
     return h;
@@ -532,6 +570,11 @@ function pile(q, grandi, di) {
 /* disegna le strisce di un livello; di(id) = i suoi giorni */
 function strati(quad, sel, di, fantasma) {
     var h = '', accesi = new Set();
+    if (!fantasma && conTempo() && quad === S.quad) {
+        var ore_ = {}, tempi = {};
+        quad.forEach(function (q) { for (var d = primo(q.m); d < primo(q.m + 1); d++) { var x = tempoDi(d, di); if (x.tot < 1) continue; ore_[d] = x.tot; tempi[d] = x.parti.map(function (p) { return [p[0] ? corpo(S.n[p[0]].colore) : SCURO ? '#36363C' : '#8E8E98', p[1]]; }).reverse(); } });   // il piu' grande sta in fondo, sotto al numero
+        return { html: gradini(quad, ore_, titoli(sel), tempi), accesi: accesi, ore: ore_ };
+    }
     if (sel) {
         var miei = di(sel), presi = new Set(miei);
         fratelli(sel).forEach(function (id) { if (id === sel) return; var m = new Set(); di(id).forEach(function (d) { if (!presi.has(d)) { m.add(d); presi.add(d); } }); h += grossa(quad, m, spento(S.n[id].colore, 0.32)); });
@@ -580,7 +623,8 @@ function impianto() {
 }
 var AZIONI = {
     pan: function () { foglioPanoramica(); }, lin: function () { foglioLinea('date'); }, oggi: function () { foglioOggi(); },
-    disfa: disfa, ink: function () { foglioInchiostro(0); }, ore: function () { foglioOre(S.mese); }, vedi: function () { buzz(); S.ore = !S.ore; disegna(); }, riposa: function () { buzz(); S.nuvola = !S.nuvola; disegna(); },
+    disfa: disfa, ink: function () { foglioInchiostro(0); },
+    tempo: function () { var si = !conTempo(); buzz(); S.ore = false; S.tempo = si; scrivi('tempo', si ? '1' : ''); if (si && S.vista !== 1) AZIONI.mesi(1); else disegna(); }, ore: function () { foglioOre(S.mese); }, vedi: function () { buzz(); S.ore = !S.ore; disegna(); }, riposa: function () { buzz(); S.nuvola = !S.nuvola; disegna(); },
     mesi: function (v) {
         // dall'anno si torna al mese che si guardava (o a quello di oggi), non a gennaio
         var a = S.mese;
@@ -706,7 +750,7 @@ function info() {
             // le ore evidenziate sono un tasto: il mese le mostra al posto dei giorni
             + (futuri ? '<button type="button" class="cl-vo" data-a="vedi" aria-pressed="' + !!S.ore + '" aria-label="' + esc(t('vedi_ore', { h: ore(tot) })) + '" style="' + (S.ore ? 'background:' + nomeCol(sel.colore) + ';color:' + (SCURO ? '#111' : '#fff') : '--c:' + nomeCol(sel.colore)) + '">' + '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>' + ore(tot) + '</button>' : '') + '</small></div>';
     }
-    el.info.innerHTML = h + '<button type="button" class="cl-tondo" data-a="disfa" aria-label="' + esc(t('disfa')) + '"' + (S.annulla.length ? '' : ' disabled') + '>' + ic('disfa', 19, 2) + '</button><button type="button" class="cl-bocc" data-a="ink" aria-label="' + esc(t('tuo_ink')) + '">' + boccetta(Math.max(0, lf), Math.max(60, tempoTutto()) * 0.5, 26, 36, 0) + '<span><b class="' + (lf < 0 ? 'no' : '') + '">' + ore(Math.abs(lf)) + '</b><i>' + esc(t(lf < 0 ? 'troppo' : 'rimasto')) + '</i></span></button>';
+    el.info.innerHTML = h + '<button type="button" class="cl-tondo" data-a="disfa" aria-label="' + esc(t('disfa')) + '"' + (S.annulla.length ? '' : ' disabled') + '>' + ic('disfa', 19, 2) + '</button><button type="button" class="cl-tondo cl-tempo" data-a="tempo" aria-pressed="' + !!conTempo() + '" aria-label="' + esc(t('vedi_tempo')) + '"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button><button type="button" class="cl-bocc" data-a="ink" aria-label="' + esc(t('tuo_ink')) + '">' + boccetta(Math.max(0, lf), Math.max(60, tempoTutto()) * 0.5, 26, 36, 0) + '<span><b class="' + (lf < 0 ? 'no' : '') + '">' + ore(Math.abs(lf)) + '</b><i>' + esc(t(lf < 0 ? 'troppo' : 'rimasto')) + '</i></span></button>';
 }
 /* cosa si fa con quello che si ha in mano: scritto nella riga sopra le penne solo per gli arnesi, per il resto lo sente chi non vede */
 function aiuto() {
