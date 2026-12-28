@@ -217,6 +217,10 @@ function pn_capienza(string $g, array $imp, array $occ, bool $dipinto = false): 
     return max(0, $base - ($occ[$g] ?? 0));
 }
 
+/* Un giorno di riposo: zero minuti messi apposta per quella data (l'evidenziatore Riposo). Non si mette niente: ne' le ore dei
+   progetti, ne' quello che si ripete, ne' i blocchi messi a mano, che tornano se il riposo si toglie. */
+function pn_riposo(string $g, array $imp): bool { return ($imp['overrides'][$g] ?? null) === 0; }
+
 /* ---------------------------------------------------------------------
    L'albero dei progetti dell'utente e i suoi obiettivi.
    --------------------------------------------------------------------- */
@@ -363,7 +367,7 @@ function pn_pianifica(int $uid, int $radice, array $imp, bool $soloDipinti = fal
     foreach ($fatto as $id => $gg) unset($fatto[$id][$oggi]);
     $manuali = [];     // [giorno][progetto] => minuti messi a mano, da oggi in poi
     foreach (sec_all("SELECT day, project_id, minutes FROM plan_days WHERE user_id = ? AND source = 'manual' AND kind = 'study' AND day >= ?",
-                     [$uid, $oggi], 'is') as $r) $manuali[(string)$r['day']][(int)$r['project_id']] = (int)$r['minutes'];
+                     [$uid, $oggi], 'is') as $r) if (!pn_riposo((string)$r['day'], $imp)) $manuali[(string)$r['day']][(int)$r['project_id']] = (int)$r['minutes'];
 
     $dipinti = [];     // [progetto] => [giorno => true], solo da oggi in poi
     foreach (sec_all("SELECT project_id, day FROM plan_paint WHERE user_id = ? AND day >= ?", [$uid, $oggi], 'is') as $r)
@@ -415,6 +419,7 @@ function pn_pianifica(int $uid, int $radice, array $imp, bool $soloDipinti = fal
         foreach ($giorni as $d) {
             if ($ini && $d < $ini) continue;
             if ($scad && $d > $scad) continue;
+            if (pn_riposo($d, $imp)) continue;
             if (($o['until'] && $d > $o['until']) || $o['skip'] === $d) continue;
             if (isset($manuali[$d][$id])) continue;   // un blocco messo a mano vince
             if ($o['week']) $m = $o['week'][(int)date('N', strtotime($d)) - 1];
@@ -754,7 +759,7 @@ function pn_calendario(int $uid, string $da, string $a, array $r): array {
     }
     $piano = [];
     foreach (sec_all("SELECT day, project_id, SUM(minutes) AS m, MAX(source = 'manual') AS man FROM plan_days WHERE user_id = ? AND day BETWEEN ? AND ? GROUP BY day, project_id", [$uid, $da, $a], 'iss') as $x)
-        $piano[(string)$x['day']][(int)$x['project_id']] = [(int)$x['m'], (int)$x['man']];
+        if (!pn_riposo((string)$x['day'], $imp)) $piano[(string)$x['day']][(int)$x['project_id']] = [(int)$x['m'], (int)$x['man']];
     $fatti = [];
     foreach ($fatto as $id => $gg) foreach ($gg as $d => $m) if ($d >= $da && $d <= $a && $m > 0) $fatti[$d][$id] = $m;
     /* le date importanti del planner, un giorno per volta */
@@ -776,12 +781,13 @@ function pn_calendario(int $uid, string $da, string $a, array $r): array {
             'occ' => (object)$occ, 'fino' => $fino ?? $auto, 'scelto' => $fino !== null,
             'tempo' => ['a' => $imp['times']['a'], 'm' => (object)$imp['times']['m'], 'w' => (object)$imp['times']['w'], 'giorni' => (object)$imp['overrides'],
                         'feriali' => $imp['weekday_eff'], 'festivi' => $imp['weekend_eff'], 'riposo' => $imp['rest_dow'], 'media' => [$imp['measured']['weekday'], $imp['measured']['weekend']], 'sql' => pt_colonna()],
-            'saltati' => pn_saltati($uid, $p, $g, $imp), 'fare' => pr_da_fare($uid, $oggi)];
+            'saltati' => pn_saltati($uid, $p, $g, $imp), 'fare' => pr_da_fare($uid, $oggi, pn_riposo($oggi, $imp))];
 }
 
 /* Quello che ieri non e' andato: un blocco fatto per meno di meta'. Non si dice di quello che si ripete: domani c'e' comunque. */
 function pn_saltati(int $uid, array $p, array $g, array $imp): array {
     $oggi = pn_oggi(); $ieri = pn_piu($oggi, -1); $out = [];
+    if (pn_riposo($ieri, $imp)) return [];
     $fatto = pn_fatto($uid, $ieri);
     foreach (sec_all("SELECT project_id, minutes FROM plan_days WHERE user_id = ? AND day = ? AND kind = 'study'", [$uid, $ieri], 'is') as $r) {
         $id = (int)$r['project_id'];
@@ -879,9 +885,12 @@ if (in_array($ajax, ['cal', 'segna', 'inchiostro', 'tempo', 'giorno', 'priorita'
             if (!pt_colonna()) sec_die_json(t('piano.sql_manca'), 409, 'sql');
             sec_q("UPDATE plan_settings SET week_time = ? WHERE user_id = ?", [pt_json(pt_pulisci($b['tempo'])), $uid], 'si');
         }
-        if (isset($b['giorno']) && ($d = sec_date($b['giorno'], null))) {
+        /* un giorno solo {giorno, minuti} o tanti insieme {giorni: {data: minuti}} (l'evidenziatore Riposo); null = come gli altri */
+        $giorni = is_array($b['giorni'] ?? null) ? array_slice($b['giorni'], 0, 400, true) : [];
+        if (isset($b['giorno'])) $giorni[(string)$b['giorno']] = $b['minuti'] ?? null;
+        if ($giorni) {
             $ov = pn_impostazioni($uid)['overrides'];
-            if (($b['minuti'] ?? null) === null) unset($ov[$d]); else $ov[$d] = sec_int($b['minuti'], 0, 1440, 0);
+            foreach ($giorni as $d => $m) if ($d = sec_date((string)$d, null)) { if ($m === null) unset($ov[$d]); else $ov[$d] = sec_int($m, 0, 1440, 0); }
             foreach (array_keys($ov) as $k) if ($k < pn_piu(pn_oggi(), -60)) unset($ov[$k]);
             sec_q("UPDATE plan_settings SET overrides = ? WHERE user_id = ?", [$ov ? json_encode($ov) : null, $uid], 'si');
         }
@@ -912,7 +921,7 @@ if ($ajax === 'daily_log') {
     $ora = sec_str(sec_in('start'), 5);
     if (!preg_match('/^([01][0-9]|2[0-3]):[0-5][0-9]$/', $ora)) sec_die_json(t('piano.api_dati_non_validi'), 400, 'bad_request');
     $g = sec_one("SELECT * FROM plan_goals WHERE user_id = ? AND project_id = ?", [$uid, $id], 'ii');
-    $min = $g ? pr_minuti($g, pn_oggi()) : 0;
+    $min = $g && !pr_riposo($uid, pn_oggi()) ? pr_minuti($g, pn_oggi()) : 0;
     if ($min <= 0) sec_die_json(t('piano.api_dati_non_validi'), 400, 'bad_request');
     $inizio = pn_oggi() . ' ' . $ora . ':00';
     $fine = date('Y-m-d H:i:s', strtotime($inizio . ' +' . $min . ' minutes'));

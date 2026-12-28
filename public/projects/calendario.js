@@ -4,6 +4,8 @@
      - le penne sono i progetti: si prendono con un tocco, si trascina sui giorni, si posano con un altro tocco.
        Presa una penna, i suoi figli escono accanto e i fratelli restano; a sinistra c'e' la penna del padre, per tornare.
      - evidenziare basta: le ore del progetto si dividono da sole sui giorni (lo fa il server, piano_api.php).
+     - Riposo: un giorno con zero minuti messi apposta; non si chiede niente, le ore vanno sugli altri. Quello che c'era sotto
+       (giorni evidenziati, minuti a mano) resta segnato e torna se il riposo si toglie.
      - l'inchiostro: la boccetta e' il tempo che ho, le penne le ore che restano ai progetti.
    La stessa vista serve a tutti i progetti (StandoutCalendario.tutti) e dentro un progetto (StandoutCalendario.progetto),
    dove la sua penna e' gia' la prima. I giorni qui dentro sono numeri (giorni dal 1970), le date col server 'AAAA-MM-GG'.
@@ -119,14 +121,15 @@ function padre(id) { return S.n[id] ? S.n[id].padre : 0; }
 function fratelli(id) { return id === S.radice && S.radice ? [id] : figli(padre(id)); }
 function ramo(id) { var out = [id]; for (var i = 0; i < out.length; i++) out = out.concat(figli(out[i])); return out; }
 function dip(id) { return S.dip[id] || (S.dip[id] = new Set()); }
+function riposa(d) { return S.d.tempo.giorni[d] === 0; }
 /* i giorni in cui si ripete, da oggi in poi, fra due giorni */
 function ripete(id, a, b, out) {
     var n = S.n[id]; if (!n || !n.sett) return;
-    for (var d = Math.max(a, S.d.oggi), z = Math.min(b, n.fino || b); d <= z; d++) if (n.sett[dow(d)] > 0 && d !== n.salta) out.add(d);
+    for (var d = Math.max(a, S.d.oggi), z = Math.min(b, n.fino || b); d <= z; d++) if (n.sett[dow(d)] > 0 && d !== n.salta && !riposa(d)) out.add(d);
 }
 /* i giorni di un progetto che si vedono: gli evidenziati e quelli in cui lui (o un suo sotto-progetto) si ripete */
 function giorniDi(id, a, b) {
-    var out = new Set(); dip(id).forEach(function (d) { if (d >= a && d <= b) out.add(d); });
+    var out = new Set(); dip(id).forEach(function (d) { if (d >= a && d <= b && !riposa(d)) out.add(d); });
     ramo(id).forEach(function (x) { ripete(x, a, b, out); });
     return out;
 }
@@ -152,7 +155,7 @@ function ripetute() {
     var n = 0; S.d.nodi.forEach(function (x) {
         if (!x.sett || x.ore) return;
         for (var a = x.padre, g = 0; a && g++ < 30; a = padre(a)) if (S.n[a].ore) return;   // conta gia' nelle ore del padre
-        for (var d = S.d.oggi, z = Math.min(S.d.fino, x.fino || S.d.fino); d <= z; d++) if (d !== x.salta) n += x.sett[dow(d)];
+        for (var d = S.d.oggi, z = Math.min(S.d.fino, x.fino || S.d.fino); d <= z; d++) if (d !== x.salta && !riposa(d)) n += x.sett[dow(d)];
     }); return n;
 }
 function avanzo() { return tempoTutto() - usate() - ripetute(); }
@@ -197,6 +200,22 @@ function grossa(quad, s, col, op) {
         }).join('');
     }).join('');
 }
+/* i giorni di riposo: righe in diagonale, e una luna piccola dove finiscono (dove c'e' una bandierina si sposta) */
+var LUNA = 'M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z';
+function riposi(quad, vista, a, b, flag) {
+    var s = new Set(), g; for (g in S.d.tempo.giorni) if (S.d.tempo.giorni[g] === 0 && +g >= a && +g <= b) s.add(+g);
+    if (!s.size) return { html: '', giorni: s };
+    var fondo = SCURO ? '#232327' : '#ECECF1', righe = SCURO ? '#55555C' : '#C6C6CF', passo_ = vista === 12 ? 4 : vista === 4 ? 5 : 7, id = 'clr' + (++uno);
+    var h = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><pattern id="' + id + '" width="' + passo_ + '" height="' + passo_ + '" patternTransform="rotate(45)" patternUnits="userSpaceOnUse"><rect width="' + passo_ + '" height="' + passo_ + '" fill="' + fondo + '"/><rect width="' + (passo_ * 0.34).toFixed(1) + '" height="' + passo_ + '" fill="' + righe + '"/></pattern></defs></svg>';
+    h += quad.map(function (q) {
+        return tratti(s, q).map(function (x) {
+            var m = q.w > 30 ? 2.5 : 1.2, W = x[2] * q.w - 2 * m, k = alta(q), z = vista === 1 ? 15 : vista === 2 ? 13 : vista === 4 ? 8 : 0, fine = primo(q.m) + x[0] * 7 + x[1] + x[2] - 1 - dow(primo(q.m));
+            return '<svg class="cl-st" aria-hidden="true" style="left:' + (q.x + x[1] * q.w + m).toFixed(1) + 'px;top:' + (q.y + x[0] * q.h + 1).toFixed(1) + 'px" width="' + W.toFixed(1) + '" height="' + k + '">' + striscia(W, k, 'url(#' + id + ')', x[0] * 7 + x[1] + x[2] * 31 + q.m).replace(/stroke="[^"]*" stroke-width="[^"]*"/, 'stroke="' + (SCURO ? '#3A3A40' : '#D6D6DD') + '" stroke-width="1.2"')
+                + (z ? '<g transform="translate(' + (W - z - (flag[fine] ? z + 2 : 0)).toFixed(1) + ',' + -z * 0.36 + ') scale(' + (z / 24).toFixed(3) + ')"><path d="' + LUNA + '" fill="' + (SCURO ? '#FFE9A8' : '#4A4B63') + '" stroke="var(--bg)" stroke-width="5" paint-order="stroke" stroke-linejoin="round"/></g>' : '') + '</svg>';
+        }).join('');
+    }).join('');
+    return { html: h, giorni: s };
+}
 /* le linee sottili sotto i giorni: una per riga libera, finche' ci stanno */
 function sottili(quad, lista) {
     if (quad[0].h < 24) return '';
@@ -213,14 +232,14 @@ function sottili(quad, lista) {
     }).join('');
 }
 /* i numeri, i nomi dei mesi, le bandierine. accesi = giorni sotto una striscia piena */
-function numeri(quad, vista, accesi, flag, cursore) {
+function numeri(quad, vista, accesi, flag, cursore, riposo) {
     var corpoT = vista === 1 ? 16 : vista === 2 ? 14.5 : vista === 4 ? 11.5 : 7.5, h = '';
     quad.forEach(function (q) {
         var p = primo(q.m), off = dow(p), L = lungo(q.m);
         if (q.t) h += '<span class="cl-mt" style="left:' + (q.x + 3).toFixed(1) + 'px;top:' + (q.y - q.t - (vista === 12 ? 3 : 6)).toFixed(1) + 'px;font-size:' + q.t + 'px">' + esc(nomeMese(q.m)) + '</span>';
         for (var i = vista === 1 ? -off : 0; i < L; i++) {
             var c = (i + off) % 7, r = Math.floor((i + off) / 7), d = p + i, x = q.x + c * q.w, y = q.y + r * q.h;
-            h += '<span class="cl-d' + (i < 0 ? ' fuori' : accesi.has(d) ? ' on' : '') + (d === S.d.oggi && i >= 0 ? ' oggi' : '') + (d === cursore ? ' cur' : '') + '" style="left:' + x.toFixed(1) + 'px;top:' + y.toFixed(1) + 'px;width:' + q.w.toFixed(1) + 'px;height:' + (alta(q) + 2) + 'px;font-size:' + corpoT + 'px">' + (i < 0 ? D(d).getUTCDate() : i + 1) + '</span>';
+            h += '<span class="cl-d' + (i < 0 ? ' fuori' : riposo && riposo.has(d) ? ' rip' : accesi.has(d) ? ' on' : '') + (d === S.d.oggi && i >= 0 ? ' oggi' : '') + (d === cursore ? ' cur' : '') + '" style="left:' + x.toFixed(1) + 'px;top:' + y.toFixed(1) + 'px;width:' + q.w.toFixed(1) + 'px;height:' + (alta(q) + 2) + 'px;font-size:' + corpoT + 'px">' + (i < 0 ? D(d).getUTCDate() : i + 1) + '</span>';
             if (i >= 0 && flag[d]) { var z = vista === 1 ? 19 : vista === 2 ? 16 : vista === 4 ? 9 : 6; h += '<span class="cl-fl' + (flag[d] === 2 ? '' : ' gialla') + '" style="left:' + (x + q.w - z).toFixed(1) + 'px;top:' + (y - 3).toFixed(1) + 'px;width:' + z + 'px;height:' + z + 'px">' + (z > 12 ? ic('flag', z - 7, 2.8, '#fff') : '') + '</span>'; }
         }
     });
@@ -286,7 +305,7 @@ function impianto() {
         sp.addEventListener('click', function (e) { var b = e.target.closest('[data-a]'); if (b && S.d) AZIONI[b.getAttribute('data-a')](); }); schede.appendChild(sp);
     }
     S.penne = {}; tema();
-    ['*gomma', '*data', '*ai'].forEach(function (k) { penna(k); });
+    ['*gomma', '*data', '*riposo', '*ai'].forEach(function (k) { penna(k); });
     h.addEventListener('click', tocchi); griglia_(el.gr);
 }
 var AZIONI = {
@@ -320,7 +339,8 @@ function disegna() {
     var a = primo(S.mese), b = primo(S.mese + S.vista) - 1, memo = {}, di = function (id) { return memo[id] || (memo[id] = giorniDi(id, a, b)); };
     var s = strati(S.quad, S.sel, di);
     el.gr.style.height = altezza(S.quad) + 'px';
-    el.gr.innerHTML = s.html + numeri(S.quad, S.vista, s.accesi, bandierine(S.sel), S.cursore);
+    var flag = bandierine(S.sel), rip = riposi(S.quad, S.vista, a, b, flag);
+    el.gr.innerHTML = s.html + rip.html + numeri(S.quad, S.vista, s.accesi, flag, S.cursore, rip.giorni);
     el.gr.classList.toggle('presa', !!S.arnese && S.vista !== 12);
     info(); vassoio(); suggerimento();
     el.info.hidden = S.vista > 1; el.disfa.hidden = S.vista === 1 || !S.annulla.length;   // con piu' mesi la riga sotto lascia il posto: annulla sta nella barra
@@ -339,7 +359,7 @@ function testa() {
 function recap() {
     var f = S.d.fare, manca = f.reduce(function (n, r) { return n + r.manca; }, 0), poi = f.filter(function (r) { return r.manca; })[0];
     var tot = f.reduce(function (n, r) { return n + r.min; }, 0) || 1;
-    el.rec.innerHTML = '<span class="r"><span>' + esc(t('oggi')) + '</span><b>' + esc(!f.length ? t('oggi_niente') : manca ? t('resta_oggi', { h: hm(manca) }) : t('oggi_fatto')) + '</b>'
+    el.rec.innerHTML = '<span class="r"><span>' + esc(t('oggi')) + '</span><b>' + esc(!f.length ? t(riposa(S.d.oggi) ? 'giorno_riposo' : 'oggi_niente') : manca ? t('resta_oggi', { h: hm(manca) }) : t('oggi_fatto')) + '</b>'
         + (poi ? '<em style="color:' + nomeCol(poi.colore) + '">' + esc(poi.nome) + ', ' + hm(poi.manca) + '</em><a class="cl-via" style="background:' + corpo(poi.colore) + '" href="' + avviaUrl(poi.id, poi.manca) + '" aria-label="' + esc(t('avvia', { n: poi.nome })) + '">' + VIA + '</a>' : '') + '</span>'
         + (f.length ? '<span class="s">' + f.slice().sort(function (x, y) { return y.fatti / y.min - x.fatti / x.min; }).map(function (r) { var c = r.colore || '#8E8E93', q = r.manca ? r.fatti / r.min * 100 : 100; return '<i style="flex:' + (r.min / tot).toFixed(3) + ';background:linear-gradient(90deg,' + mix(c, SCURO ? '#ffffff' : '#000000', 0.92) + ' ' + q.toFixed(0) + '%,' + spento(c, 0.36) + ' ' + q.toFixed(0) + '%)"></i>'; }).join('') + '</span>' : '');
 }
@@ -347,10 +367,10 @@ function avviaUrl(id, min) { return 'pomodoro.php?project_id=' + id + (min ? '&m
 function info() {
     var lf = avanzo(), sel = S.sel && S.n[S.sel], h;
     /* le ore ci stanno, ma uno ha troppo pochi giorni: si dice chi */
-    var corto_ = !sel && lf >= 0 && radici().filter(function (id) { return S.n[id].corto >= 30 && ramo(id).some(function (x) { return Array.from(dip(x)).some(function (d) { return d >= S.d.oggi; }); }); }).sort(function (a, b) { return S.n[b].corto - S.n[a].corto; })[0];
+    var corto_ = !sel && lf >= 0 && radici().filter(function (id) { return S.n[id].corto >= 30 && ramo(id).some(function (x) { return Array.from(dip(x)).some(function (d) { return d >= S.d.oggi && !riposa(d); }); }); }).sort(function (a, b) { return S.n[b].corto - S.n[a].corto; })[0];
     if (!sel) h = S.d.nodi.length ? '<div class="t"><b class="' + (lf < 0 || corto_ ? 'no' : 'si') + '">' + (corto_ ? esc(S.n[corto_].nome + ', ' + t('ore_corto', { h: ore(S.n[corto_].corto) })) : esc(t(lf < 0 ? 'non_ci_sta' : 'ci_sta'))) + '</b><small>' + esc(t('da_fare_tempo', { a: ore(usate() + ripetute()), b: ore(tempoTutto()) })) + '</small></div>' : '<div class="t"><small>' + esc(t('vuoto')) + '</small></div>';
     else {
-        var m = resta(S.sel), futuri = 0; dip(S.sel).forEach(function (d) { if (d >= S.d.oggi && (!sel.fine || d < sel.fine)) futuri++; });
+        var m = resta(S.sel), futuri = 0; dip(S.sel).forEach(function (d) { if (d >= S.d.oggi && !riposa(d) && (!sel.fine || d < sel.fine)) futuri++; });
         var sotto = m ? (futuri ? (futuri === 1 ? t('un_giorno', { h: hm(m) }) : t('giorni', { n: futuri, h: hm(Math.round(m / futuri / 5) * 5 || 5) })) : t('evidenzia')) : futuri ? (futuri === 1 ? t('uno_giorno') : t('n_giorni', { n: futuri })) : t('dai_ore');
         var corto = m && futuri && sel.corto >= 30;   // se non ci sta tutto, e' la cosa da sapere
         h = '<div class="t"><b style="color:' + nomeCol(sel.colore) + '">' + esc(sel.nome) + '</b>' + (m ? ' <i>' + ore(m) + '</i>' : '') + '<small' + (corto ? ' class="no"' : '') + '>' + esc(corto ? t('ore_corto', { h: ore(sel.corto) }) : sotto) + '</small></div>';
@@ -359,19 +379,19 @@ function info() {
 }
 function suggerimento() {
     var n = S.sel && S.n[S.sel] ? S.n[S.sel].nome : '';
-    el.barra.textContent = S.vista === 12 ? t('m_anno') : S.arnese === 'penna' ? t('m_penna', { n: n }) : S.arnese === 'gomma' ? (n ? t('m_gomma', { n: n }) : t('m_gomma_tutti')) : S.arnese === 'data' ? t('m_data') : t('m_niente');
+    el.barra.textContent = S.vista === 12 ? t('m_anno') : S.arnese === 'penna' ? t('m_penna', { n: n }) : S.arnese === 'gomma' ? (n ? t('m_gomma', { n: n }) : t('m_gomma_tutti')) : S.arnese === 'data' ? t('m_data') : S.arnese === 'riposo' ? t('m_riposo') : t('m_niente');
 }
 
 /* =====================================================================
    LE PENNE
    ===================================================================== */
 function figura(tipo, c) {
-    var b = tipo === 'data' ? '#3A3A42' : tipo === 'ai' ? '#E9E9EE' : corpoPenna(c), cono = '<path d="M14 28h24l6 16H8z" fill="#33343B"/>', corpo_ = '<rect x="2" y="42" width="48" height="230" rx="8" fill="' + b + '"/>';
+    var b = tipo === 'data' ? '#3A3A42' : tipo === 'riposo' ? '#4A4B63' : tipo === 'ai' ? '#E9E9EE' : corpoPenna(c), cono = '<path d="M14 28h24l6 16H8z" fill="#33343B"/>', corpo_ = '<rect x="2" y="42" width="48" height="230" rx="8" fill="' + b + '"/>';
     if (tipo === 'gomma') return '<svg aria-hidden="true" width="52" height="272" viewBox="0 0 52 272"><rect x="3" y="17" width="46" height="50" rx="11" fill="#F2A7B5"/><rect x="3" y="46" width="46" height="230" rx="3" fill="#E9E9EE"/></svg>';
-    var punta = tipo === 'penna' ? '<path d="M17.5 29V14.5L34.5 5v24z" fill="' + mix(c, '#ffffff', 0.82) + '"/>' : tipo === 'data' ? '<path d="M15 31V8c7-5 12 5 22 0v16c-10 5-15-5-22 0" fill="#FF453A"/>' : '<path d="M26 2l4 10.5L40.5 16.5 30 20.5 26 31l-4-10.5L11.5 16.5 22 12.5z" fill="' + (SCURO ? '#fff' : '#33343B') + '"/>';
+    var punta = tipo === 'penna' ? '<path d="M17.5 29V14.5L34.5 5v24z" fill="' + mix(c, '#ffffff', 0.82) + '"/>' : tipo === 'data' ? '<path d="M15 31V8c7-5 12 5 22 0v16c-10 5-15-5-22 0" fill="#FF453A"/>' : tipo === 'riposo' ? '<path d="' + LUNA + '" transform="translate(12 2) scale(1.15)" fill="' + (SCURO ? '#FFE9A8' : '#4A4B63') + '"/>' : '<path d="M26 2l4 10.5L40.5 16.5 30 20.5 26 31l-4-10.5L11.5 16.5 22 12.5z" fill="' + (SCURO ? '#fff' : '#33343B') + '"/>';
     return '<svg aria-hidden="true" width="52" height="272" viewBox="0 0 52 272">' + punta + cono + corpo_ + '<rect x="8" y="42" width="5" height="230" fill="#fff" opacity=".16"/></svg>';
 }
-/* una penna nasce la prima volta che serve: chiave = id del progetto, '*tutti', '*gomma', '*data', '*ai' */
+/* una penna nasce la prima volta che serve: chiave = id del progetto, '*tutti', '*gomma', '*data', '*riposo', '*ai' */
 function penna(k) {
     if (S.penne[k]) return S.penne[k];
     var b = document.createElement('button'), n = S.n[k], tipo = n || k === '*tutti' ? 'penna' : k.slice(1), col = n ? n.colore : '#8E8E93';
@@ -392,7 +412,7 @@ function posa(k, x, y, w, fs, dietro, nome) {
 function vassoio() {
     var r0 = S.host.getBoundingClientRect(), W = Math.min(r0.width + (window.innerWidth < 700 ? 24 : 0), window.innerWidth), left = Math.max(0, r0.left + r0.width / 2 - W / 2);
     el.tav.style.left = left + 'px'; el.tav.style.width = W + 'px';
-    var destra = W - 10 - 99, x = 10, x0 = 0, x1 = 0, k;
+    var destra = W - 10 - 133, x = 10, x0 = 0, x1 = 0, k;
     for (k in S.penne) S.penne[k].dataset.on = '';
     if (!S.sel) radici().forEach(function (id) { posa(id, x, 34, 43, 12.5, 0, S.n[id].nome); x += 48; });
     else {
@@ -406,7 +426,7 @@ function vassoio() {
     var largo = destra - 8; el.scorre.style.width = largo + 'px'; el.dentro.style.width = Math.max(largo, x + 4) + 'px'; el.sep.style.left = (destra - 5) + 'px';
     el.scorre.classList.toggle('lungo', x + 4 > largo);
     if (S.sel !== S.ultimaSel) { var c = el.scorre, s = c.scrollLeft; if (S.sel) { if (x1 > s + largo) s = x1 - largo + 6; if (x0 - 34 < s) s = Math.max(0, x0 - 34); } else s = 0; c.scrollTo({ left: s, behavior: S.ultimaSel === -1 ? 'auto' : 'smooth' }); S.ultimaSel = S.sel; }
-    [['*gomma', 'gomma'], ['*data', 'data'], ['*ai', 'ai']].forEach(function (a, i) { posa(a[0], destra + i * 34, S.arnese === a[1] ? 14 : 44, 31, 11, 0, t(a[1] === 'ai' ? 'per_me' : a[1])); });
+    [['*gomma', 'gomma'], ['*data', 'data'], ['*riposo', 'riposo'], ['*ai', 'ai']].forEach(function (a, i) { posa(a[0], destra + i * 34, S.arnese === a[1] ? 14 : 44, 31, 11, 0, t({ ai: 'per_me', riposo: 'penna_riposo' }[a[1]] || a[1])); });
     for (k in S.penne) {
         var p = S.penne[k];
         if (!p.dataset.on) { p.classList.add('via'); p.style.transform = 'translate(' + ((p.style.transform.match(/translate\(([\d.]+)/) || [])[1] || 60) + 'px,215px) scale(.6)'; }
@@ -417,7 +437,7 @@ function vassoio() {
 function prendiPenna(k) {
     buzz();
     if (k === '*tutti') { S.sel = 0; S.arnese = null; }
-    else if (k === '*gomma' || k === '*data') { var a = k.slice(1); S.arnese = S.arnese === a ? null : a; }
+    else if (k === '*gomma' || k === '*data' || k === '*riposo') { var a = k.slice(1); S.arnese = S.arnese === a ? null : a; }
     else if (k === '*ai') { S.arnese = null; disegna(); foglioPerMe(); return; }
     else if (+k === S.sel) S.arnese = S.arnese === 'penna' ? null : 'penna';
     else { S.sel = +k; S.arnese = 'penna'; }
@@ -459,6 +479,25 @@ function salvaSegni(cambi) {
 function ricorda(f) { S.annulla.push(f); if (S.annulla.length > 40) S.annulla.shift(); }
 function disfa() { var f = S.annulla.pop(); if (!f) return; buzz(); f(); disegna(); }
 
+/* il riposo: prima[giorno] = i minuti che aveva (null = come gli altri), dopo[giorno] = quelli che ha */
+function mettiRiposo(giorno, si, r) {
+    var g = S.d.tempo.giorni; if (si === riposa(giorno) || giorno < S.d.oggi) return;
+    if (!(giorno in r.prima)) r.prima[giorno] = g[giorno] === undefined ? null : g[giorno];
+    r.dopo[giorno] = si ? 0 : r.prima[giorno] || null; if (r.dopo[giorno] === null) delete g[giorno]; else g[giorno] = r.dopo[giorno];
+}
+function salvaRiposo(r) {
+    var k = Object.keys(r.dopo).filter(function (g) { return r.dopo[g] !== r.prima[g]; }); if (!k.length) return;
+    var corpo_ = function (da) { var o = {}; k.forEach(function (g) { o[I(+g)] = da[g]; }); return { giorni: o }; };
+    ricorda(function () { k.forEach(function (g) { if (r.prima[g] === null) delete S.d.tempo.giorni[g]; else S.d.tempo.giorni[g] = r.prima[g]; }); return manda('tempo', corpo_(r.prima)); });
+    manda('tempo', corpo_(r.dopo));
+}
+/* un giorno sotto il tratto. La gomma su un riposo toglie il riposo e basta: cosi' torna quello che c'era sotto. Una penna i
+   riposi li salta. */
+function passa(q, d) {
+    if (q.riposo) mettiRiposo(d, q.si, q.r);
+    else if (riposa(d)) { if (!q.piu) mettiRiposo(d, false, q.r); }
+    else segna(d, q.piu, q.c);
+}
 var tratto = null;
 function griglia_(g) {
     g.addEventListener('pointerdown', function (e) {
@@ -467,30 +506,33 @@ function griglia_(g) {
         var d = giornoSotto(e); if (d === null) return;
         if (S.arnese === 'data' || (S.arnese === 'penna' && !S.sel)) { tratto = { tocco: true, x: e.clientX, y: e.clientY }; return; }
         e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (x) {}
-        tratto = { piu: S.arnese === 'penna', c: {}, visti: new Set([d]), era: S.arnese === 'penna' && dip(S.sel).has(d), d: d };
-        segna(d, tratto.piu, tratto.c); buzz(4); disegna();
+        /* Riposo: se si parte da un giorno che lo e' gia' lo si toglie, se no lo si mette */
+        tratto = { piu: S.arnese === 'penna', riposo: S.arnese === 'riposo', si: !riposa(d), r: { prima: {}, dopo: {} }, c: {}, visti: new Set([d]), era: S.arnese === 'penna' && dip(S.sel).has(d), d: d };
+        passa(tratto, d); buzz(4); disegna();
     });
     g.addEventListener('pointermove', function (e) {
         if (!tratto) return;
         if (tratto.tocco) { if (Math.abs(e.clientX - tratto.x) + Math.abs(e.clientY - tratto.y) > 12) tratto = null; return; }
         var d = giornoSotto(e); if (d === null || tratto.visti.has(d)) return;
-        tratto.visti.add(d); segna(d, tratto.piu, tratto.c); buzz(4); disegna();
+        tratto.visti.add(d); passa(tratto, d); buzz(4); disegna();
     });
     g.addEventListener('pointerup', function (e) {
         var q = tratto; tratto = null; if (!q) return;
         if (q.tocco) { toccaGiorno(giornoSotto(e), e); return; }
-        if (q.piu && q.era && q.visti.size === 1) { segna(q.d, false, q.c); }   // un tocco su un giorno gia' evidenziato lo toglie
+        if (q.riposo) { salvaRiposo(q.r); disegna(); return; }
+        if (q.piu && q.visti.size === 1 && riposa(q.d)) toast(t('e_riposo'));
+        else if (q.piu && q.era && q.visti.size === 1) { segna(q.d, false, q.c); }   // un tocco su un giorno gia' evidenziato lo toglie
         if (!q.piu) { var rip = S.d.nodi.filter(function (n) { return n.sett && (!S.sel || ramo(S.sel).indexOf(n.id) >= 0); }).filter(function (n) { var s = new Set(); q.visti.forEach(function (d) { ripete(n.id, d, d, s); }); return s.size; })[0]; if (rip && !impacchetta(q.c).length) toast(t('si_ripete', { n: rip.nome })); }
-        salvaSegni(q.c); disegna();
+        salvaRiposo(q.r); salvaSegni(q.c); disegna();
     });
-    g.addEventListener('pointercancel', function () { var q = tratto; tratto = null; if (q && !q.tocco) { salvaSegni(q.c); disegna(); } });
+    g.addEventListener('pointercancel', function () { var q = tratto; tratto = null; if (q && !q.tocco) { salvaRiposo(q.r); salvaSegni(q.c); disegna(); } });
     /* con la tastiera: frecce per muoversi, Invio per toccare o evidenziare */
     g.addEventListener('keydown', function (e) {
         var m = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
         if (m) { e.preventDefault(); S.cursore = S.cursore === undefined ? Math.max(primo(S.mese), Math.min(S.d.oggi, primo(S.mese + S.vista) - 1)) : S.cursore + m; if (S.cursore < primo(S.mese)) vai(-1); else if (S.cursore >= primo(S.mese + S.vista)) vai(1); else disegna(); return; }
         if ((e.key === 'Enter' || e.key === ' ') && S.cursore !== undefined) {
             e.preventDefault();
-            if ((S.arnese === 'penna' && S.sel) || S.arnese === 'gomma') { var c = {}; segna(S.cursore, S.arnese === 'penna' && !dip(S.sel).has(S.cursore), c); salvaSegni(c); disegna(); } else toccaGiorno(S.cursore);
+            if ((S.arnese === 'penna' && S.sel) || S.arnese === 'gomma' || S.arnese === 'riposo') { var q = { riposo: S.arnese === 'riposo', si: !riposa(S.cursore), piu: S.arnese === 'penna' && !dip(S.sel).has(S.cursore), c: {}, r: { prima: {}, dopo: {} } }; passa(q, S.cursore); salvaRiposo(q.r); salvaSegni(q.c); disegna(); } else toccaGiorno(S.cursore);
         }
     });
     g.addEventListener('blur', function () { if (S.cursore !== undefined) { S.cursore = undefined; disegna(); } });
@@ -532,8 +574,9 @@ function foglio(html, az, dopo, altro) {
     var nuovo_ = !foglioAperto, f = foglioAperto;
     if (nuovo_) {
         var ov = document.createElement('div'); ov.className = 'cl-ov'; ov.setAttribute('data-sb-popup', ''); ov.innerHTML = '<div class="cl-foglio" role="dialog" aria-modal="true"><span class="cl-presa" aria-hidden="true"></span><div class="cl-c"></div></div>';
-        document.body.appendChild(ov); f = foglioAperto = { ov: ov, box: ov.querySelector('.cl-c'), prima: document.activeElement };
-        ov.addEventListener('click', function (e) { if (e.target === ov) chiudi(); var b = e.target.closest('[data-f]'); if (b && foglioAperto && foglioAperto.az[b.getAttribute('data-f')]) foglioAperto.az[b.getAttribute('data-f')](b.getAttribute('data-v'), b); });
+        document.body.appendChild(ov); f = foglioAperto = { ov: ov, box: ov.querySelector('.cl-c'), prima: document.activeElement }; var nato = performance.now();
+        /* col dito il foglio nasce mentre ci si alza dal giorno, e il click di quel tocco arriva a lui: non conta */
+        ov.addEventListener('click', function (e) { if (performance.now() - nato < 350) return; if (e.target === ov) chiudi(); var b = e.target.closest('[data-f]'); if (b && foglioAperto && foglioAperto.az[b.getAttribute('data-f')]) foglioAperto.az[b.getAttribute('data-f')](b.getAttribute('data-v'), b); });
         document.addEventListener('keydown', esci);
         requestAnimationFrame(function () { ov.classList.add('su'); });
     }
@@ -583,6 +626,7 @@ function pianoIl(d) { return S.d.piano[d] || (S.d.piano[d] = {}); }
 function foglioGiorno(d) {
     var passato = d < S.d.oggi, attesa = {};
     var righe = function () {
+        if (!passato && riposa(d)) return [];
         var p = pianoIl(d), f = S.d.fatti[d] || {}, ids = {};
         Object.keys(passato ? f : p).forEach(function (id) { if (S.n[id]) ids[id] = 1; });
         if (!passato) {
@@ -596,7 +640,7 @@ function foglioGiorno(d) {
     foglio(function () {
         var r = righe(), usati = r.reduce(function (n, x) { return n + x.m; }, 0), lib = minDi(d), occ = S.d.occ[d] || 0, proprio = S.d.tempo.giorni[d] !== undefined;
         var date = S.d.eventi.filter(function (e) { return e.da <= d && e.a >= d; }), scad = S.d.nodi.filter(function (n) { return n.due === d || n.target === d; });
-        return capo(maiu(scritta(d, { weekday: 'long', day: 'numeric' })), passato ? (usati ? esc(t('fatte', { h: hm(usati) })) : '') : esc(t('di_liberi', { a: hm(Math.max(0, lib - usati)), b: hm(lib) })), t('fatto'), 'x')
+        return capo(maiu(scritta(d, { weekday: 'long', day: 'numeric' })), passato ? (usati ? esc(t('fatte', { h: hm(usati) })) : '') : riposa(d) ? esc(t('giorno_riposo')) : esc(t('di_liberi', { a: hm(Math.max(0, lib - usati)), b: hm(lib) })), t('fatto'), 'x')
             + '<div class="cl-righe">'
             + date.map(function (e) { return '<button type="button" class="cl-riga" data-f="ev" data-v="' + e.id + '"><span class="b">' + ic('flag', 18, 2.4, e.alta ? '#FF453A' : '#E0A800') + '</span><span class="c"><b>' + esc(e.nome) + '</b><small>' + esc([e.p && S.n[e.p] ? S.n[e.p].nome : '', e.ora || ''].filter(Boolean).join(', ')) + '</small></span>' + ic('dx', 16) + '</button>'; }).join('')
             + scad.map(function (n) { return '<div class="cl-riga"><span class="b">' + ic('flag', 18, 2.4, n.due === d ? '#FF453A' : '#E0A800') + '</span><span class="c"><b style="color:' + nomeCol(n.colore) + '">' + esc(n.nome) + '</b><small>' + esc(t(n.due === d ? 'scadenza' : 'obiettivo')) + '</small></span></div>'; }).join('')
@@ -604,9 +648,9 @@ function foglioGiorno(d) {
                 var n = S.n[x.id];
                 return '<div class="cl-riga"><span class="c"><b style="color:' + nomeCol(n.colore) + '">' + esc(n.nome) + '</b><small>' + esc(dove(x.id)) + '</small></span>' + (passato ? '<em>' + hm(x.m) + '</em>'
                     : tasto('m', x.id, ic('meno', 16), 'cl-pm') + '<em class="k">' + (x.m ? hm(x.m) : '–') + '</em>' + tasto('p', x.id, ic('piu', 16), 'cl-pm') + (d === S.d.oggi ? '<a class="cl-via" style="background:' + corpo(n.colore) + '" href="' + avviaUrl(x.id, x.m) + '" aria-label="' + esc(t('avvia', { n: n.nome })) + '">' + VIA + '</a>' : '')) + '</div>';
-            }).join('') : date.length || scad.length ? '' : '<p class="cl-nulla">' + esc(t('nulla_giorno')) + '</p>') + '</div>'
-            + (passato ? '' : '<div class="cl-due">' + tasto('ag', null, ic('piu', 18) + esc(t('aggiungi_p')), 'cl-lk') + tasto('da', null, ic('flag', 18, 2.2, '#FF453A') + esc(t('aggiungi_d')), 'cl-lk') + '</div>'
-                + '<div class="cl-riga"><span class="c"><b class="n">' + esc(t('ore_libere')) + '</b>' + (occ && !proprio ? '<small>' + esc(t('planner_h', { h: hm(occ) })) + '</small>' : '') + '</span>' + tasto('lm', null, ic('meno', 16), 'cl-pm') + '<em class="k">' + hm(lib) + '</em>' + tasto('lp', null, ic('piu', 16), 'cl-pm') + '</div>'
+            }).join('') : !passato && riposa(d) ? '<p class="cl-nulla">' + esc(t('giorno_riposo_s')) + '</p>' : date.length || scad.length ? '' : '<p class="cl-nulla">' + esc(t('nulla_giorno')) + '</p>') + '</div>'
+            + (passato ? '' : ('<div class="cl-due">' + (riposa(d) ? '<span></span>' : tasto('ag', null, ic('piu', 18) + esc(t('aggiungi_p')), 'cl-lk')) + tasto('da', null, ic('flag', 18, 2.2, '#FF453A') + esc(t('aggiungi_d')), 'cl-lk') + '</div>'
+                + (riposa(d) ? '' : '<div class="cl-riga"><span class="c"><b class="n">' + esc(t('ore_libere')) + '</b>' + (occ && !proprio ? '<small>' + esc(t('planner_h', { h: hm(occ) })) + '</small>' : '') + '</span>' + tasto('lm', null, ic('meno', 16), 'cl-pm') + '<em class="k">' + hm(lib) + '</em>' + tasto('lp', null, ic('piu', 16), 'cl-pm') + '</div>'))
                 + '<div class="cl-riga"><span class="c"><b class="n">' + esc(t('giorno_libero')) + '</b></span><button type="button" class="cl-int" role="switch" aria-checked="' + (proprio && lib === 0) + '" aria-label="' + esc(t('giorno_libero')) + '" data-f="li"><i></i></button></div>');
     }, {
         x: chiudi, ev: function (v) { var e = S.d.eventi.filter(function (x) { return x.id === +v; })[0]; if (e) foglioData({ ev: e, torna: function () { foglioGiorno(d); } }); },
@@ -879,10 +923,10 @@ function foglioPerMe() {
         }
         foglio(function () {
             var W = ((foglioAperto && foglioAperto.box.clientWidth) || Math.min(520, window.innerWidth)) - 34, q = misura(W, 1, mese, 250), a = primo(mese), b = primo(mese + 1) - 1, di = function (id) { var s = giorniDi(id, a, b); if (nuovi[id]) nuovi[id].forEach(function (d) { if (d >= a && d <= b) s.add(d); }); return s; };
-            var s = strati(q, solo && solo !== S.radice ? solo : S.radice, di), leg = (solo ? [solo].concat(figli(solo)) : radici()).filter(function (id) { return nuovi[id]; });
+            var bf = bandierine(solo), rip = riposi(q, 1, a, b, bf), s = strati(q, solo && solo !== S.radice ? solo : S.radice, di), leg = (solo ? [solo].concat(figli(solo)) : radici()).filter(function (id) { return nuovi[id]; });
             return '<p class="cl-pmt">' + esc(t('pm_titolo')) + '</p>' + capo(t('ci_sta'), p.primo ? esc(t('pm_da_a', { h: hm(p.tot), a: dataLunga(G(p.primo)), b: dataLunga(G(p.ultimo)) })) : '', t('annulla'), 'x', 'color:var(--cl-si);font-size:42px')
                 + '<div class="cl-nv sx"><b>' + esc(nomeMese(mese)) + '</b><button type="button" class="cl-fr" data-f="sx"' + (mese <= meseDi(S.d.oggi) ? ' disabled' : '') + ' aria-label="' + esc(t('prima')) + '">' + ic('sx') + '</button><button type="button" class="cl-fr" data-f="dx"' + (mese >= ultimo ? ' disabled' : '') + ' aria-label="' + esc(t('dopo')) + '">' + ic('dx') + '</button></div>'
-                + '<div class="cl-griglia ferma" style="height:' + altezza(q) + 'px">' + s.html + numeri(q, 1, s.accesi, bandierine(solo)) + '</div><p class="cl-leg">' + leg.map(function (id) { return '<span><i style="background:' + S.n[id].colore + '"></i>' + esc(S.n[id].nome) + '</span>'; }).join('') + '</p><p class="cl-sub">' + esc(t('pm_mano')) + '</p>' + tasto('ok', null, ic('stella', 18, 2.2) + esc(t('pm_tieni')));
+                + '<div class="cl-griglia ferma" style="height:' + altezza(q) + 'px">' + s.html + rip.html + numeri(q, 1, s.accesi, bf, undefined, rip.giorni) + '</div><p class="cl-leg">' + leg.map(function (id) { return '<span><i style="background:' + S.n[id].colore + '"></i>' + esc(S.n[id].nome) + '</span>'; }).join('') + '</p><p class="cl-sub">' + esc(t('pm_mano')) + '</p>' + tasto('ok', null, ic('stella', 18, 2.2) + esc(t('pm_tieni')));
         }, { x: chiudi, ok: tieni, sx: function () { mese--; foglioAperto.rifai(); }, dx: function () { mese++; foglioAperto.rifai(); } });
     }).catch(guasto);
 }

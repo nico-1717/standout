@@ -70,11 +70,22 @@ function pr_sopra(array $p, array $g, int $id): array {
     return [$spento, $inizio ?: null, $fine ?: null];
 }
 
+/** Un giorno di riposo (l'evidenziatore Riposo del calendario): in plan_settings.overrides vale zero minuti. Quel giorno non si chiede niente. */
+function pr_riposo(int $uid, string $giorno): bool {
+    static $ov = [];
+    if (!isset($ov[$uid])) {
+        $r = sec_one("SHOW TABLES LIKE 'plan_settings'") ? sec_one("SELECT overrides FROM plan_settings WHERE user_id = ?", [$uid], 'i') : null;
+        $j = $r && $r['overrides'] ? json_decode((string)$r['overrides'], true) : null; $ov[$uid] = is_array($j) ? $j : [];
+    }
+    return isset($ov[$uid][$giorno]) && (int)$ov[$uid][$giorno] === 0;
+}
+
 /**
  * Da fare in un giorno: quello che si ripete e i blocchi messi sul calendario, con quanto e' gia' fatto (contando anche i
  * sotto-progetti). Nove decimi del tempo valgono come fatto. Prima quello che manca, dal piu' importante.
  */
-function pr_da_fare(int $uid, string $giorno): array {
+function pr_da_fare(int $uid, string $giorno, ?bool $riposo = null): array {
+    if ($riposo ?? pr_riposo($uid, $giorno)) return [];
     [$p, $g] = pr_leggi($uid);
     if (!$p) return [];
     $fatti = [];

@@ -51,6 +51,7 @@
 .cl-mt{ font-weight:800; letter-spacing:-.035em; white-space:nowrap; }
 .cl-d{ display:flex; align-items:center; justify-content:center; font-weight:500; }
 .cl-d.on{ font-weight:700; color:#fff; }
+.cl-d.rip{ font-weight:600; color:#6B6B73; } @media (prefers-color-scheme:dark){ .cl-d.rip{ color:#D6D6DB; } }
 .cl-d.fuori{ color:var(--cl-t3); opacity:.5; }
 .cl-d.oggi{ font-weight:800; }
 .cl-d.oggi::after{ content:""; position:absolute; bottom:2px; width:16px; height:2.5px; max-width:60%; border-radius:2px; background:currentColor; }
