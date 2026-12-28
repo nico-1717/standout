@@ -585,10 +585,10 @@ function mezzo() { var k = Object.keys(dita); return k.reduce(function (n, i) { 
 /* alzate le dita la pagina continua un po' da sola, sempre piu' piano */
 function scivola(v) { if (Math.abs(v) < 0.02 || due || tratto) return; var t0 = performance.now(); requestAnimationFrame(function (t1) { var dt = Math.min(40, Math.max(1, t1 - t0)); window.scrollBy({ top: v * dt, behavior: 'instant' }); scivola(v * Math.pow(0.996, dt)); }); }
 /* il dito tenuto vicino al bordo: la pagina va avanti da sola e i giorni che gli passano sotto si segnano */
-function bordo() {
-    var q = tratto; if (!q || q.tocco) return;
+function bordo(ora) {
+    var q = tratto; if (!q || q.tocco) return; var dt = Math.max(1, Math.min(40, ora - (q.prima || ora - 16))); q.prima = ora;
     var giu_ = fondo() - 42, su_ = el.su.getBoundingClientRect().bottom + 30, y = q.ora.clientY, v = y > giu_ && y > q.y0 + 14 ? Math.min(1, (y - giu_) / 60) : y < su_ && y < q.y0 - 14 ? -Math.min(1, (su_ - y) / 60) : 0;
-    if (v) { window.scrollBy({ top: v * 9, behavior: 'instant' }); scorso(); sfiora(q.ora); }
+    if (v) { window.scrollBy({ top: v * 0.42 * dt, behavior: 'instant' }); scorso(); sfiora(q.ora); }
     requestAnimationFrame(bordo);
 }
 function sfiora(e) { var d = giornoSotto({ clientX: e.clientX, clientY: Math.max(el.su.getBoundingClientRect().bottom + 1, Math.min(fondo() - 1, e.clientY)) }); if (d === null || tratto.visti.has(d)) return; tratto.visti.add(d); passa(tratto, d); buzz(4); disegna(); }
