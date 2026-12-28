@@ -545,12 +545,15 @@ function vassoio() {
         p.tabIndex = p.dataset.on ? 0 : -1;
     }
 }
+/* quello che si ha in mano torna al suo posto: niente resta scelto, il mese riprende i suoi colori (in un progetto, quello del progetto) */
+function posaTutto() { S.arnese = null; S.sel = S.radice || 0; }
 function prendiPenna(k) {
     buzz();
     if (k === '*tutti') { S.sel = 0; S.arnese = null; }
-    else if (k === '*gomma' || k === '*data' || k === '*riposo') { var a = k.slice(1); S.arnese = S.arnese === a ? null : a; }
+    else if (k === '*gomma' || k === '*data' || k === '*riposo') { var a = k.slice(1); if (S.arnese === a) posaTutto(); else S.arnese = a; }
     else if (k === '*ai') { S.arnese = null; disegna(); foglioPerMe(); return; }
-    else if (+k === S.sel) S.arnese = S.arnese === 'penna' ? null : 'penna';
+    else if (+k === S.sel && S.arnese === 'penna') posaTutto();
+    else if (+k === S.sel) S.arnese = 'penna';
     else { S.sel = +k; S.arnese = 'penna'; }
     disegna(); if (S.arnese) inVista();
 }
