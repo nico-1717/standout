@@ -25,14 +25,23 @@ function nome(c, s) { return s ? mix(c, '#ffffff', 0.8) : mix(c, '#000000', lum(
 function f1(x) { return Math.round(x * 10) / 10; }
 /* le settimane ammorbidite con quelle accanto: chi studia a singhiozzo ha un'onda, non degli spilli */
 function morbide(v) { return v.map(function (x, i) { return ((i ? v[i - 1] : x) + 2 * x + (i < v.length - 1 ? v[i + 1] : x)) / 4; }); }
+function scala(v) { var m = Math.max.apply(null, v); return v.map(function (x) { return m ? x / m : 0; }); }
+/* le settimane da un bordo all'altro: l'onda di chi non ha sotto-progetti */
+function perSettimane(w) { return scala(morbide(w)).map(function (y, i, v) { return [i / (v.length - 1), y]; }); }
+/* le ore di ogni sotto-progetto, ognuna a meta' del suo pezzo: la linea passa per tutte, e ai bordi scende un po' */
+function perOre(ore) { var v = scala(ore), n = v.length; return [[0, v[0] * 0.6]].concat(v.map(function (y, i) { return [(i + 0.5) / n, y]; }), [[1, v[n - 1] * 0.6]]); }
+/* prima i sotto-progetti fatti (la parte accesa dell'onda), poi gli altri. p = [id, nome, fatto, secondi] */
+function inFila(p) { return p.filter(function (x) { return x[2]; }).concat(p.filter(function (x) { return !x[2]; })); }
+/* i punti dell'onda di un progetto: n = { w: le settimane, pezzi: i sotto-progetti } */
+function linea(n) { return n.pezzi.length ? perOre(inFila(n.pezzi).map(function (x) { return x[3]; })) : perSettimane(n.w); }
 var uno = 0;
-/* v = le settimane; w, h = la misura; sotto = quanto resta pieno sotto l'onda; f = fin dove si e' arrivati (0…1);
+/* P = i punti [x, y] da 0 a 1; w, h = la misura; sotto = quanto resta pieno sotto l'onda; f = fin dove si e' arrivati (0…1);
    s = tema scuro. Torna il disegno e l'altezza del punto. */
-function onda(v, w, h, sotto, f, c, tratto, s) {
-    v = morbide(v);
-    var m = Math.max.apply(null, v), hh = h - sotto, n = v.length - 1, Y = function (x) { return hh - 4 - (m ? x / m : 0) * (hh - 8); };
-    var d = 'M0 ' + f1(Y(v[0])); for (var i = 1; i <= n; i++) { var xm = f1((i - 0.5) * w / n); d += 'C' + xm + ' ' + f1(Y(v[i - 1])) + ' ' + xm + ' ' + f1(Y(v[i])) + ' ' + f1(i * w / n) + ' ' + f1(Y(v[i])); }
-    var x = f * n, k = Math.min(Math.floor(x), n - 1), q = x - k, e = q * q * (3 - 2 * q), y = Y(v[k]) * (1 - e) + Y(v[k + 1]) * e, id = 'pfo' + (++uno), piena = d + 'L' + w + ' ' + h + 'L0 ' + h + 'Z', T = tinta(c);
+function onda(P, w, h, sotto, f, c, tratto, s) {
+    var hh = h - sotto, Y = function (y) { return hh - 4 - y * (hh - 8); }, k = 0;
+    var d = 'M0 ' + f1(Y(P[0][1])); for (var i = 1; i < P.length; i++) { var xm = f1((P[i - 1][0] + P[i][0]) / 2 * w); d += 'C' + xm + ' ' + f1(Y(P[i - 1][1])) + ' ' + xm + ' ' + f1(Y(P[i][1])) + ' ' + f1(P[i][0] * w) + ' ' + f1(Y(P[i][1])); }
+    while (k < P.length - 2 && P[k + 1][0] <= f) k++;
+    var q = (f - P[k][0]) / (P[k + 1][0] - P[k][0]), e = q * q * (3 - 2 * q), y = Y(P[k][1]) * (1 - e) + Y(P[k + 1][1]) * e, id = 'pfo' + (++uno), piena = d + 'L' + w + ' ' + h + 'L0 ' + h + 'Z', T = tinta(c);
     return { y: y, svg: '<svg class="pf-onda" aria-hidden="true" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '"><path d="' + piena + '" fill="' + c + '" opacity="' + (s ? 0.2 : 0.22) + '"/><path d="' + d + '" fill="none" stroke="' + c + '" stroke-opacity=".6" stroke-width="' + tratto + '" stroke-linecap="round"/>'
         + (f > 0 ? '<clipPath id="' + id + '"><rect width="' + f1(w * f) + '" height="' + h + '"/></clipPath><g clip-path="url(#' + id + ')"><path d="' + piena + '" fill="' + T.pieno + '"/><path d="' + d + '" fill="none" stroke="' + (s ? mix(c, '#ffffff', 0.85) : T.pieno) + '" stroke-width="' + (tratto + 0.4) + '"/></g>' : '') + '</svg>' };
 }
@@ -47,12 +56,12 @@ function adatta(b, largo, max, min) {
 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 var OK = '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.6 4.6L19 7.4"/></svg>';
-/* L'onda di un progetto tagliata in un pezzo per sotto-progetto: prima i fatti (la parte accesa), poi gli altri.
+/* L'onda di un progetto tagliata in un pezzo per sotto-progetto, alta quanto le sue ore: prima i fatti (la parte accesa), poi gli altri.
    n = { id, nome, colore, fatto, w, pezzi: [[id, nome, fatto, secondi], ...] }; senza nomi (nel calendario) restano solo i tagli.
    Torna il disegno, l'altezza del punto e fin dove si e' arrivati. */
 function campo(n, W, H, sotto, s, nomi) {
-    var F = n.pezzi.filter(function (x) { return x[2]; }).concat(n.pezzi.filter(function (x) { return !x[2]; })), fatti = n.pezzi.filter(function (x) { return x[2]; }).length;
-    var f = n.fatto ? 1 : F.length ? fatti / F.length : 0, o = onda(n.w, W, H, sotto, f, n.colore, 2.6, s), pz = '', i;
+    var F = inFila(n.pezzi), fatti = n.pezzi.filter(function (x) { return x[2]; }).length;
+    var f = n.fatto ? 1 : F.length ? fatti / F.length : 0, o = onda(linea(n), W, H, sotto, f, n.colore, 2.6, s), pz = '', i;
     function t(k, v) { return window.T('prima.' + k, v); }
     function apri(id) { return 'progetti.php?id=' + id; }
     if (F.length && F.length <= 5 && nomi) {        // ogni pezzo ha il suo nome
@@ -76,5 +85,5 @@ function punti(c, nomi, ora) {
     for (var i = a; i < z; i++) h += '<button type="button" data-f="vai" data-v="' + i + '" aria-label="' + esc(nomi[i]) + '"' + (i === ora ? ' aria-current="true"' : '') + '><i style="' + (i === ora ? 'background:' + c[i] : '') + '"></i></button>';
     return h;
 }
-return { onda: onda, campo: campo, punti: punti, esc: esc, hm: hm, adatta: adatta, rgb: rgb, hex: hex, mix: mix, lum: lum, tinta: tinta, scuro: scuro, nome: nome };
+return { onda: onda, linea: linea, campo: campo, punti: punti, esc: esc, hm: hm, adatta: adatta, rgb: rgb, hex: hex, mix: mix, lum: lum, tinta: tinta, scuro: scuro, nome: nome };
 })();

@@ -1,7 +1,7 @@
 /* =====================================================================
    STANDOUT — PROGETTO.JS: la pagina di un progetto
-     - l'onda delle ultime dodici settimane, tagliata in un pezzo per sotto-progetto, col punto dove si e' arrivati; di lato si
-       scorrono i fratelli
+     - l'onda tagliata in un pezzo per sotto-progetto e alta quanto le sue ore, col punto dove si e' arrivati (senza
+       sotto-progetti: le ultime dodici settimane); di lato si scorrono i fratelli
      - la finestra Nota · Attivita'
      - il menu dei tre puntini: colore, preferito, attivita', nota, flashcard; le date; spostare, ordinare, eliminare
    I dati arrivano con la pagina (progetto_capo.php, window.PG). La lista dei sotto-progetti sta in progetti.php.
@@ -22,7 +22,7 @@ var posto = D.fila.map(function (x) { return x.id; }).indexOf(D.id), ME = D.fila
 /* l'onda di uno della fila: 146 come nella prima pagina se ha i nomi sotto; senza sotto-progetti 104; piu' bassa nel calendario
    (lo spazio serve al mese) e per chi non e' mai stato studiato */
 function disegnaOnda(o, x, W) {
-    var cal = document.body.getAttribute('data-pp') === 'cal', mai = !Math.max.apply(null, x.w), nomi = x.pezzi.length > 0 && !cal, H = mai ? (nomi ? 62 : 46) : cal ? 60 : nomi ? 146 : 104;
+    var cal = document.body.getAttribute('data-pp') === 'cal', mai = !Math.max.apply(null, x.pezzi.length ? x.pezzi.map(function (y) { return y[3]; }) : x.w), nomi = x.pezzi.length > 0 && !cal, H = mai ? (nomi ? 62 : 46) : cal ? 60 : nomi ? 146 : 104;
     var c = C.campo({ id: x.id, nome: x.nome, colore: x.colore, fatto: x.stato === 'completed', w: x.w, pezzi: x.pezzi }, W, H, nomi ? 46 : H < 80 ? 12 : 20, S, nomi); o.style.height = H + 'px';
     o.innerHTML = c.html + '<span class="pf-punto" style="left:' + Math.max(14, Math.min(W - 14, W * c.f)) + 'px;top:' + c.y + 'px;--c:' + x.colore + '" role="img" aria-label="' + esc(t('n_di_m', { n: c.fatti, m: c.n })) + '"><i></i></span>';
 }

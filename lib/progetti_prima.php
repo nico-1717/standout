@@ -4,7 +4,8 @@
 
    Un oggetto solo per prima.js (public/projects/), che disegna: il progetto grande con la sua onda, i preferiti, tutti i
    progetti, la ricerca, la finestra della stella.
-     w    i secondi di concentrazione delle ultime 12 settimane (lunedi' prima), sotto-progetti compresi: e' l'onda
+     w    i secondi di concentrazione delle ultime 12 settimane (lunedi' prima), sotto-progetti compresi: e' l'onda di chi non ha
+          sotto-progetti (degli altri conta il tempo di ogni sotto-progetto, che sta in nodi)
      d7   gli ultimi sette giorni di un preferito, oggi per ultimo: si e' studiato o no
      oggi i minuti di oggi che restano da fare di un progetto (si ripete, o sono sul calendario): il tasto parte con quelli
    L'ordine dei preferiti sta in projects.fav_order (sql/migrations/2026-12-28_ordine_preferiti.sql): finche' la colonna

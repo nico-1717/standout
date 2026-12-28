@@ -1465,14 +1465,17 @@ if ($deckProprio) {
     <div id="ppHost" data-project="<?php echo $selId; ?>"></div>
     <div id="trkHost" data-project="<?php echo $selId; ?>"></div>
 
-    <?php if (!empty($selectedTree['children'])): ?>
-    <?php /* L'etichetta porta anche gli strumenti dell'elenco — scegliere,
+    <?php if ($selTot): /* anche con i sotto-progetti tutti nascosti: le impostazioni che li nascondono stanno qui */ ?>
+    <?php /* L'etichetta porta anche gli strumenti dell'elenco — le impostazioni, scegliere,
              griglia, chiudere i rami — fra il nome e il conto: prima stavano
              nel menu ⋯, dove nessuno li andava a cercare. */ ?>
     <div class="pr-lab">
         <span><?php te('progetti.sotto_progetti'); ?></span>
         <span class="pr-lab-tools">
-            <?php if (count($selectedTree['children']) >= 2): ?>
+            <button type="button" class="pr-lab-btn" id="prOpzSotto" data-on-click="prOpenOpzioni()" aria-label="<?php te('progetti.impostazioni'); ?>" title="<?php te('progetti.impostazioni'); ?>">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>
+            </button>
+            <?php if (count($selectedTree['children'] ?? []) >= 2): ?>
             <button type="button" class="pr-lab-btn" id="prSelectSubBtn" data-on-click="prToggleSubSelecting()"
                     aria-label="<?php te('progetti.seleziona_sotto_progetti'); ?>" title="<?php te('progetti.seleziona_sotto_progetti'); ?>">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M7.8 12.2l2.9 2.9 5.6-6"/></svg>
@@ -1482,10 +1485,12 @@ if ($deckProprio) {
             <button type="button" class="pr-lab-btn" id="prRamiBtn" data-on-click="prFoldAll()"
                     aria-label="<?php te('progetti.chiudi_tutto'); ?>" title="<?php te('progetti.chiudi_tutto'); ?>"></button>
             <?php endif; ?>
+            <?php if (!empty($selectedTree['children'])): ?>
             <span class="pg-pil" id="prVistaPil" role="group">
                 <button type="button" data-vista="list" data-on-click="prSetViewMode('list')" aria-label="<?php te('prima.elenco'); ?>" title="<?php te('prima.elenco'); ?>"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6.5h12M8 12h12M8 17.5h12M4 6.5h.01M4 12h.01M4 17.5h.01"/></svg></button>
                 <button type="button" data-vista="grid" data-on-click="prSetViewMode('grid')" aria-label="<?php te('prima.griglia'); ?>" title="<?php te('prima.griglia'); ?>"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></button>
             </span>
+            <?php endif; ?>
         </span>
     </div>
     <?php endif; ?>

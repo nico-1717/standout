@@ -1,7 +1,8 @@
 /* =====================================================================
    STANDOUT — PRIMA.JS: la prima pagina dei Progetti
      - in cima la ricerca, Elenco e Calendario
-     - il progetto grande: il nome, l'onda delle ultime dodici settimane tagliata in un pezzo per sotto-progetto, il punto
+     - il progetto grande: il nome, l'onda tagliata in un pezzo per sotto-progetto e alta quanto le sue ore (senza
+       sotto-progetti: le ultime dodici settimane), il punto
        bianco dove si e' arrivati; si scorre di lato fra i progetti
      - i preferiti, pastiglie che partono con un tocco; la stella apre la finestra per ordinarli, toglierli, aggiungerne
      - tutti i progetti, ognuno con la sua onda e il suo punto
@@ -33,7 +34,8 @@ function via(s) { return '<svg aria-hidden="true" width="' + s + '" height="' + 
 
 var S = true;
 function f1(x) { return Math.round(x * 10) / 10; }
-function onda(v, w, h, sotto, f, c, tratto) { return C.onda(v, w, h, sotto, f, c, tratto, S); }
+/* un progetto come lo vuole StandoutColori: le settimane e i sotto-progetti [id, nome, fatto, secondi] */
+function come(id) { var n = N[id]; return { id: id, nome: n.nome, colore: n.colore, fatto: n.fatto, w: settimane(id), pezzi: (K[id] || []).map(function (x) { return [x, N[x].nome, N[x].fatto, N[x].sec]; }) }; }
 function settimane(id) { return D.w[id] || [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; }
 function questa(id) { return (D.w[id] || [])[11] || 0; }
 
@@ -44,7 +46,7 @@ var ora = Math.max(0, D.radici.indexOf(D.primo));
 var ALTA = 146, SOTTO = 46;
 function grande(id, W) {
     var n = N[id], T_ = C.tinta(n.colore), sett = questa(id);
-    var o = C.campo({ id: id, nome: n.nome, colore: n.colore, fatto: n.fatto, w: settimane(id), pezzi: (K[id] || []).map(function (x) { return [x, N[x].nome, N[x].fatto, N[x].sec]; }) }, W, ALTA, SOTTO, S, true);
+    var o = C.campo(come(id), W, ALTA, SOTTO, S, true);
     return '<section class="pf-uno" data-id="' + id + '" aria-label="' + esc(n.nome) + '"><div class="pf-nome"><a href="' + apri(id) + '"><b style="color:' + C.nome(n.colore, S) + '">' + esc(n.nome) + '</b><small>' + esc(n.sec ? sett ? t('in_tutto_sett', { a: hm(n.sec), b: hm(sett) }) : t('in_tutto', { a: hm(n.sec) }) : t('mai')) + '</small></a>'
         + '<a class="pf-via" href="' + avvia(id) + '" style="background:' + T_.pieno + '" aria-label="' + esc(t('avvia', { n: n.nome })) + '">' + via(22) + '</a></div>'
         + '<div class="pf-campo" style="height:' + ALTA + 'px"><a class="pf-tutta" href="' + apri(id) + '" tabindex="-1" aria-hidden="true"></a>' + o.html
@@ -62,7 +64,7 @@ function pastiglia(id) {
         + '<span class="pf-d7" role="img" aria-label="' + esc(t('giorni7', { n: quanti })) + '">' + d.map(function (x) { return '<i style="background:' + (x ? (S ? C.mix(n.colore, '#ffffff', 0.85) : T_.pieno) : S ? 'rgba(255,255,255,.22)' : 'rgba(0,0,0,.14)') + '"></i>'; }).join('') + '</span></div>';
 }
 function riga(id, W) {
-    var n = N[id], f = parte(id), o = onda(settimane(id), W, 36, 0, f, n.colore, 2.2);
+    var n = N[id], f = parte(id), o = C.onda(C.linea(come(id)), W, 36, 0, f, n.colore, 2.2, S);
     return '<a class="pf-riga-p" href="' + apri(id) + '"><span class="r"><b style="color:' + C.nome(n.colore, S) + '">' + esc(n.nome) + '</b><em>' + (n.sec ? hm(n.sec) : '–') + '</em></span><span class="o">' + o.svg + '<i style="left:' + f1(Math.max(7, Math.min(W - 7, W * f))) + 'px;top:' + f1(o.y) + 'px;border-color:' + n.colore + '"></i></span></a>';
 }
 
