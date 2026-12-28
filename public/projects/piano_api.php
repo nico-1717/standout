@@ -987,8 +987,12 @@ if ($ajax === 'today') {
     $g = pn_obiettivi($uid);
     $fatto = pn_fatto($uid, pn_piu($oggi, -14));
     $blocchi = [];
-    foreach (sec_all("SELECT project_id, kind, minutes FROM plan_days WHERE user_id = ? AND day = ? ORDER BY kind ASC, minutes DESC",
-                     [$uid, $oggi], 'is') as $r) {
+    $righe = sec_all("SELECT project_id, kind, minutes FROM plan_days WHERE user_id = ? AND day = ? ORDER BY kind ASC, minutes DESC", [$uid, $oggi], 'is');
+    $studio = []; foreach ($righe as $r) if ($r['kind'] === 'study') $studio[(int)$r['project_id']] = (int)$r['minutes'];
+    $studio = pr_alle_parti($uid, $studio, $oggi); arsort($studio);   // a chi oggi ce l'ha davvero, non al progetto che gli sta sopra
+    $righe = array_merge(array_filter($righe, fn($r) => $r['kind'] !== 'study'), array_map(fn($id, $m) => ['project_id' => $id, 'kind' => 'study', 'minutes' => $m], array_keys($studio), $studio));
+    foreach ($righe as $r) {
+        if ((int)$r['minutes'] <= 0) continue;
         $pid = (int)$r['project_id'];
         if (!isset($p[$pid])) continue;
         $rad = pn_radice($p, $pid);

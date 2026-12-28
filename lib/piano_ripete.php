@@ -94,6 +94,42 @@ function pr_leggero(int $uid, string $giorno): bool {
 function pr_fermo(int $uid, string $giorno): bool { return pr_riposo($uid, $giorno) || pr_leggero($uid, $giorno); }
 
 /**
+ * I minuti di un giorno [progetto => minuti] dati a chi quel giorno ce l'ha davvero: le ore di un progetto vanno alle sue parti evidenziate
+ * quel giorno, come sono divise (o in parti uguali); quello che e' ancora da dare non e' di nessuno. Come toParts nell'app.
+ */
+function pr_alle_parti(int $uid, array $blocchi, string $giorno): array {
+    [$p, $g] = pr_leggi($uid);
+    $conOre = fn(int $id) => isset($g[$id]) && (int)$g[$id]['active'] && $g[$id]['kind'] !== 'daily' && (int)$g[$id]['minutes'] > 0;
+    if (!array_filter(array_keys($blocchi), $conOre) || !sec_one("SHOW TABLES LIKE 'plan_paint'")) return $blocchi;
+    $figli = []; foreach ($p as $id => $n) if ($n['parent_id'] && $n['status'] !== 'completed') $figli[(int)$n['parent_id']][] = (int)$id;
+    $evid = []; foreach (sec_all("SELECT project_id FROM plan_paint WHERE user_id = ? AND day = ?", [$uid, $giorno], 'is') as $r) $evid[(int)$r['project_id']] = true;
+    $quote = []; $r = pt_colonna() ? sec_one("SELECT week_time FROM plan_settings WHERE user_id = ?", [$uid], 'i') : null;
+    if ($s = pt_pulisci($r['week_time'] ?? null)['s']) foreach (sec_all("SELECT id, uuid FROM projects WHERE user_id = ?", [$uid], 'i') as $x) if (isset($s[$x['uuid']][$giorno])) $quote[(int)$x['id']] = $s[$x['uuid']][$giorno];
+    $acceso = function (int $id, int $giro = 0) use (&$acceso, $figli, $evid): bool { if (isset($evid[$id])) return true; if ($giro < 30) foreach ($figli[$id] ?? [] as $k) if ($acceso($k, $giro + 1)) return true; return false; };
+    $senzaOre = function (int $id, int $giro = 0) use (&$senzaOre, $figli, $conOre): bool { if ($conOre($id)) return false; if ($giro < 30) foreach ($figli[$id] ?? [] as $k) if (!$senzaOre($k, $giro + 1)) return false; return true; };
+    $vuole = function (int $id, int $giro = 0) use (&$vuole, $figli, $conOre, $acceso, $senzaOre): bool {
+        if ($conOre($id)) return false;
+        $l = array_filter($figli[$id] ?? [], fn($k) => $acceso($k)); if (!$l) return $acceso($id) && $senzaOre($id);
+        if ($giro < 30) foreach ($l as $k) if ($vuole($k, $giro + 1)) return true;
+        return false;
+    };
+    $out = [];
+    $da = function (int $id, float $m, int $giro = 0) use (&$da, &$out, $figli, $quote, $vuole): void {
+        $qui = $giro < 30 ? array_values(array_filter($figli[$id] ?? [], fn($k) => $vuole($k))) : [];
+        if (!$qui) { $out[$id] = ($out[$id] ?? 0) + $m; return; }
+        $scelte = array_filter($figli[$id], fn($k) => !empty($quote[$k])); $tot = array_sum(array_map(fn($k) => $quote[$k], $scelte));
+        $come = count($scelte) === count($qui) && !array_filter($qui, fn($k) => empty($quote[$k]));
+        foreach ($qui as $k) $da($k, $come ? $m * $quote[$k] / max(1000, $tot) : $m / count($qui), $giro + 1);
+    };
+    foreach ($blocchi as $id => $m) {
+        if (!$conOre($id)) { $out[$id] = ($out[$id] ?? 0) + $m; continue; }
+        $rip = min($m, pr_minuti($g[$id], $giorno)); if ($rip) $out[$id] = ($out[$id] ?? 0) + $rip;   // quello che si ripete e' suo
+        if ($m > $rip) $da($id, $m - $rip);
+    }
+    return array_map(fn($m) => (int)round($m), $out);
+}
+
+/**
  * Da fare in un giorno: quello che si ripete e i blocchi messi sul calendario, con quanto e' gia' fatto (contando anche i
  * sotto-progetti). Nove decimi del tempo valgono come fatto. Prima quello che manca, dal piu' importante.
  */
@@ -110,6 +146,7 @@ function pr_da_fare(int $uid, string $giorno, ?bool $riposo = null): array {
     $blocchi = [];
     if (sec_one("SHOW TABLES LIKE 'plan_days'"))
         foreach (sec_all("SELECT project_id, SUM(minutes) AS m FROM plan_days WHERE user_id = ? AND day = ? GROUP BY project_id", [$uid, $giorno], 'is') as $r) $blocchi[(int)$r['project_id']] = (int)$r['m'];
+    $blocchi = pr_alle_parti($uid, $blocchi, $giorno);
     $evid = [];
     if (sec_one("SHOW TABLES LIKE 'plan_paint'"))
         foreach (sec_all("SELECT project_id, day FROM plan_paint WHERE user_id = ? AND day >= ?", [$uid, $giorno], 'is') as $r) $evid[(int)$r['project_id']][(string)$r['day']] = true;
