@@ -14,10 +14,14 @@
 /* ---- la testata: indietro, stella, tre puntini ---- */
 .app-header.pg-testa{ padding-left:14px; padding-right:10px; }
 .pg-testa .pf-cima{ gap:4px; }
-.pg-su{ flex:1; min-width:0; display:flex; align-items:center; gap:8px; height:48px; overflow-x:auto; scrollbar-width:none; white-space:nowrap; font-size:16.5px; font-weight:700; letter-spacing:-.01em; } .pg-su::-webkit-scrollbar{ display:none; }
-.pg-su a{ display:flex; align-items:center; gap:3px; min-height:44px; padding:0; border:0; border-radius:0; background:none; box-shadow:none; color:var(--text); font:inherit; text-decoration:none; max-width:none; }
+.pg-testa .pf-cima{ min-height:40px; } .pg-su{ flex:1; min-width:0; display:flex; align-items:center; gap:7px; height:40px; overflow-x:auto; scrollbar-width:none; white-space:nowrap; font-size:14.5px; font-weight:700; } .pg-su::-webkit-scrollbar{ display:none; }
+.pg-su a{ display:flex; align-items:center; min-height:40px; padding:0; border:0; border-radius:0; background:none; box-shadow:none; color:var(--text); font:inherit; text-decoration:none; max-width:none; } .pg-su .fr{ width:34px; flex-shrink:0; margin-left:-6px; justify-content:center; }
 .pg-su a.pr-crumb{ color:var(--pf-t3); } .pg-su i{ font-style:normal; font-weight:500; color:var(--pf-t3); opacity:.6; }
-.pg-testa .hdr-tool{ width:46px; height:44px; background:none; }
+/* i fratelli, coi nomi in fila e la riga nel loro colore */
+.pg-tab{ position:relative; display:flex; gap:20px; margin-bottom:8px; padding:0 var(--pf-b); overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; } .pg-tab::-webkit-scrollbar{ display:none; }
+.pg-capo .pg-tab a{ position:relative; flex-shrink:0; max-width:220px; padding:8px 0 9px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:16px; font-weight:700; color:var(--pf-t3); transition:color .2s; } .pg-capo .pg-tab [aria-current]{ color:var(--text); }
+.pg-tab a::after{ content:""; position:absolute; left:0; right:0; bottom:0; height:2.5px; border-radius:2px; background:var(--c); transform:scaleX(0); opacity:0; transition:transform .25s, opacity .2s; } .pg-tab [aria-current]::after{ transform:none; opacity:1; }
+.pg-testa .hdr-tool{ width:46px; height:40px; background:none; }
 .pg-stella[aria-pressed=true]{ color:#E0A81C !important; } @media (prefers-color-scheme:dark){ .pg-stella[aria-pressed=true]{ color:#E8C15A !important; } }
 
 /* ---- il nome, il tempo, l'onda ---- */
@@ -34,7 +38,6 @@
 .pg-capo .pf-punto{ pointer-events:none; }
 .pg-capo .pf-eroe{ transition:none; } .pg-capo .pf-uno .pg-tempo{ display:block; } .pg-anello{ width:20px; height:20px; flex-shrink:0; }
 .pg-capo .pf-altri{ position:absolute; right:0; bottom:0; min-height:44px; padding:0 18px 0 10px; font-size:14px; font-weight:700; color:#4A5568; } @media (prefers-color-scheme:dark){ .pg-capo .pf-altri{ color:#B9C4D6; } }
-.pg-capo .pf-punti button{ display:grid; place-items:center; min-width:15px; height:34px; } .pf-punti[hidden], body[data-pp=cal] .pg-capo .pf-punti{ display:none; }
 
 /* ---- la data, le attivita', la nota ---- */
 .pg-linea{ display:flex; flex-wrap:wrap; gap:0 20px; padding:8px var(--pf-b) 0; } .pg-linea:not(:has(> button:not([hidden]))){ display:none; }

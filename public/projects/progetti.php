@@ -1298,9 +1298,12 @@ echo standout_i18n_json(['comune', 'progetti', 'pomodoro', 'todo', 'piano', 'tra
 <div class="app-header pf-testa pg-testa">
     <div class="pf-cima">
         <nav class="pg-su" id="pgSu" aria-label="<?php te('prima.indietro'); ?>">
-            <a href="progetti.php?view=all"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><?php te('prima.progetti'); ?></a>
-            <?php if ($selectedProject) foreach ($ancestorChain as $anc): ?>
-            <i aria-hidden="true">/</i><a class="pr-crumb" href="progetti.php?id=<?php echo (int)$anc['id']; ?>" data-drop-id="<?php echo (int)$anc['id']; ?>"><?php echo sec_h($anc['name']); ?></a>
+            <?php /* la freccia sale di un livello; accanto, in piccolo, chi sta sopra (i fratelli sono sotto: #pgTab) */
+                $pgSopra = $selectedProject && $ancestorChain ? end($ancestorChain) : null; ?>
+            <a class="fr" href="progetti.php?<?php echo $pgSopra ? 'id=' . (int)$pgSopra['id'] : 'view=all'; ?>" aria-label="<?php echo sec_h(t('prima.indietro') . ', ' . ($pgSopra ? $pgSopra['name'] : t('prima.progetti'))); ?>"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+            <?php if (!$pgSopra): ?><a class="pr-crumb" href="progetti.php?view=all"><?php te('prima.progetti'); ?></a><?php endif; ?>
+            <?php if ($selectedProject) foreach ($ancestorChain as $k => $anc): if ($k): ?><i aria-hidden="true">/</i><?php endif; ?>
+            <a class="pr-crumb" href="progetti.php?id=<?php echo (int)$anc['id']; ?>" data-drop-id="<?php echo (int)$anc['id']; ?>"><?php echo sec_h($anc['name']); ?></a>
             <?php endforeach; ?>
         </nav>
         <?php if ($selectedProject): ?>

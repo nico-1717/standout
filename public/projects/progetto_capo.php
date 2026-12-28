@@ -32,7 +32,12 @@ $pgData = function (string $d): string {
 ?>
 <script nonce="<?php echo sec_nonce(); ?>">window.PG = <?php echo json_encode($pgDati, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); ?>;</script>
 <div class="pg-capo" id="pgCapo" style="--accent:<?php echo sec_h($accent); ?>; --row-color:<?php echo sec_h($accent); ?>;">
-    <?php /* di lato ci sono i fratelli: progetto.js li mette prima e dopo questa pagina */ ?>
+    <?php /* I fratelli: i loro nomi in fila, e di lato alla pagina le loro teste (progetto.js li mette prima e dopo questa). */ ?>
+    <?php if (count($pgTeste) > 1): ?>
+    <nav class="pg-tab" id="pgTab" aria-label="<?php te('prima.fratelli'); ?>">
+        <?php foreach ($pgTeste as $k => $x): ?><a href="progetti.php?id=<?php echo $x['id']; ?>" data-v="<?php echo $k; ?>"<?php echo $x['id'] === $selId ? ' aria-current="page"' : ''; ?> style="--c:<?php echo sec_h($x['colore']); ?>"><?php echo sec_h($x['nome']); ?></a><?php endforeach; ?>
+    </nav>
+    <?php endif; ?>
     <div class="pf-eroe" id="pgFila"><section class="pf-uno" id="pgIo">
     <div class="pf-nome">
         <div class="pg-testi">
@@ -62,7 +67,6 @@ $pgData = function (string $d): string {
     </div>
     <div class="pf-campo" id="pgOnda"></div>
     </section></div>
-    <div class="pf-punti" id="pgPunti"<?php echo count($pgTeste) < 2 ? ' hidden' : ''; ?>></div>
 
     <div class="pg-linea" id="pgLinea">
         <?php foreach ($dTag as $dt): $pgCampo = $dt['campo'] === 'scadenza' ? 'scadenza' : 'obiettivo'; $pgVal = (string)$selectedProject[$pgCampo === 'scadenza' ? 'data_scadenza' : 'data_obiettivo']; ?>

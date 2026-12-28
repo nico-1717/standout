@@ -314,9 +314,9 @@ function disegna() {
     if (!S || !S.d) return;
     tema(); testa(); if (el.rec) recap();   // prima cio' che sta sopra: da li' si misura il posto
     var W = el.gr.clientWidth || S.host.clientWidth, alto = window.innerHeight, sopra = el.gr.getBoundingClientRect().top + window.scrollY;
-    var giu = Math.max(0, Math.min(44, 756 - alto));   // schermo basso: le penne escono di meno
+    var giu = Math.max(0, Math.min(44, Math.max(756, Math.min(sopra, 380) + 506) - alto));   // schermo basso: le penne escono di meno
     S.giu = giu; el.tav.style.setProperty('--giu', giu + 'px');
-    S.quad = misura(W, S.vista, S.mese, Math.max(S.vista === 12 ? 420 : giu ? 205 : 250, alto - Math.min(sopra, 330) - (S.vista === 1 ? 332 : 262) + giu));
+    S.quad = misura(W, S.vista, S.mese, Math.max(S.vista === 12 ? 420 : giu || S.radice ? 205 : 250, alto - Math.min(sopra, 380) - (S.vista === 1 ? 332 : 262) + giu));
     var a = primo(S.mese), b = primo(S.mese + S.vista) - 1, memo = {}, di = function (id) { return memo[id] || (memo[id] = giorniDi(id, a, b)); };
     var s = strati(S.quad, S.sel, di);
     el.gr.style.height = altezza(S.quad) + 'px';

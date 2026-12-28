@@ -36,7 +36,13 @@ function fratello(x) {
     return e;
 }
 function alza(piano) { if (D.fila.length < 2) return; var u = fila.children[ora]; fila.style.transition = piano ? 'height .25s' : 'none'; fila.style.height = u.offsetHeight + 'px'; }
-function punti() { document.getElementById('pgPunti').innerHTML = C.punti(D.fila.map(function (x) { return x.colore; }), D.fila.map(function (x) { return x.nome; }), ora); }
+/* i nomi dei fratelli: acceso quello che si guarda, e in vista */
+var tab = document.getElementById('pgTab');
+function nomi(piano) {
+    if (!tab) return;
+    tab.querySelectorAll('a').forEach(function (a, i) { if (i === posto) { a.textContent = nome.textContent.trim() || a.textContent; a.style.setProperty('--c', D.colore); } if (i === ora) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    var u = tab.children[ora]; tab.scrollTo({ left: u.offsetLeft - (tab.clientWidth - u.offsetWidth) / 2, behavior: piano ? 'smooth' : 'instant' });
+}
 function testa() {
     S = C.scuro(); var W = fila.clientWidth; largo = W; ME.colore = D.colore;
     if (D.fila.length > 1) {
@@ -50,7 +56,7 @@ function testa() {
     B.setProperty('--accent', D.colore); B.setProperty('--acc-pieno', T_.pieno); B.setProperty('--acc-scuro', S ? C.mix(D.colore, '#000000', 0.3) : C.mix(D.colore, '#ffffff', 0.18)); B.setProperty('--acc-segno', S ? '#fff' : T_.pieno);
     io.querySelectorAll('.pf-via').forEach(function (v) { v.style.background = T_.pieno; });
     if (document.activeElement !== nome) C.adatta(nome, nome.parentNode.clientWidth, 54, 34);
-    fila.scrollLeft = ora * W; alza(false); punti();
+    fila.scrollLeft = ora * W; alza(false); nomi(false);
 }
 testa();
 window.pgVista = testa;   // nel calendario l'onda e' piu' bassa: lo spazio serve al mese e alle penne
@@ -59,11 +65,11 @@ var fermo = null, via = false;
 function arrivato() { if (via || ora === posto) return; via = true; buzz(5); var pp = document.body.getAttribute('data-pp'); location.replace('progetti.php?id=' + D.fila[ora].id + (pp && pp !== 'list' ? '&pp=' + pp : '')); }
 fila.addEventListener('scroll', function () {
     if (via || !largo) return; var i = Math.max(0, Math.min(D.fila.length - 1, Math.round(fila.scrollLeft / largo)));
-    if (i !== ora) { ora = i; punti(); alza(true); }
+    if (i !== ora) { ora = i; nomi(true); alza(true); }
     clearTimeout(fermo); fermo = setTimeout(function () { if (Math.abs(fila.scrollLeft - ora * largo) < 2) arrivato(); }, 130);
 }, { passive: true });
 window.addEventListener('pageshow', function (e) { if (e.persisted) { via = false; ora = posto; testa(); } });
-document.getElementById('pgPunti').addEventListener('click', function (e) { var b = e.target.closest('[data-v]'); if (b) fila.scrollTo({ left: +b.dataset.v * largo, behavior: 'smooth' }); });
+if (tab) tab.addEventListener('click', function (e) { var a = e.target.closest('a'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); if (+a.dataset.v !== ora) { buzz(5); fila.scrollTo({ left: +a.dataset.v * largo, behavior: 'smooth' }); } });
 fila.addEventListener('click', function (e) { if (e.target.closest('.pf-altri')) document.getElementById('prList').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
 nome.addEventListener('input', function () { nome.classList.add('lungo'); nome.style.fontSize = '34px'; alza(false); });
 nome.addEventListener('blur', function () { setTimeout(testa, 0); });
