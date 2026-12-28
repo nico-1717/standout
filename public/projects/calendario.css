@@ -63,6 +63,8 @@ html.pomo-bar-attiva .cl-su{ top:var(--pomo-bar-h, 20px); }
 .cl-d.zitto{ color:var(--cl-t3); }
 /* le ore di un giorno evidenziato, col giorno piccolo nell'angolo */
 .cl-ora{ position:absolute; pointer-events:none; color:#fff; } .cl-ora b{ position:absolute; left:0; right:0; bottom:1.5px; text-align:center; font-size:15.5px; font-weight:800; letter-spacing:-.03em; line-height:16px; } .cl-ora b.l{ font-size:14px; } .cl-ora b small{ font-size:.8em; font-weight:800; color:inherit; } .cl-ora i{ position:absolute; left:8.5px; font-size:8.5px; font-weight:700; line-height:9px; opacity:.9; }
+/* il tempo di ogni giorno: i numeri dentro ai bicchieri */
+.cl-vetro text{ fill:#fff; font-weight:800; letter-spacing:-.03em; text-anchor:middle; font-family:inherit; } .cl-vetro .l{ fill:var(--cl-lk); } .cl-vetro .r{ stroke:#000; stroke-width:2.6; stroke-opacity:.42; paint-order:stroke; stroke-linejoin:round; }
 .cl-info .t small:has(.cl-vo){ display:flex; align-items:center; gap:8px; } .cl-info .cl-vo{ position:relative; display:inline-flex; align-items:center; gap:5px; height:28px; padding:0 11px; border:0; border-radius:14px; background:var(--cl-b); color:var(--text); font:inherit; font-size:14px; font-weight:700; cursor:pointer; white-space:nowrap; flex-shrink:0; } .cl-info .cl-vo svg{ color:var(--c, currentColor); } .cl-info .cl-vo::after{ content:""; position:absolute; inset:-8px -8px; } .cl-info .cl-vo:active{ transform:scale(.95); }
 .cl-seg_{ position:absolute; pointer-events:none; overflow:visible; stroke-linecap:round; fill:none; }
 .cl-d.oggi::after{ content:""; position:absolute; z-index:-1; top:50%; left:50%; width:1.6em; height:1.36em; border-radius:.7em; background:var(--text); transform:translate(-50%,-50%); }

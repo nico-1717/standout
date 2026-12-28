@@ -694,7 +694,8 @@ function pn_togli_avanzi(int $uid, array $p): void {
     if (pn_oggi() > '2026-12-31') return;
     $dip = []; foreach (sec_all("SELECT project_id, day FROM plan_paint WHERE user_id = ?", [$uid], 'i') as $r) $dip[(int)$r['project_id']][(string)$r['day']] = true;
     foreach ($dip as $id => $gg) foreach ($gg as $d => $_)
-        for ($a = $p[$id]['parent'] ?? null, $n = 0; $a !== null && isset($p[$a]) && $n++ < 30; $a = $p[$a]['parent'])
+        for ($a = $p[$id]['parent'] ?? null, $n = 0; $a !== null && isset($p[$a]) && $p[$a]['status'] !== 'completed' && $n++ < 30;   // un padre finito non e' sul calendario: li' suo figlio sta da solo
+             $a = $p[$a]['parent'])
             if (empty($dip[$a][$d])) {
                 sec_q("DELETE FROM plan_paint WHERE user_id = ? AND project_id = ? AND day = ?", [$uid, $id, $d], 'iis');
                 sec_q("DELETE FROM plan_days WHERE user_id = ? AND day = ? AND project_id = ? AND day >= ?", [$uid, $d, $id, pn_oggi()], 'isis');
