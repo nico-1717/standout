@@ -437,6 +437,7 @@ $jsState = $statoCorrente + [
      non possono divergere. -->
 <script src="pomodoro_core.js?v=<?php echo @filemtime(__DIR__ . '/pomodoro_core.js') ?: time(); ?>"></script>
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>_assets/ui/base.css?v=<?php echo @filemtime(__DIR__ . '/../_assets/ui/base.css') ?: 1; ?>">
+<link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/foglio_vetro.css?v=<?php echo @filemtime(__DIR__ . '/foglio_vetro.css') ?: 1; ?>">
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/pomodoro.css?v=<?php echo @filemtime(__DIR__ . '/pomodoro.css') ?: 1; ?>">
 <?php
 /* Le stringhe che servono al JavaScript di questa pagina. Solo i due gruppi
@@ -634,6 +635,7 @@ $viaIc = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path 
 window.STATE0 = <?php echo json_encode($jsState, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR); ?>;
 </script>
 <script src="pomodoro_pagina_logica.js?v=<?php echo @filemtime(__DIR__ . '/pomodoro_pagina_logica.js') ?: time(); ?>"></script>
+<script src="ripete.js?v=<?php echo @filemtime(__DIR__ . '/ripete.js') ?: 1; ?>"></script>
 <script src="pomodoro_pagina.js?v=<?php echo @filemtime(__DIR__ . '/pomodoro_pagina.js') ?: time(); ?>"></script>
 <?php include __DIR__ . '/../planner/todo_widget.php'; ?>
 <script nonce="<?php echo sec_nonce(); ?>">

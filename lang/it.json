@@ -6688,6 +6688,10 @@
     "vuoto": "Crea un progetto per avere la sua penna."
   },
   "prima": {
+    "ogni_g": "Fallo ogni giorno",
+    "oggi_manca": "oggi mancano {h}",
+    "oggi_fatta": "oggi fatto",
+    "non_oggi": "oggi no",
     "cerca": "Cerca un progetto",
     "in_tutto_sett": "{a} in tutto, {b} questa settimana",
     "in_tutto": "{a} in tutto",

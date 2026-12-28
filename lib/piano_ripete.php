@@ -144,6 +144,25 @@ function pr_elenco(int $uid): array {
 }
 
 /**
+ * Un progetto che si ripete, per la sua pagina: i minuti chiesti e quelli fatti (coi sotto-progetti) nei sette giorni di questa
+ * settimana, i giorni di riposo, fino a quando e «oggi no». Null se non si ripete.
+ */
+function pr_questa_settimana(int $uid, int $id): ?array {
+    foreach (pr_elenco($uid) as $r) if ($r['id'] === $id) {
+        [$p] = pr_leggi($uid);
+        $ramo = [$id]; for ($i = 0; $i < count($ramo) && $i < 5000; $i++) foreach ($p as $k => $n) if ((int)$n['parent_id'] === $ramo[$i] && !in_array($k, $ramo, true)) $ramo[] = $k;
+        $lun = strtotime('monday this week', strtotime(date('Y-m-d') . ' 12:00:00')); $giorni = [];
+        for ($i = 0; $i < 7; $i++) $giorni[] = date('Y-m-d', strtotime("+$i day", $lun));
+        $fatti = array_fill(0, 7, 0);
+        foreach (sec_all("SELECT DATE(start_time) AS g, SUM(duration_seconds) AS s FROM pomodoro_sessions WHERE user_id = ? AND end_time IS NOT NULL AND start_time >= ? AND start_time < ? + INTERVAL 1 DAY
+                          AND project_id IN (" . implode(',', array_fill(0, count($ramo), '?')) . ") GROUP BY DATE(start_time)", array_merge([$uid, $giorni[0], $giorni[6]], $ramo)) as $x)
+            if (($k = array_search((string)$x['g'], $giorni, true)) !== false) $fatti[$k] = (int)floor((int)$x['s'] / 60);
+        return $r + ['fatti' => $fatti, 'riposi' => array_map(fn($g) => pr_riposo($uid, $g), $giorni), 'giorni' => $giorni, 'oggi' => (int)date('N') - 1];
+    }
+    return null;
+}
+
+/**
  * Salva la ripetizione di un progetto. $settimana null = non si ripete piu'. Ritorna false se servono le colonne nuove.
  * Un progetto senza ore proprie diventa «ogni giorno» (kind daily, come lo capiva gia' il piano); uno che ha le sue ore
  * le tiene, e la ripetizione si aggiunge.

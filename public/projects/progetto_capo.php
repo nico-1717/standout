@@ -21,6 +21,7 @@ $pgDati = [
     'fila' => $pgTeste, 'pref' => $heroFav, 'figli' => !empty($selectedTree['children']),
     'padre' => $pgPadre > 0 ? ['id' => $pgPadre, 'nome' => (string)$byId[$pgPadre]['name'], 'colore' => (string)$byId[$pgPadre]['color']] : null,
     'scadenza' => $selectedProject['data_scadenza'], 'obiettivo' => $selectedProject['data_obiettivo'], 'att' => $pgAttN, 'attiva' => $heroTodo,
+    'ripete' => pr_questa_settimana((int)$current_user_id, $selId),   // i sette giorni («1h ogni giorno»)
     // il suo mazzo, la sua lingua, quelli di chi sta sotto
     'mazzo' => $corsoHero && $deckStato !== 'proprio' ? ['corso' => (int)$corsoHero['id'], 'nome' => (string)$corsoHero['breve']]
              : ($deckStato === 'proprio' ? ['id' => (int)$deckDati['id'], 'nome' => (string)$deckDati['name']]
@@ -71,6 +72,9 @@ $pgData = function (string $d): string {
     </div>
     <div class="pf-campo" id="pgOnda"></div>
     </section></div>
+
+    <?php /* Se si ripete: questa settimana, un giorno per colonna, che si riempie con quello che si e' fatto (progetto.js). Un tocco la cambia. */ ?>
+    <button type="button" class="pg-sette" id="pgSette"<?php echo $pgDati['ripete'] ? '' : ' hidden'; ?>></button>
 
     <div class="pg-linea" id="pgLinea">
         <?php foreach ($dTag as $dt): $pgCampo = $dt['campo'] === 'scadenza' ? 'scadenza' : 'obiettivo'; $pgVal = (string)$selectedProject[$pgCampo === 'scadenza' ? 'data_scadenza' : 'data_obiettivo']; ?>

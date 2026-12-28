@@ -1267,7 +1267,7 @@ function prog_render_row($node, &$childrenOf, &$totalMemo, $depth = 0, $pomoInCo
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>_assets/ui/base.css?v=<?php echo @filemtime(__DIR__ . '/../_assets/ui/base.css') ?: 1; ?>">
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/progetti.css?v=<?php echo @filemtime(__DIR__ . '/progetti.css') ?: 1; ?>">
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/prima.css?v=<?php echo @filemtime(__DIR__ . '/prima.css') ?: 1; ?>">
-<?php if (!$viewAll): ?><link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/progetto.css?v=<?php echo @filemtime(__DIR__ . '/progetto.css') ?: 1; ?>"><?php endif; ?>
+<?php if (!$viewAll): ?><link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/foglio_vetro.css?v=<?php echo @filemtime(__DIR__ . '/foglio_vetro.css') ?: 1; ?>"><link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/progetto.css?v=<?php echo @filemtime(__DIR__ . '/progetto.css') ?: 1; ?>"><?php endif; ?>
 
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/nuovo.css?v=<?php echo @filemtime(__DIR__ . '/nuovo.css') ?: 1; ?>">
 <link rel="stylesheet" href="<?php echo PWA_BASE; ?>projects/calendario.css?v=<?php echo @filemtime(__DIR__ . '/calendario.css') ?: 1; ?>">
@@ -2997,7 +2997,9 @@ window.prDoDelete = function(deleteSessions){
 <script src="elenco.js?v=<?php echo @filemtime(__DIR__ . '/elenco.js') ?: 1; ?>"></script>
 <?php if (!$viewAll): ?><script src="trascina.js?v=<?php echo @filemtime(__DIR__ . '/trascina.js') ?: 1; ?>"></script><?php endif; ?>
 <script src="nuovo.js?v=<?php echo @filemtime(__DIR__ . '/nuovo.js') ?: 1; ?>"></script>
-<?php if (!$viewAll && $selectedProject): ?><script src="progetto.js?v=<?php echo @filemtime(__DIR__ . '/progetto.js') ?: 1; ?>"></script><?php endif; ?>
+<?php if (!$viewAll && $selectedProject): ?><script src="pomodoro_pagina_logica.js?v=<?php echo @filemtime(__DIR__ . '/pomodoro_pagina_logica.js') ?: 1; ?>"></script>
+<script src="ripete.js?v=<?php echo @filemtime(__DIR__ . '/ripete.js') ?: 1; ?>"></script>
+<script src="progetto.js?v=<?php echo @filemtime(__DIR__ . '/progetto.js') ?: 1; ?>"></script><?php endif; ?>
 
 <script src="calendario.js?v=<?php echo @filemtime(__DIR__ . '/calendario.js') ?: 1; ?>"></script>
 <script src="tracker_core.js?v=<?php echo @filemtime(__DIR__ . '/tracker_core.js') ?: 1; ?>"></script>

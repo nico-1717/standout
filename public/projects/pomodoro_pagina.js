@@ -224,16 +224,6 @@ $('ppDimConta').addEventListener('click', function () {
    Senza niente da fare restano gli ultimi due progetti studiati, da riprendere con un tocco. */
 var bassoFirma = '', tuttiFare = false, FARE_VISTI = window.innerHeight < 700 ? 2 : 3;
 function viaDi(id, nome) { return (STATE0.project_paths && STATE0.project_paths[id]) || [nome]; }
-function nomiGiorni(sett) {
-    var q = P.qualiGiorni(sett);
-    return q === 'tutti' ? T('pomodoro.pp_ogni_giorno') : q === 'feriali' ? T('pomodoro.pp_feriali') : elencoGiorni(q);
-}
-var LINGUA = !T.lingua || T.lingua === 'en' ? 'en-GB' : T.lingua;   // «28 January», «Mon, Wed and Fri»
-function giorno(i, come) { return new Date(2024, 0, 1 + i).toLocaleDateString(LINGUA, { weekday: come }); }   // il primo gennaio 2024 era lunedi'
-function elencoGiorni(l) {
-    var n = l.map(function (i) { return giorno(i, l.length > 2 ? 'short' : 'long'); });
-    return n.length > 1 ? T('pomodoro.pp_e', { a: n.slice(0, -1).join(', '), b: n[n.length - 1] }) : n[0];
-}
 function quanto(r) {
     var quando = r.ripete && r.settimana ? nomiGiorni(r.settimana) : T('pomodoro.pp_calendario');
     if (!r.manca) return quando + ', ' + T('pomodoro.pp_fatta');
@@ -432,28 +422,14 @@ setInterval(function () { if (phase === 'idle' && !document.hidden) disegna(); }
 /* ==========================================================================
    I FOGLI: durata, una durata con l'anello, «ho iniziato prima», obiettivo e promemoria
    ========================================================================== */
-var velo = $('ppVelo'), foglio = $('ppFoglio'), focusPrima = null, chiudendo = null;
-function apri(html, nome) {
-    if (!velo.classList.contains('show')) focusPrima = document.activeElement;
-    foglio.classList.remove('alto'); foglio.innerHTML = '<span class="pp-presa" aria-hidden="true"></span>' + html; foglio.setAttribute('aria-label', nome || '');
-    velo.classList.add('show'); document.body.classList.add('pp-aperto'); foglio.scrollTop = 0; chiudendo = null;
-}
-/* `chiudendo`: cosa fare quando il foglio aperto si chiude, in qualunque modo (i minuti dei giorni si salvano cosi') */
-function chiudi() {
-    var c = chiudendo; chiudendo = null; if (c) c();
-    velo.classList.remove('show'); document.body.classList.remove('pp-aperto');
-    if (focusPrima && focusPrima.focus) try { focusPrima.focus({ preventScroll: true }); } catch (e) {}
-}
-velo.addEventListener('click', function (e) { if (e.target === velo) chiudi(); });
-document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && velo.classList.contains('show')) chiudi(); });
-/* cosa fanno i pulsanti del foglio aperto: data-f = nome, data-v = valore */
-var fa = {};
-foglio.addEventListener('click', function (e) { var b = e.target.closest('[data-f]'); if (b && fa[b.getAttribute('data-f')]) fa[b.getAttribute('data-f')](b.getAttribute('data-v'), b); });
-/* il titolo grande con sotto una riga, e un tasto a destra; il tasto bianco in fondo e' quello che fa */
-function testa(titolo, sotto, tasto, f, icona) {
-    return '<div class="pp-testa"><div><h2>' + esc(titolo) + '</h2>' + (sotto ? '<p>' + esc(sotto) + '</p>' : '') + '</div>' + (tasto ? '<button type="button" class="pp-pill" data-f="' + f + '">' + (icona || '') + esc(tasto) + '</button>' : '') + '</div>';
-}
-function fondo(testo, spento) { return '<button type="button" class="pp-bianco" data-f="dx"' + (spento ? ' disabled' : '') + '>' + esc(testo) + '</button>'; }
+/* il foglio, le sue parti e i giorni di quello che si ripete stanno in ripete.js (li usa anche la pagina di un progetto) */
+var velo = $('ppVelo'), foglio = $('ppFoglio');
+var R = window.Ripete({
+    velo: velo, foglio: foglio, dove: doveSta,
+    base: function (r) { var sua = durataDi(r.id); return r.min || (sua ? sua[0] : soliti.f); },
+    salva: function (dati, poi) { salvaRipete('ripeti_salva', dati, poi); }
+});
+var apri = R.apri, chiudi = R.chiudi, testa = R.testa, fondo = R.fondo, voce = R.voce, PIU = R.PIU, AVANTI = R.AVANTI, nomiGiorni = R.nomiGiorni, oggiISO = R.oggiISO, dataLunga = R.dataLunga, foglioRipete = R.cambia, foglioGiorni = R.giorni;
 function interruttore(f, acceso, nome) { return '<button type="button" class="pp-int" role="switch" aria-checked="' + (acceso ? 'true' : 'false') + '" aria-label="' + esc(nome) + '" data-f="' + f + '"><i></i></button>'; }
 
 /* ---- durata ---- */
@@ -477,7 +453,7 @@ function foglioDurata() {
         }).join('') + '</div>'
         + '<div class="pp-et"><span>' + esc(T('pomodoro.pausa')) + '</span></div><div class="pp-griglia">' + con(durate('b'), bozza.b).map(function (m) { return cella('b', m, m === bozza.b); }).join('') + piu('b') + '</div>'
         + (projectId && uuidDi(projectId) ? '<div class="pp-riga su"><div><b>' + esc(T('pomodoro.pp_sempre', { nome: projectName })) + '</b></div>' + interruttore('sempre', bozza.sempre, T('pomodoro.pp_sempre', { nome: projectName })) + '</div>' : '') + fondo(T('pomodoro.storico_fatto')), T('pomodoro.st_lunghezza'));
-    fa = {
+    R.fa = {
         sx: chiudi, dx: usaDurata,
         scegli: function (v) { if (tenuto) { tenuto = false; return; } if (v[0] === 'f') { bozza.f = +v.slice(1); bozza.fino = null; } else bozza.b = +v.slice(1); foglioDurata(); },
         fino: function (v) { bozza.fino = +v; foglioDurata(); },
@@ -538,7 +514,7 @@ function foglioAnello(k, vecchia) {
     ['pointerup', 'pointercancel'].forEach(function (n) { g.addEventListener(n, function () { da = null; min = Math.round(min); }); });
     g.addEventListener('keydown', function (e) { var d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 5, PageDown: -5 }[e.key]; if (!d) return; e.preventDefault(); min = Math.max(1, Math.min(600, Math.round(min) + d)); mostra(); });
     mostra();
-    fa = {
+    R.fa = {
         sx: foglioDurata,
         dx: function () { var m = Math.round(min); if (salvata && m !== vecchia) togliDurata(k, vecchia); mettiDurata(k, m); bozza[k] = m; if (k === 'f') bozza.fino = null; foglioDurata(); },
         togli: function () { togliDurata(k, vecchia); if (bozza[k] === vecchia) bozza[k] = durate(k)[0]; foglioDurata(); }
@@ -564,7 +540,7 @@ $('ppPrima').addEventListener('click', function () {
         apri(testa(T('pomodoro.pp_prima'), '', T('comune.annulla'), 'sx')
             + '<div class="pp-prima"><b>' + esc(T('pomodoro.pp_fa', { dur: P.breve(fa_ * 60) })) + '</b><div><button type="button" class="pp-cinque" data-f="meno" aria-label="' + esc(T('pomodoro.pp_meno')) + '"' + (fa_ <= 1 ? ' disabled' : '') + '>−5</button><span>' + esc(T('pomodoro.pp_alle', { ora: P.ora(Date.now() - fa_ * 60000) })) + '</span><button type="button" class="pp-cinque" data-f="piu" aria-label="' + esc(T('pomodoro.pp_piu')) + '"' + (fa_ >= max ? ' disabled' : '') + '>+5</button></div></div>'
             + '<p class="pp-nota">' + esc(mode === 0 ? T('pomodoro.pp_prima_timer', { n: m - fa_, m: m }) : T('pomodoro.pp_prima_crono', { dur: P.breve(fa_ * 60) })) + '</p>' + fondo(T('pomodoro.start')), T('pomodoro.pp_prima'));
-        fa = {
+        R.fa = {
             sx: chiudi, dx: function () { chiudi(); chiediNotifiche(); avvia({ prima: fa_ * 60, ricorda: finoMs || durataDi(projectId) ? 0 : 1 }); },
             meno: function () { fa_ = Math.max(1, fa_ % 5 ? Math.floor(fa_ / 5) * 5 : fa_ - 5); mostra(); }, piu: function () { fa_ = Math.min(max, fa_ < 5 ? 5 : fa_ + 5); mostra(); }
         };
@@ -583,7 +559,7 @@ $('ppCampana').addEventListener('click', function foglioObiettivo() {
         + '<p class="pp-nota">' + esc(T('pomodoro.pp_n_dove')) + '</p>', T('pomodoro.pp_promemoria'));
     var o = foglio.querySelector('.pp-ora'); if (o) o.addEventListener('change', function () { if (/^\d\d:\d\d$/.test(o.value)) { prefs.remind = o.value; salvaPrefs(); } });
     var cambia = function (k) { return function () { prefs[k] = !prefs[k]; salvaPrefs(); foglioObiettivo(); }; };
-    fa = {
+    R.fa = {
         dx: chiudi, meno: function () { prefs.goal = P.obiettivo(prefs.goal, -1); salvaPrefs(); foglioObiettivo(); }, piu: function () { prefs.goal = P.obiettivo(prefs.goal, 1); salvaPrefs(); foglioObiettivo(); },
         nEnd: cambia('nEnd'), nStill: cambia('nStill'), nBreak: cambia('nBreak')
     };
@@ -605,54 +581,7 @@ function salvaRipete(nome, dati, poi) {
         ripeto = null; rileggiGiornata(); toast(T(d && d.sql ? 'pomodoro.pp_sql' : 'comune.errore_generico'));
     }).catch(function () { ripeto = null; toast(T('comune.errore_rete')); });
 }
-function oggiISO() { var d = new Date(); return d.getFullYear() + '-' + P.due(d.getMonth() + 1) + '-' + P.due(d.getDate()); }
-function dataLunga(iso) { var d = new Date(iso + 'T12:00:00'); return d.toLocaleDateString(LINGUA, { day: 'numeric', month: 'long', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); }
-var PIU = '<svg class="l" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>', AVANTI = '<svg class="l" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
-function voce(f, nome, valore, freccia, classe) { return '<button type="button" class="pp-voce' + (classe ? ' ' + classe : '') + '" data-f="' + f + '"><b>' + esc(nome) + '</b><span>' + esc(valore || '') + '</span>' + (freccia ? AVANTI : '') + '</button>'; }
-
-/* le sette colonne: si trascinano, si toccano (mette e toglie il giorno), o con le frecce */
-function colonne() {
-    var oggi = P.giornoDellaSettimana(Date.now()), h = '';
-    for (var i = 0; i < 7; i++) h += '<div class="pp-col' + (i === oggi ? ' oggi' : '') + '" role="slider" tabindex="0" data-i="' + i + '" aria-valuemin="0" aria-valuemax="600" aria-label="' + esc(T('pomodoro.pp_minuti_di', { giorno: giorno(i, 'long') })) + '"><em></em><i>' + PIU + '</i><span>' + esc(giorno(i, 'short').replace('.', '')) + '</span></div>';
-    return '<div class="pp-colonne">' + h + '</div>';
-}
-function viviColonne(sett, base, cambiato) {
-    var box = foglio.querySelector('.pp-colonne'), cc = [].slice.call(box.children), tolti = [];
-    function mostra() {
-        var max = Math.max(60, Math.max.apply(null, sett));
-        cc.forEach(function (c, i) {
-            var m = sett[i]; c.classList.toggle('vuota', !m);
-            c.querySelector('i').style.height = m ? Math.max(20, Math.round(m / max * 164)) + 'px' : '';
-            c.querySelector('em').textContent = m ? P.breve(m * 60) : '';
-            c.setAttribute('aria-valuenow', m); c.setAttribute('aria-valuetext', m ? P.breve(m * 60) : '0');
-        });
-        if (cambiato) cambiato();
-    }
-    function tocca(i) { if (sett[i]) { tolti[i] = sett[i]; sett[i] = 0; } else sett[i] = tolti[i] || base(); buzz(8); mostra(); }
-    var presa_ = null;
-    box.addEventListener('pointerdown', function (e) {
-        var c = e.target.closest('.pp-col'); if (!c || (e.button && e.button > 0)) return;
-        presa_ = { i: +c.getAttribute('data-i'), y: e.clientY, da: sett[+c.getAttribute('data-i')], mossa: false };
-        try { box.setPointerCapture(e.pointerId); } catch (x) {} c.classList.add('presa');
-    });
-    box.addEventListener('pointermove', function (e) {
-        if (!presa_) return; var dy = presa_.y - e.clientY;
-        if (!presa_.mossa && Math.abs(dy) < 6) return; presa_.mossa = true;
-        var m = P.sposta(presa_.da, Math.round(dy / 13)); if (m === sett[presa_.i]) return;
-        sett[presa_.i] = m; buzz(5); mostra();
-    });
-    ['pointerup', 'pointercancel'].forEach(function (n) { box.addEventListener(n, function () { if (!presa_) return; var p = presa_; presa_ = null; cc[p.i].classList.remove('presa'); if (n === 'pointerup' && !p.mossa) tocca(p.i); }); });
-    box.addEventListener('keydown', function (e) {
-        var c = e.target.closest('.pp-col'); if (!c) return; var i = +c.getAttribute('data-i');
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tocca(i); return; }
-        var d = { ArrowUp: 1, ArrowDown: -1, PageUp: 3, PageDown: -3 }[e.key]; if (d) { e.preventDefault(); sett[i] = P.sposta(sett[i], d); mostra(); return; }
-        d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); cc[(i + d + 7) % 7].focus(); }
-    });
-    mostra(); return mostra;
-}
 function doveSta(id, nome) { return viaDi(id, nome).slice(0, -1).join(', '); }
-function tuttiZero(l) { return !l.some(function (m) { return m > 0; }); }
-
 /* 1. cambiare: si salva chiudendo, in qualunque modo */
 function apriRipete(id, torna) {
     leggiRipeto(function () {
@@ -660,42 +589,6 @@ function apriRipete(id, torna) {
         foglioRipete({ id: r.id, nome: r.nome, colore: r.colore, settimana: r.settimana.slice(), fino: r.fino, salta: r.salta === oggiISO() ? r.salta : null }, r, torna);
     });
 }
-function foglioRipete(b, prima, torna) {
-    var dove = doveSta(b.id, b.nome), oggi = P.giornoDellaSettimana(Date.now()), sempre = P.qualiGiorni(b.settimana) === 'tutti';
-    apri(testa(b.nome, (dove ? dove + '. ' : '') + T('pomodoro.pp_trascina'), T('pomodoro.storico_fatto'), 'dx') + colonne()
-        + '<div class="pp-voci">' + voce('fino', T('pomodoro.pp_fino_a'), b.fino ? dataLunga(b.fino) : T('pomodoro.pp_lo_tolgo'), true)
-        + (b.settimana[oggi] || b.salta ? voce('no', T('pomodoro.pp_oggi_no'), T(b.salta ? 'pomodoro.pp_saltato' : 'pomodoro.pp_salta'), false) : '')
-        + voce('via', T(sempre ? 'pomodoro.pp_smetti' : 'pomodoro.pp_smetti2'), '', false, 'via') + '</div>', b.nome);
-    viviColonne(b.settimana, function () { return Math.max.apply(null, prima.settimana); });
-    function salva() {
-        var vuota = tuttiZero(b.settimana);
-        if (!vuota && b.settimana.join() === prima.settimana.join() && b.fino === prima.fino && b.salta === (prima.salta === oggiISO() ? prima.salta : null)) return;
-        salvaRipete('ripeti_salva', { project_id: b.id, settimana: vuota ? '' : b.settimana.join(), fino: b.fino || '', salta: b.salta || '' }, torna);
-        return true;
-    }
-    function finito() { if (!torna) { chiudi(); return; } chiudendo = null; if (!salva()) torna(); }   // dall'elenco si torna all'elenco
-    chiudendo = salva;
-    fa = {
-        dx: finito,
-        fino: function () { foglioFino(b, function () { foglioRipete(b, prima, torna); }, salva); },
-        no: function () { b.salta = b.salta ? null : oggiISO(); buzz(8); if (b.salta) finito(); else foglioRipete(b, prima, torna); },
-        via: function () { b.settimana = [0, 0, 0, 0, 0, 0, 0]; finito(); }
-    };
-}
-/* fino a quando */
-function foglioFino(b, indietro, salva) {
-    var mese = new Date(); mese.setMonth(mese.getMonth() + 1); var fra = mese.getFullYear() + '-' + P.due(mese.getMonth() + 1) + '-' + P.due(mese.getDate());
-    var riga = function (f, nome, valore, on) { return '<button type="button" class="pp-voce" data-f="' + f + '" aria-pressed="' + (on ? 'true' : 'false') + '"><b>' + esc(nome) + '</b><span>' + esc(valore) + '</span>' + (on ? FATTO : '') + '</button>'; };
-    apri(testa(T('pomodoro.pp_fino_a'), b.nome, T('comune.indietro'), 'sx') + '<div class="pp-voci">'
-        + riga('mai', T('pomodoro.pp_lo_tolgo').replace(/^./, function (c) { return c.toUpperCase(); }), T('pomodoro.pp_lo_tolgo_s'), !b.fino) + riga('mese', T('pomodoro.pp_un_mese'), dataLunga(fra), b.fino === fra)
-        + '<label class="pp-voce"><b>' + esc(T('pomodoro.pp_un_giorno')) + '</b><span>' + esc(b.fino && b.fino !== fra ? dataLunga(b.fino) : '') + '</span>' + (b.fino && b.fino !== fra ? FATTO : AVANTI) + '<input type="date" min="' + oggiISO() + '" value="' + (b.fino || '') + '" aria-label="' + esc(T('pomodoro.pp_un_giorno')) + '"></label></div>', T('pomodoro.pp_fino_a'));
-    chiudendo = salva;
-    var i = foglio.querySelector('input');
-    i.addEventListener('click', function () { try { i.showPicker(); } catch (e) {} });
-    i.addEventListener('change', function () { if (/^\d{4}-\d\d-\d\d$/.test(i.value) && i.value >= oggiISO()) { b.fino = i.value; indietro(); } });
-    fa = { sx: indietro, mai: function () { b.fino = null; indietro(); }, mese: function () { b.fino = fra; indietro(); } };
-}
-
 /* un blocco del calendario, solo per oggi */
 function foglioDiOggi(r) {
     var m = r.min;
@@ -703,10 +596,10 @@ function foglioDiOggi(r) {
         apri(testa(r.nome, T('pomodoro.pp_oggi_cal'), T('pomodoro.storico_fatto'), 'dx')
             + '<div class="pp-prima"><b>' + P.breve(m * 60) + '</b><div><button type="button" class="pp-cinque" data-f="meno" aria-label="' + esc(T('pomodoro.pp_meno')) + '"' + (m <= 5 ? ' disabled' : '') + '>−</button><button type="button" class="pp-cinque" data-f="piu" aria-label="' + esc(T('pomodoro.pp_piu')) + '">+</button></div></div>'
             + '<div class="pp-voci">' + voce('ripeti', T('pomodoro.pp_ripetilo'), '', true) + voce('no', T('pomodoro.pp_oggi_no'), T('pomodoro.pp_via_oggi'), false) + '</div>', r.nome);
-        chiudendo = function () { if (m !== r.min) salvaRipete('oggi_min', { project_id: r.id, minuti: m }); };
-        fa = {
+        R.chiudendo = function () { if (m !== r.min) salvaRipete('oggi_min', { project_id: r.id, minuti: m }); };
+        R.fa = {
             dx: chiudi, meno: function () { m = Math.max(5, P.sposta(m, -1)); mostra(); }, piu: function () { m = P.sposta(m, 1); mostra(); },
-            ripeti: function () { chiudendo = null; foglioGiorni(r); },
+            ripeti: function () { R.chiudendo = null; foglioGiorni(r); },
             no: function () { m = 0; chiudi(); }
         };
     })();
@@ -742,7 +635,7 @@ function foglioQuale(torna) {
         box.innerHTML = h;
     }
     lista(); q.addEventListener('input', lista);
-    fa = {
+    R.fa = {
         sx: torna || chiudi,
         apri: function (v) { aperti[v] = !aperti[v]; lista(); },
         prendi: function (v) {
@@ -754,22 +647,6 @@ function foglioQuale(torna) {
         }
     };
 }
-/* 3. aggiungere: in quali giorni */
-function foglioGiorni(r, torna) {
-    var sett = [0, 0, 0, 0, 0, 0, 0], dove = doveSta(r.id, r.nome), sua = durataDi(r.id), base = r.min || (sua ? sua[0] : soliti.f);
-    apri(testa(r.nome, (dove ? dove + '. ' : '') + T('pomodoro.pp_tocca_g'), T('comune.annulla'), 'sx') + colonne()
-        + '<div class="pp-detto"><b></b><button type="button" class="pp-pill" data-f="uguali">' + esc(T('pomodoro.pp_stessi')) + '</button></div>' + fondo(T('comune.aggiungi'), true), r.nome);
-    var detto = foglio.querySelector('.pp-detto b'), ok = foglio.querySelector('.pp-bianco');
-    var mostra = viviColonne(sett, function () { return Math.max.apply(null, sett) || base; }, function () {
-        var q = P.qualiGiorni(sett), no = tuttiZero(sett), dur = no ? '' : P.minutiSettimana(sett); ok.disabled = no;
-        detto.textContent = no ? T('pomodoro.pp_scegli_g') : q === 'tutti' ? T('pomodoro.pp_ogni_g', { dur: dur }) : q === 'feriali' ? T('pomodoro.pp_feriali') + ', ' + dur : T('pomodoro.pp_ogni', { giorni: elencoGiorni(q), dur: dur });
-    });
-    fa = {
-        sx: torna || chiudi,
-        uguali: function () { var m = Math.max.apply(null, sett) || base; for (var i = 0; i < 7; i++) sett[i] = m; buzz(8); mostra(); },
-        dx: function () { salvaRipete('ripeti_salva', { project_id: r.id, settimana: sett.join(), fino: '', salta: '' }, torna); if (!torna) chiudi(); }
-    };
-}
 /* 4. tutto quello che ripeto */
 function foglioRipeto() {
     leggiRipeto(function () {
@@ -777,7 +654,7 @@ function foglioRipeto() {
             + (ripeto.length ? '<div class="pp-voci">' + ripeto.map(function (r) {
                 return '<button type="button" class="pp-voce tanta" data-f="uno" data-v="' + r.id + '"><i style="background:' + P.tinte(r.colore).punto + '"></i><span class="c"><b>' + esc(r.nome) + '</b><small>' + esc(nomiGiorni(r.settimana)) + '</small></span><em>' + P.minutiSettimana(r.settimana) + '</em>' + AVANTI + '</button>';
             }).join('') + '</div>' : '<p class="pp-nota">' + esc(T('pomodoro.pp_ripeto_vuoto')) + '</p>'), T('pomodoro.pp_ripeto'));
-        fa = { piu: function () { foglioQuale(foglioRipeto); }, uno: function (v) { apriRipete(+v, foglioRipeto); } };
+        R.fa = { piu: function () { foglioQuale(foglioRipeto); }, uno: function (v) { apriRipete(+v, foglioRipeto); } };
     });
 }
 $('ppFareT').addEventListener('click', foglioRipeto);

@@ -40,6 +40,13 @@
 .pg-capo .pf-altri{ position:absolute; right:0; bottom:0; min-height:44px; padding:0 18px 0 10px; font-size:14px; font-weight:700; color:#4A5568; } @media (prefers-color-scheme:dark){ .pg-capo .pf-altri{ color:#B9C4D6; } }
 
 /* ---- la data, le attivita', la nota ---- */
+/* si ripete: i sette giorni di questa settimana, che si riempiono con quello che si e' fatto */
+.pg-capo .pg-sette{ display:flex; align-items:center; gap:16px; width:100%; padding:14px var(--pf-b) 0; text-align:left; color:var(--text); } .pg-capo .pg-sette[hidden]{ display:none; } .pg-sette:active{ opacity:.7; }
+.pg-sette .g{ display:flex; gap:6px; } .pg-sette .g > span{ display:flex; flex-direction:column; align-items:center; gap:5px; }
+.pg-sette i{ position:relative; display:block; width:26px; height:34px; border-radius:8px; overflow:hidden; background:color-mix(in srgb, var(--accent) 22%, transparent); } .pg-sette i b{ position:absolute; left:0; right:0; bottom:0; background:var(--accent); transition:height .5s var(--spring, cubic-bezier(.2,.9,.3,1)); }
+.pg-sette .no i{ background:color-mix(in srgb, var(--text) 9%, transparent); }
+.pg-sette .g small{ color:var(--pf-t3); font-size:11.5px; font-weight:600; line-height:1; } .pg-sette .oggi small{ color:var(--text); font-weight:800; }
+.pg-sette .q{ flex:1; min-width:0; padding-bottom:16px; } .pg-sette .q b{ display:block; font-size:16.5px; font-weight:700; letter-spacing:-.02em; line-height:1.25; } .pg-sette .q small{ color:var(--pf-t2, var(--pf-t3)); font-size:13.5px; font-weight:500; }
 .pg-linea{ display:flex; flex-wrap:wrap; gap:0 20px; padding:8px var(--pf-b) 0; } .pg-linea:not(:has(> button:not([hidden]))){ display:none; }
 .pg-capo .pg-linea button{ display:flex; align-items:center; gap:7px; min-height:44px; font-size:15px; font-weight:700; } .pg-capo .pg-linea [hidden]{ display:none; }
 .pg-linea svg{ width:17px; height:17px; color:var(--pf-t3); } .pg-linea .pr-md-soon, .pg-linea .pr-md-overdue, .pg-linea .pr-md-ok, .pg-linea .pr-md-future{ color:var(--text); }
@@ -50,7 +57,7 @@
 .pg-nota .pr-hero-note:not(.sfuma){ -webkit-mask-image:none; mask-image:none; }
 
 /* ---- Elenco · Calendario · Tracker ---- */
-body[data-pp=cal] .pg-linea, body[data-pp=trk] .pg-linea, body[data-pp=cal] .pg-nota, body[data-pp=trk] .pg-nota{ display:none; }
+body[data-pp=cal] .pg-sette, body[data-pp=trk] .pg-sette, body[data-pp=cal] .pg-linea, body[data-pp=trk] .pg-linea, body[data-pp=cal] .pg-nota, body[data-pp=trk] .pg-nota{ display:none; }
 .pp-views{ display:flex; align-items:center; gap:24px; padding:10px 22px 0; }
 .pp-views > button{ position:relative; min-height:40px; padding:2px 0 6px; font-size:15.5px; font-weight:600; color:var(--pf-t3); transition:color .2s; } .pg-capo .pp-views > button{ padding:2px 0 6px; color:var(--pf-t3); font-size:15.5px; font-weight:600; } .pg-capo .pp-views > button.on{ font-weight:700; color:var(--text); }
 .pp-views > button::after{ content:""; position:absolute; left:0; right:0; bottom:0; height:2.5px; border-radius:2px; background:var(--accent); transform:scaleX(0); opacity:0; transition:transform .25s, opacity .2s; } .pp-views > button.on::after{ transform:none; opacity:1; }

@@ -6688,6 +6688,10 @@
     "vuoto": "Create a project to have its pen."
   },
   "prima": {
+    "ogni_g": "Do it every day",
+    "oggi_manca": "{h} left today",
+    "oggi_fatta": "done today",
+    "non_oggi": "not today",
     "cerca": "Search a project",
     "in_tutto_sett": "{a} in all, {b} this week",
     "in_tutto": "{a} in all",

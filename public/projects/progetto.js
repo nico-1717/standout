@@ -16,6 +16,40 @@ function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms || 8); } c
 function toast(m) { if (window.prToast) window.prToast(m); }
 function manda(az, corpo) { return fetch('progetti.php?ajax=' + az, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(corpo).toString() }).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }); }
 
+/* ---------------- ogni giorno ----------------
+   Se il progetto si ripete, sotto l'onda c'e' questa settimana: una colonna per giorno che si riempie con quello che si e' fatto,
+   e quanto manca oggi. Un tocco apre la finestra dei giorni, la stessa del pomodoro (ripete.js). Se non si ripete non c'e' niente:
+   si aggiunge dal menu dei tre puntini. */
+var P = window.PomoPagina, giri = null;
+function ripete() {
+    if (giri) return giri;
+    var v = document.createElement('div'), x = P.tinte(D.colore); v.className = 'pp-velo pieno'; v.setAttribute('data-sb-popup', ''); v.innerHTML = '<div class="pp-foglio" role="dialog" aria-modal="true"></div>'; document.body.appendChild(v);
+    [['a', x.a], ['b', x.b], ['c', x.c], ['tenue', x.tenue], ['scritta', x.scritta]].forEach(function (k) { v.style.setProperty('--pp-' + k[0], k[1]); });
+    return giri = window.Ripete({
+        velo: v, foglio: v.firstChild, dove: function () { return D.padre ? D.padre.nome : ''; }, base: function () { return 60; },
+        salva: function (dati) {
+            fetch('pomodoro.php?ajax=ripeti_salva', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(dati).toString() }).then(function (r) { return r.json(); })
+                .then(function (d) { if (d && d.success) location.reload(); else toast(window.T(d && d.sql ? 'pomodoro.pp_sql' : 'comune.errore_generico')); }).catch(function () { toast(window.T('comune.errore_rete')); });
+        }
+    });
+}
+function apriRipete() {
+    var r = D.ripete, R = ripete(), oggi = R.oggiISO(); if (!r) { R.giorni({ id: D.id, nome: D.nome, tutti: true }); return; }
+    R.cambia({ id: D.id, nome: D.nome, settimana: r.settimana.slice(), fino: r.fino, salta: r.salta === oggi ? r.salta : null }, r);
+}
+/* «1h ogni giorno», «1h, dal lunedi' al venerdi'» */
+function quantoRipete(r) { var d = P.minutiSettimana(r.settimana); return P.qualiGiorni(r.settimana) === 'tutti' ? window.T('cal.ogni_giorno', { h: d }) : d + ', ' + ripete().nomiGiorni(r.settimana); }
+(function () {
+    var e = document.getElementById('pgSette'), r = D.ripete; if (!e || !r) return;
+    var o = r.oggi, w = r.riposi[o] || r.salta === r.giorni[o] || (r.fino && r.fino < r.giorni[o]) ? 0 : r.settimana[o], manca = w - r.fatti[o];
+    var sotto = !w ? t('non_oggi') : r.fatti[o] >= w * 0.9 ? t('oggi_fatta') : t('oggi_manca', { h: P.breve(manca * 60) });
+    e.innerHTML = '<span class="g">' + r.settimana.map(function (m, i) {
+        var no = !m || r.riposi[i], q = no ? 0 : r.fatti[i] >= m * 0.9 ? 1 : Math.max(r.fatti[i] ? 0.14 : 0, r.fatti[i] / m);
+        return '<span class="' + (no ? 'no' : '') + (i === o ? ' oggi' : '') + '"><i><b style="height:' + Math.round(q * 100) + '%"></b></i><small>' + esc(ripete().giorno(i, 'narrow')) + '</small></span>';
+    }).join('') + '</span><span class="q"><b>' + esc(quantoRipete(r)) + '</b><small>' + esc(sotto) + '</small></span>';
+    e.addEventListener('click', apriRipete);
+})();
+
 /* ---------------- la testa ---------------- */
 var S = true, largo = 0, nome = document.getElementById('prHeroName'), fila = document.getElementById('pgFila'), io = document.getElementById('pgIo');
 var posto = D.fila.map(function (x) { return x.id; }).indexOf(D.id), ME = D.fila[posto], ora = posto;
@@ -138,6 +172,7 @@ window.pgNotaCambiata = function (vuota) { document.getElementById('pgNota').hid
    IL MENU DEI TRE PUNTINI
    ===================================================================== */
 var IC = {
+    giri: '<path d="M17 2.500 20.500 6 17 9.500"/><path d="M3.500 11.500V10a4 4 0 0 1 4-4h13M7 21.500 3.500 18 7 14.500"/><path d="M20.500 12.500V14a4 4 0 0 1-4 4h-13"/>',
     stella: '<path d="M12 3.4l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>', att: '<path d="M4 6.5l1.6 1.6L8.5 5M4 12.5l1.6 1.6 2.9-3.1M4 18.5l1.6 1.6 2.9-3.1M12 7h8M12 13h8M12 19h8"/>', nota: '<path d="M15 3.5H6A2.5 2.5 0 0 0 3.5 6v12A2.5 2.5 0 0 0 6 20.5h8.5l6-6V6A2.5 2.5 0 0 0 18 3.5zM14.5 20.5V17a2.5 2.5 0 0 1 2.5-2.5h3.5"/>',
     carte: '<path d="M8 8h12v12H8zM16 8V4H4v12h4"/>', cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>', mira: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12h.01"/>', sposta: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 13h6.5M13 10.5l2.5 2.5-2.5 2.5"/>',
     ordina: '<path d="M8 6.5h12M8 12h12M8 17.5h12M4 6.5h.01M4 12h.01M4 17.5h.01"/>', via: '<path d="M3.5 6h17M8.5 6V4.5A1.5 1.5 0 0 1 10 3h4a1.5 1.5 0 0 1 1.5 1.5V6M18.5 6l-.9 13a2 2 0 0 1-2 1.9H8.4a2 2 0 0 1-2-1.9L5.5 6M10 10.5v6M14 10.5v6"/>', cartella: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', sx: '<path d="m15 18-6-6 6-6"/>', ok: '<path d="M5 12.5l4.6 4.6L19 7.4"/>'
@@ -173,7 +208,7 @@ function pagMenu() {
     var T_ = C.tinta(D.colore), z = D.mazzo, mz = z && z.nome ? tondo('mazzo', ic('carte', 21, 2), z.nome, 'pieno', 'background:' + T_.pieno).replace('<span>', '<span style="color:' + C.nome(D.colore, S) + '">') : tondo('mazzo', ic('carte', 21, 2), t('manca'), 'manca');
     return '<div class="pg-qq">' + tondo('colore', '<u style="background:' + D.colore + '"></u>', t('colore')) + tondo('pref', ic('stella', 21, 1.8, D.pref), t('preferito'), D.pref ? 'stella' : '') + tondo('att', ic('att', 21), t('attivita')) + tondo('nota', ic('nota', 21), t('nota')) + mz + '</div>'
         + '<div class="pg-gg"><div>' + giorno('scadenza', 'cal') + '</div><div>' + giorno('obiettivo', 'mira') + '</div></div>'
-        + '<div class="pg-vv">' + voce('sposta', 'sposta', t('sposta'), D.padre ? D.padre.nome : t('livello')) + (D.figli && document.querySelectorAll('#prList .pr-row-wrap').length > 1 ? voce('ordina', 'ordina', t('trascina')) : '') + voce('elimina', 'via', t('elimina'), '', 'rosso') + '</div>';
+        + '<div class="pg-vv">' + voce('ripete', 'giri', D.ripete ? ripete().nomiGiorni(D.ripete.settimana).replace(/^./, function (x) { return x.toUpperCase(); }) : t('ogni_g'), D.ripete ? P.minutiSettimana(D.ripete.settimana) : t('aggiungi')) + voce('sposta', 'sposta', t('sposta'), D.padre ? D.padre.nome : t('livello')) + (D.figli && document.querySelectorAll('#prList .pr-row-wrap').length > 1 ? voce('ordina', 'ordina', t('trascina')) : '') + voce('elimina', 'via', t('elimina'), '', 'rosso') + '</div>';
 }
 function testata(n) { return '<div class="pg-ht"><button type="button" data-m="su">' + ic('sx', 20, 2.4) + '<b>' + esc(n) + '</b></button><button type="button" data-m="fine">' + esc(t('fine')) + '</button></div>'; }
 function pagColore() {
@@ -210,6 +245,7 @@ var AZ = {
     mazzo2: function () { cambiato = false; menuChiudi(); window.prScegliDeck(D.id, D.mazzo.id); },
     nomazzo: function () { manda('collega_deck', { project_id: D.id, fc_category_id: 0 }).then(function () { location.reload(); }).catch(function () { toast(t('errore')); }); },
     nodata: function (v) { salvaData(v, ''); },
+    ripete: function () { cambiato = false; menuChiudi(); apriRipete(); },
     sposta: function () { cambiato = false; menuChiudi(); window.prSpostaIn(D.id); }, ordina: function () { cambiato = false; menuChiudi(); riordina(true); },
     elimina: function () { cambiato = false; menuChiudi(); window.prConfirmDelete(D.id, D.figli); }
 };
