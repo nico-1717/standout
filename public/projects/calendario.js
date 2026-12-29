@@ -198,10 +198,11 @@ function daGiorni(id) {
     if (S.parti[id] === undefined) S.parti[id] = futuriDi(id).reduce(function (a, d) { return d > S.d.fino ? a : a + (d === S.d.oggi ? parteOggi(id) : parteIl(id, d, id)); }, 0);
     return S.parti[id];
 }
-/* quello che resta oggi della sua parte: se un altro ha fatto piu' della sua, ce n'e' di meno. (partToday nell'app) */
+/* quello che resta oggi della sua parte: se un altro ha fatto piu' della sua, ce n'e' di meno; dentro un progetto lo stesso, con quello che resta a quel progetto. (partToday nell'app) */
 function parteOggi(id) {
-    var d = S.d.oggi, resta_ = function (x) { return divide(x, d) ? Math.max(0, parteIl(x, d, x) - fattiSuoi(x, d)) : 0; }, mia = resta_(id);
-    return !mia || padre(id) ? mia : mia * Math.min(1, Math.max(0, oggiResta() - oggiRipete()) / radici().reduce(function (a, x) { return a + resta_(x); }, 0));
+    var d = S.d.oggi, resta_ = function (x) { return divide(x, d) ? Math.max(0, parteIl(x, d, x) - fattiSuoi(x, d)) : 0; }, mia = resta_(id), su = padre(id);
+    if (!mia || su && !divide(su, d)) return mia;   // sopra ci sono ore scritte a mano: il suo tempo non e' una parte dei giorni
+    return mia * Math.min(1, (su ? parteOggi(su) : Math.max(0, oggiResta() - oggiRipete())) / figli(su || 0).reduce(function (a, x) { return a + resta_(x); }, 0));
 }
 /* quello che dentro un progetto e' ancora da dare; sotto zero = si e' dato troppo */
 function daDare(su) {
