@@ -543,13 +543,13 @@ function partiDelGiorno(d, di) {
    sopra di lui, o di quello che ha dentro (non di quello che li' si ripete, che vuole il suo tempo). Quello che non e' di nessuno non
    era previsto. piano = [[id, minuti]] → { chiesti: [[id, minuti, fatti]], suoi: [[id, minuti]], altri: [[id, minuti]] }. (match nell'app) */
 function combina(piano, d) {
-    var o = { chiesti: piano.map(function (p) { return [p[0], p[1], 0]; }), suoi: [], altri: [] }, posto = {}, f = S.d.fatti[d] || {}; o.chiesti.forEach(function (p) { posto[p[0]] = p; });
+    var o = { chiesti: piano.map(function (p) { return [p[0], p[1], 0, 0]; }), suoi: [], altri: [] }, posto = {}, f = S.d.fatti[d] || {}; o.chiesti.forEach(function (p) { posto[p[0]] = p; });
     var linea = function (id) { var l = [id]; for (var a = padre(id), g = 0; a && g++ < 30; a = padre(a)) l.push(a); return l; };
     // prima chi sta piu' dentro: chi sta sopra riempie quello che hanno lasciato
     Object.keys(f).filter(function (k) { return S.n[k]; }).map(function (k) { return [+k, f[k], linea(+k)]; }).sort(function (a, b) { return b[2].length - a[2].length; }).forEach(function (x) {
         var sopra = x[2].filter(function (a) { return posto[a]; })[0], dentro = sopra ? [posto[sopra]] : o.chiesti.filter(function (p) { return !S.n[p[0]].sett && linea(p[0]).indexOf(x[0]) >= 0; }), resta_ = x[1];
         if (!dentro.length) { o.altri.push([x[0], x[1]]); return; }
-        o.suoi.push([x[0], x[1]]); dentro.forEach(function (p) { var n = Math.min(resta_, p[1] - p[2]); p[2] += n; resta_ -= n; });
+        o.suoi.push([x[0], x[1]]); dentro.forEach(function (p) { var n = Math.min(resta_, p[1] - p[2]); p[2] += n; resta_ -= n; }); dentro[dentro.length - 1][3] += resta_;
     });
     return o;
 }
@@ -1195,6 +1195,26 @@ function salta(id, come, a) { chiama(API + '?ajax=skip_fix', { project: id, mode
 var SCALA = (function () { var l = [], m; for (m = 0; m <= 60; m += 5) l.push(m); for (m = 75; m <= 240; m += 15) l.push(m); for (m = 270; m <= 960; m += 30) l.push(m); return l; })();
 function passo(m, v) { if (v > 0) { for (var i = 0; i < SCALA.length; i++) if (SCALA[i] > m) return SCALA[i]; return m; } for (i = SCALA.length - 1; i >= 0; i--) if (SCALA[i] < m) return SCALA[i]; return 0; }
 function pianoIl(d) { return S.d.piano[d] || (S.d.piano[d] = {}); }
+/* le righe di un giorno passato, o di oggi: i progetti del piano con tutto quello che ci si e' fatto, poi quello che non era previsto.
+   agenda = di oggi il piano e' quello del foglio, che si puo' ancora cambiare. (dayRows nell'app) */
+function righeFatte(d, agenda) {
+    var o = fattoDi(d), fatto = {}; o.chiesti.forEach(function (p) { fatto[p[0]] = Math.round(p[2] + p[3]); });
+    var l = (d === S.d.oggi ? agenda : o.chiesti.map(function (p) { return { id: p[0], m: p[1] }; })).map(function (x) { return { id: x.id, piano: Math.round(x.m), fatto: fatto[x.id] || 0 }; });
+    if (d < S.d.oggi) l.sort(function (a, b) { return Math.max(b.piano, b.fatto) - Math.max(a.piano, a.fatto); });
+    return l.concat(o.altri.filter(function (p) { return Math.round(p[1]) >= 1 && !l.some(function (x) { return x.id === p[0]; }); }).map(function (p) { return { id: p[0], piano: 0, fatto: Math.round(p[1]) }; }).sort(function (a, b) { return b.fatto - a.fatto; }));
+}
+/* il piano e' un contorno vuoto che si riempie di quello che si e' fatto, con la spunta quando e' pieno; oltre, la barra continua e brilla.
+   Quello che non era previsto e' a righe, senza contorno */
+function barraGiorno(x, colore, scala) {
+    var base = Math.max(0.08, (x.piano || x.fatto) / scala), piu = x.piano && x.fatto > x.piano ? Math.max(0.05, (x.fatto - x.piano) / scala) : 0, tot = Math.max(1, base + piu), pieno = x.piano && x.fatto >= x.piano, pc = function (v) { return (100 * v).toFixed(1) + '%'; };
+    return '<div class="cl-bar" aria-hidden="true" style="--c:' + colore + ';--h:' + mix(colore, '#ffffff', SCURO ? 0.45 : 0.6) + '"><span class="p' + (x.piano ? pieno ? ' pieno' : '' : ' no') + (piu ? ' poi' : '') + '" style="width:' + pc(base / tot) + '">'
+        + (x.piano ? '<i style="width:' + pc(Math.min(1, x.fatto / x.piano)) + '"></i>' : '') + (pieno ? '<b style="color:' + (lum(colore) > 0.6 ? '#000' : '#fff') + '">✓</b>' : '') + '</span>'
+        + (piu ? '<span class="o" style="width:' + pc(piu / tot) + '"><i></i><em>✦</em></span>' : '') + '</div>';
+}
+function segnoGiorno(x, colore) {
+    if (x.piano && x.fatto <= x.piano) return '';
+    return x.piano ? '<span class="cl-segno" style="background:' + mix(colore, '#ffffff', SCURO ? 0.45 : 0.6) + '">✦ ' + esc(t('di_piu', { h: hm(x.fatto - x.piano) })) + '</span>' : '<span class="cl-segno no">' + esc(t('non_previsto')) + '</span>';
+}
 function foglioGiorno(d) {
     var passato = d < S.d.oggi, attesa = {};
     var righe = function () {
@@ -1212,14 +1232,19 @@ function foglioGiorno(d) {
     foglio(function () {
         var r = righe(), usati = r.reduce(function (n, x) { return n + x.m; }, 0), lib = minDi(d), occ = S.d.occ[d] || 0, proprio = S.d.tempo.giorni[d] !== undefined;
         var date = S.d.eventi.filter(function (e) { return e.da <= d && e.a >= d; }), scad = S.d.nodi.filter(function (n) { return n.due === d || n.target === d; });
-        return capo(maiu(scritta(d, { weekday: 'long', day: 'numeric' })), passato ? (usati ? esc(t('fatte', { h: hm(usati) })) : '') : riposa(d) ? esc(t('giorno_riposo')) : esc(t('di_liberi', { a: hm(Math.max(0, lib - usati)), b: hm(lib) }) + (leggero(d) ? ', ' + t('riposo_rip') : '')), t('fatto'), 'x')
+        // di un giorno passato, e di oggi, si vede quanto del piano si e' fatto; un giorno senza piano ha solo il fatto
+        var oggi_ = d === S.d.oggi, conf = d <= S.d.oggi ? righeFatte(d, r) : [], previsti = conf.reduce(function (n, x) { return n + x.piano; }, 0), barre = oggi_ || (passato && previsti > 0);
+        var scala = Math.max.apply(null, [1].concat(conf.map(function (x) { return Math.max(x.piano, x.fatto); }))), fattiTutti = Object.keys(S.d.fatti[d] || {}).reduce(function (n, k) { return n + S.d.fatti[d][k]; }, 0);
+        var linee = !barre ? r : passato ? conf : r.concat(conf.filter(function (c) { return !r.some(function (x) { return x.id === c.id; }); }));
+        return capo(maiu(scritta(d, { weekday: 'long', day: 'numeric' })), barre && !riposa(d) && (previsti || fattiTutti) ? esc(t('fatto_previsto', { a: hm(fattiTutti), b: hm(previsti) })) : passato ? (usati ? esc(t('fatte', { h: hm(usati) })) : '') : riposa(d) ? esc(t('giorno_riposo')) : esc(t('di_liberi', { a: hm(Math.max(0, lib - usati)), b: hm(lib) }) + (leggero(d) ? ', ' + t('riposo_rip') : '')), t('fatto'), 'x')
             + '<div class="cl-righe">'
             + date.map(function (e) { return rigaData('ev', e.id, e.alta, e.nome, S.n[e.p], e.ora); }).join('')
             + scad.map(function (n) { return rigaData('sc', n.id + (n.due === d ? '|due' : '|target'), n.due === d, n.nome, n, '', dove(n.id) || t(n.due === d ? 'scadenza' : 'obiettivo')); }).join('')
-            + (r.length ? r.map(function (x) {
-                var n = S.n[x.id];
-                return '<div class="cl-riga"><span class="c"><b style="color:' + nomeCol(n.colore) + '">' + esc(n.nome) + '</b><small>' + esc(dove(x.id)) + '</small></span>' + (passato ? '<em>' + hm(x.m) + '</em>'
-                    : tasto('m', x.id, ic('meno', 16), 'cl-pm') + '<em class="k">' + (x.m ? hm(x.m) : '–') + '</em>' + tasto('p', x.id, ic('piu', 16), 'cl-pm') + (d === S.d.oggi ? '<a class="cl-via" style="background:' + corpo(n.colore) + '" href="' + avviaUrl(x.id, x.m) + '" aria-label="' + esc(t('avvia', { n: n.nome })) + '">' + VIA + '</a>' : '')) + '</div>';
+            + (linee.length ? linee.map(function (l) {
+                var n = S.n[l.id], x = r.filter(function (y) { return y.id === l.id; })[0], c = barre ? conf.filter(function (y) { return y.id === l.id; })[0] : null, cambia = !passato && x;
+                var riga = '<div class="cl-riga"><span class="c"><b style="color:' + nomeCol(n.colore) + '">' + esc(n.nome) + '</b><small>' + esc(dove(l.id)) + '</small></span>' + (!cambia ? (c ? segnoGiorno(c, n.colore) : '<em>' + hm(x ? x.m : 0) + '</em>')
+                    : tasto('m', x.id, ic('meno', 16), 'cl-pm') + '<em class="k">' + (x.m ? hm(x.m) : '–') + '</em>' + tasto('p', x.id, ic('piu', 16), 'cl-pm') + (oggi_ ? '<a class="cl-via" style="background:' + corpo(n.colore) + '" href="' + avviaUrl(x.id, x.m) + '" aria-label="' + esc(t('avvia', { n: n.nome })) + '">' + VIA + '</a>' : '')) + '</div>';
+                return !c ? riga : '<div class="cl-conf">' + riga + barraGiorno(c, n.colore, scala) + '<div class="cl-sotto"><small>' + esc(c.piano ? t('fatto_previsto', { a: hm(c.fatto), b: hm(c.piano) }) : t('fatte', { h: hm(c.fatto) })) + '</small>' + (cambia ? segnoGiorno(c, n.colore) : '') + '</div></div>';
             }).join('') : !passato && riposa(d) ? '<p class="cl-nulla">' + esc(t('giorno_riposo_s')) + '</p>' : date.length || scad.length ? '' : '<p class="cl-nulla">' + esc(t('nulla_giorno')) + '</p>') + '</div>'
             + (passato ? '' : ('<div class="cl-due">' + (riposa(d) ? '<span></span>' : tasto('ag', null, ic('piu', 18) + esc(t('aggiungi_p')), 'cl-lk')) + tasto('da', null, ic('flag', 18, 2.2, '#FF453A') + esc(t('aggiungi_d')), 'cl-lk') + '</div>'
                 + (riposa(d) ? '' : '<div class="cl-riga"><span class="c"><b class="n">' + esc(t('ore_libere')) + '</b>' + (occ && !proprio ? '<small>' + esc(t('planner_h', { h: hm(occ) })) + '</small>' : '') + '</span>' + tasto('lm', null, ic('meno', 16), 'cl-pm') + '<em class="k">' + hm(lib) + '</em>' + tasto('lp', null, ic('piu', 16), 'cl-pm') + '</div>'))

@@ -101,6 +101,8 @@ body:not(:has(.sb-scrim.sb-visible)) .sidebar{ box-shadow:none; }
 body:is([data-phase="running"],[data-phase="paused_task"]) #ppVista{ display:grid; }
 body:not([data-phase="idle"]) :is(.pp-modo, .pp-fermo){ visibility:hidden; pointer-events:none; }
 body:not([data-phase="idle"]) .pp-fermo, body[data-phase="completed"] .pp-top .pp-ic{ display:none; }
+/* in pausa lo storico resta: si puo' guardare mentre si aspetta */
+body.pausa-mode .pp-top .pp-fermo.pp-storico{ visibility:visible; pointer-events:auto; display:grid; }
 
 /* ---- in mezzo ---- */
 .pp-mezzo{ flex:1 0 auto; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8px 22px; min-height:0; }

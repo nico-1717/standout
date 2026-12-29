@@ -479,7 +479,7 @@ $viaIc = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path 
         </button>
         <button type="button" class="pp-ic" id="pomoTodoBtn" aria-label="<?php te('pomodoro.attivita'); ?>" title="<?php te('pomodoro.attivita'); ?>"><?php echo $svg('spunte'); ?></button>
         <button type="button" class="pp-ic pp-fermo" id="ppCampana" aria-label="<?php te('pomodoro.pp_promemoria'); ?>" title="<?php te('pomodoro.pp_promemoria'); ?>"><?php echo $svg('campana'); ?></button>
-        <button type="button" class="pp-ic pp-fermo" data-on-click="window.openPomodoroStorico({scope:'all'})" aria-label="<?php te('pomodoro.storico'); ?>" title="<?php te('pomodoro.storico'); ?>"><?php echo $svg('orologio'); ?></button>
+        <button type="button" class="pp-ic pp-fermo pp-storico" data-on-click="window.openPomodoroStorico({scope:'all'})" aria-label="<?php te('pomodoro.storico'); ?>" title="<?php te('pomodoro.storico'); ?>"><?php echo $svg('orologio'); ?></button>
         <?php /* pallino del profilo, in fila con i pulsanti dell'intestazione */ $fr_widget_inline = true; include __DIR__ . '/../partials/notifiche_widget.php'; ?>
     </header>
 

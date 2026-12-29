@@ -157,6 +157,17 @@ html.pomo-bar-attiva .cl-su{ top:var(--pomo-bar-h, 20px); }
 .cl-ov .cl-pieno.grigio{ background:#3A3A42; }
 .cl-pieno:active, .cl-pil:active, .cl-pm:active{ transform:scale(.97); }
 .cl-righe{ margin-top:8px; }
+/* il piano e il fatto di un giorno */
+.cl-conf{ padding-bottom:9px; } .cl-conf .cl-riga{ border:0; } :is(.cl-conf, .cl-riga) + .cl-conf, .cl-conf + .cl-riga{ border-top:1px solid var(--cl-l); }
+.cl-bar{ display:flex; height:22px; margin-bottom:6px; } .cl-bar .p{ position:relative; box-sizing:border-box; border:2px solid var(--c); border-radius:7px; overflow:hidden; } .cl-bar .p.pieno{ border:0; } .cl-bar .p.poi{ border-radius:7px 0 0 7px; }
+.cl-bar .p i{ position:absolute; inset:0 auto 0 0; background:var(--c); animation:cl-riempi .45s cubic-bezier(.2,.8,.2,1) backwards; } .cl-bar .p.no{ border:0; background:repeating-linear-gradient(135deg, var(--c) 0 6px, rgba(255,255,255,.4) 6px 8px) var(--c); }
+.cl-bar b{ position:absolute; inset:0; display:grid; place-items:center; font-size:14px; font-weight:900; }
+.cl-bar .o{ position:relative; border-radius:0 7px 7px 0; box-shadow:0 0 10px var(--h); animation:cl-riempi .42s .4s cubic-bezier(.3,1.8,.5,1) backwards; } .cl-bar .o i{ position:absolute; inset:0; border-radius:inherit; overflow:hidden; background:linear-gradient(90deg, var(--c), var(--h)); }
+.cl-bar .o i::after{ content:""; position:absolute; top:-4px; bottom:-4px; width:30%; left:-40%; background:rgba(255,255,255,.55); transform:skewX(-20deg); animation:cl-lampo 2.5s .7s ease-in-out infinite; } .cl-bar .o em{ position:absolute; right:-6px; top:-9px; font-size:13px; font-style:normal; color:var(--h); }
+.cl-sotto{ display:flex; align-items:center; justify-content:space-between; gap:8px; } .cl-sotto small{ color:var(--cl-t2); font-size:12.5px; font-weight:500; }
+.cl-segno{ flex-shrink:0; padding:4px 9px; border-radius:20px; color:#000; font-size:12.5px; font-weight:800; white-space:nowrap; } .cl-segno.no{ color:inherit; border:1.5px dashed var(--cl-t2); }
+@keyframes cl-riempi{ from{ width:0; } } @keyframes cl-lampo{ 0%{ left:-40%; } 36%, 100%{ left:130%; } }
+@media (prefers-reduced-motion:reduce){ .cl-bar .p i, .cl-bar .o, .cl-bar .o i::after{ animation:none; } }
 .cl-ov .cl-riga{ display:flex; align-items:center; gap:10px; width:100%; min-height:62px; text-align:left; }
 .cl-riga + .cl-riga{ border-top:1px solid var(--cl-l); }
 .cl-riga.due{ display:block; padding:12px 0; } .cl-riga.due .cl-seg{ margin-top:8px; }
