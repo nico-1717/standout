@@ -894,7 +894,7 @@ function pn_posseduto(int $uid, int $id): bool {
 if (in_array($ajax, ['cal', 'segna', 'inchiostro', 'tempo', 'giorno', 'priorita', 'dividi'], true)) {
     $da = sec_date(sec_in('from'), null) ?? pn_piu(date('Y-m-01'), -7);
     $a = sec_date(sec_in('to'), null) ?? pn_piu($da, 60);
-    if ($a < $da || pn_diff($da, $a) > 800) $a = pn_piu($da, 400);
+    if ($a < $da || pn_diff($da, $a) > 1000) $a = pn_piu($da, 400);
     $suoi = []; foreach (sec_all("SELECT id FROM projects WHERE user_id = ?", [$uid], 'i') as $x) $suoi[(int)$x['id']] = true;
 
     /* evidenziare e cancellare: [{id, piu:[giorni], meno:[giorni]}]; padri e figli li ha gia' messi la pagina */
